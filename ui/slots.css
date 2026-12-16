@@ -1,0 +1,72 @@
+#slot-picker{
+  width:min(1220px,95vw);max-width:none;max-height:96vh;padding:0 34px 16px;
+  color:#ebe5d8;background:linear-gradient(#15191cf5,#17191bf7),url(https://world.pywel.local/pywel-thumb.webp) center 46%/cover;
+  border:1px solid #77664c;border-inline-color:#554b3a;box-shadow:0 20px 85px #000c,inset 0 0 70px #07090a7a;
+  font-variant-numeric:tabular-nums
+}
+#slot-picker::backdrop{background:#050609ad;backdrop-filter:blur(6px)}
+#slot-picker button{border-radius:1px}
+.sp-head,.sp-modes,.sp-row,.sp-detail,#slot-picker footer,.sp-keys,.sp-grid h3{display:flex;align-items:center}
+.sp-head{border-bottom:1px solid #706044;position:relative;justify-content:center;height:72px}
+.sp-head select{position:absolute;left:0;max-width:23%}
+.sp-close{position:absolute;right:0;padding:0 6px}
+.sp-modes{height:100%;gap:34px}
+.sp-modes button{height:100%;font:600 21px var(--serif);letter-spacing:3px;gap:12px;position:relative;color:#b3b3af;border:none;background:none}
+.sp-modes button[aria-pressed=true]{color:#ffe1a8;text-shadow:0 0 15px #e9c58b55;background:radial-gradient(ellipse at 50% 140%,#bc914e44,transparent 68%)}
+.sp-modes [aria-pressed=true]::before{content:'';height:1px;background:linear-gradient(90deg,transparent,#ffdda4,transparent);width:126%;position:absolute;bottom:-1px}
+.sp-modes [aria-pressed=true]::after{content:'';position:absolute;bottom:-4px;width:7px;height:7px;transform:rotate(45deg);background:#ffdc96;box-shadow:0 0 13px 3px #f5bf6466}
+.sp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;padding:4px 0 16px}
+.sp-grid h3{grid-column:1/-1;gap:13px;font:600 17px var(--serif);letter-spacing:2px;color:#e6d6b7;margin:11px 0 0}
+.sp-grid h3::before{content:'';width:6px;height:6px;border:1px solid #b5986a;transform:rotate(45deg);margin-left:3px}
+.sp-grid h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#92785377,transparent)}
+.sp-grid h3 small{font:12px "Microsoft YaHei UI",sans-serif;letter-spacing:0;color:#a8a69e}
+#slot-picker .sp-card{
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:5px;
+  height:clamp(86px,11.4vh,110px);padding:9px 15px;text-align:left;position:relative;
+  background:linear-gradient(110deg,#323333da,#1c1f22d9);border:1px solid #73654d70;
+  box-shadow:inset 0 0 0 2px #090b0c4d;color:#e2ddd3
+}
+#slot-picker .sp-card.auto{background:linear-gradient(110deg,#28343cea,#191e22df)}
+#slot-picker .sp-card:disabled{opacity:.68;cursor:default}
+#slot-picker .sp-card.empty{background:#10131582;border-color:#716b5b55}
+#slot-picker .sp-card:enabled:hover{background-color:#8b6a364f;border-color:#bc9a5e}
+#slot-picker .sp-card[aria-pressed=true]{
+  background:linear-gradient(112deg,#58462cda,#31291fe3);border-color:#f1d098;
+  box-shadow:0 0 12px #c8ab6b29,inset 0 0 0 2px #15100a,inset 0 0 0 3px #a78b5c88;outline:none
+}
+.sp-card[aria-pressed=true]::before,.sp-card[aria-pressed=true]::after{content:'';position:absolute;top:calc(50% - 4px);width:7px;height:7px;background:#f1d098;transform:rotate(45deg);box-shadow:0 0 7px #000}
+.sp-card[aria-pressed=true]::before{left:-4px}.sp-card[aria-pressed=true]::after{right:-4px}
+.sp-row{gap:8px;font-size:13px;line-height:1.28}
+.sp-row:first-child{border-bottom:1px solid #d1c9b122;padding-bottom:5px}
+.sp-row b{font-weight:500;color:#d2c3a3}
+.auto .sp-row b{color:#b5ced9}
+.sp-row time,.sp-row small,.sp-row em{margin-left:auto;display:flex;align-items:center;gap:6px;font:12px "Microsoft YaHei UI",sans-serif;color:#c6c5bf}
+.sp-row em{color:#f7d494;border:1px solid #d8b67866;padding:1px 5px}
+.sp-row strong,.sp-sub span,.sp-detail b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-name{flex:1;font:600 17px var(--serif);letter-spacing:1px;color:#eed3a4}
+.sp-sub{color:#dddcd7}.sp-sub small{color:#9d9d98;font-size:11px}
+.empty .sp-name{font-size:15px;color:#a7a8a4}.empty[aria-pressed=true] .sp-name{color:#ffdf9c}
+.sp-detail{border-block:1px solid #b899614f;padding:12px 4px;gap:15px;justify-content:space-between;font-size:13px;color:#c5c5bd}
+.sp-detail b{color:#f0d79f;font-weight:500}.sp-detail span{flex:none}
+#slot-picker footer{margin-top:15px;gap:12px}
+.sp-keys{margin-left:auto;gap:7px;color:#9b9d9c;font-size:13px}
+#slot-picker kbd{padding:2px 6px;font:12px var(--mono);color:#d6cfbe;border:1px solid #777365;border-radius:3px}
+#slot-picker [data-cmd=apply]{min-width:122px}
+#foot button.game-date{font-size:12px;color:#bbbdb9;padding:0 4px}
+#foot button.game-date[data-pending=true]{color:var(--gold)}
+#tools #save-new{color:#eac98b;border-color:#786346}
+@media(max-width:1460px){#tools .out span{display:none}}
+@media(max-width:1340px){#tools #save-new span{display:none}#tools .out{padding-inline:9px}#top{gap:12px}#tabs button{padding-inline:10px}}
+@media(max-width:1120px){
+  #slot-picker{padding-inline:18px}.sp-grid{column-gap:10px}#slot-picker .sp-card{padding-inline:10px}
+  .sp-row time,.sp-row b{font-size:12px}.sp-row time{gap:4px}.sp-detail{font-size:12px}
+  #foot .game-date svg{display:none}
+}
+@media(max-width:1010px){#tools .out{padding:0 6px}#tools{gap:4px}#tools .primary{padding-inline:9px}#foot #version-label{display:none}}
+@media(max-height:760px){
+  #slot-picker{padding-bottom:10px}.sp-head{height:55px}.sp-modes button{font-size:18px}
+  .sp-grid{row-gap:7px;padding:2px 0 10px}.sp-grid h3{margin-top:5px;font-size:15px}
+  #slot-picker .sp-card{height:clamp(74px,12.6vh,89px);gap:3px;padding-block:6px}
+  .sp-name{font-size:15px}.sp-row:first-child{padding-bottom:3px}
+  .sp-detail{padding-block:8px}#slot-picker footer{margin-top:8px}
+}

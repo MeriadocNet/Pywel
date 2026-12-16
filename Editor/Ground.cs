@@ -1,0 +1,68 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+
+namespace Pywel;
+
+/// <summary>Local surface height tiles, in world coordinates. See world/ground.md.</summary>
+internal sealed class Ground(string path)
+{
+    const int Tiles = 24, Edge = 256, TileBytes = Edge * Edge * 2;
+    const int Count = Tiles * Tiles, Header = 8 + (Count + 1) * 4;
+    internal readonly record struct Point(float X, float Y, float Z, float Relief)
+    {
+        public float[] Xyz => [X, Y, Z];
+    }
+
+    public Point Sample(float x, float z)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(z) || x < -13550 || x >= -1550 || z > 4300 || z <= -7700)
+            throw new InvalidDataException("坐标超出帕卫尔地表范围，请重新选点。");
+        if (!File.Exists(path)) throw new InvalidDataException("找不到 world/ground.bin，无法自动贴地。");
+        using var file = File.OpenRead(path);
+        var header = new byte[Header];
+        static InvalidDataException Damaged() => new("地形高度数据不完整，请检查 world/ground.bin。");
+        if (file.Length < Header) throw Damaged();
+        file.ReadExactly(header);
+        uint Offset(int i) => BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8 + i * 4));
+        if (!header.AsSpan(0, 8).SequenceEqual("PYWELHT1"u8) || Offset(0) != Header || Offset(Count) != file.Length)
+            throw Damaged();
+
+        // A query needs one tile normally, at most four when the cell crosses tile boundaries.
+        Dictionary<int, byte[]> tiles = [];
+        double Height(int col, int row)
+        {
+            int tile = row / Edge * Tiles + col / Edge;
+            if (!tiles.TryGetValue(tile, out var raw))
+            {
+                uint start = Offset(tile), end = Offset(tile + 1);
+                if (start < Header || end <= start || end > file.Length || end - start > TileBytes + 1024) throw Damaged();
+                var compressed = new byte[end - start];
+                file.Position = start;
+                file.ReadExactly(compressed);
+                raw = new byte[TileBytes];
+                try
+                {
+                    using var inflate = new ZLibStream(new MemoryStream(compressed), CompressionMode.Decompress);
+                    inflate.ReadExactly(raw);
+                    if (inflate.ReadByte() != -1) throw Damaged();
+                }
+                catch (IOException) { throw Damaged(); }
+                catch (InvalidDataException) { throw Damaged(); }
+                tiles.Add(tile, raw);
+            }
+            int at = ((row % Edge) * Edge + col % Edge) * 2;
+            short value = BinaryPrimitives.ReadInt16LittleEndian(raw.AsSpan(at));
+            if (value == short.MinValue) throw new InvalidDataException("这里是水域或缺少地表数据，请选择附近的陆地。");
+            return value / 20.0;
+        }
+
+        double u = ((double)x + 13551) / 2, v = (4301 - (double)z) / 2;
+        int i = (int)u, j = (int)v;
+        double fx = u - i, fz = v - j;
+        int nextX = fx == 0 ? i : i + 1, nextZ = fz == 0 ? j : j + 1;
+        double a = Height(i,j), b = Height(nextX,j), c = Height(i,nextZ), d = Height(nextX,nextZ);
+        double north = a + fx * (b - a), south = c + fx * (d - c);
+        double span = Math.Max(Math.Max(a,b), Math.Max(c,d)) - Math.Min(Math.Min(a,b), Math.Min(c,d));
+        return new(x, (float)(north + fz * (south - north)), z, (float)span);
+    }
+}

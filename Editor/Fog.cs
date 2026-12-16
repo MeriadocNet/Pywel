@@ -1,0 +1,252 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text.Json;
+using CDSE.Core.Saves;
+
+namespace Pywel;
+
+/// <summary>World-space fog for the 3,488 × 3,488 bit grid. The older 2,048 grid has a different origin.</summary>
+internal static class Fog
+{
+    const string Block = "FogSaveData";
+    const int Side = 3488, Pitch = Side / 8, Total = Side * Pitch;
+    const int Cell = 10, West = -23584, North = 16416;
+    const int MinX = -13550, MaxX = -1550, MinZ = -7700, MaxZ = 4300;
+    const int Stride = 64;
+    // Only cells whose centres lie inside the map are writable. The larger
+    // Overlay crop includes a halo for rendering and is not the editing mask.
+    const int MaskLeft = 1003, MaskTop = 1212, MaskSide = 1200;
+    const int MaskPitch = MaskSide / 8, MaskBytes = MaskPitch * MaskSide;
+    const int TravelGroup = 21;
+
+    sealed record Grid(byte[] Bits, SaveField Jumps, SaveField Codes, SaveField Lengths);
+
+    static Grid? Read(byte[] blob, ParcLayout layout)
+    {
+        var parent = SaveRecords.Read(blob, layout, Block).Fields.Named("_fogRLESaveData");
+        if (!parent.Present) return null;
+        SaveField ArrayField(string name, string type, int size)
+        {
+            var f = parent.ChildFields.Named(name);
+            if (!f.Present || f.MetaKind != 3 || f.TypeName != type || f.MetaSize != size ||
+                f.StartOffset < 0 || f.EndOffset > blob.Length || f.EndOffset - f.StartOffset < 5 ||
+                blob[f.StartOffset] != 0 || 5L + size * (long)BinaryPrimitives.ReadUInt32LittleEndian(
+                    blob.AsSpan(f.StartOffset + 1)) != f.EndOffset - f.StartOffset)
+                throw new InvalidDataException("地图迷雾数据结构无效。");
+            return f;
+        }
+        var jumps = ArrayField("_jumpingTable", "uint32", 4);
+        var codes = ArrayField("_codeList", "uint8", 1);
+        var lengths = ArrayField("_lengthList", "uint8", 1);
+        int count = codes.EndOffset - codes.StartOffset - 5;
+        int slots = (jumps.EndOffset - jumps.StartOffset - 5) / 4;
+        if (count != lengths.EndOffset - lengths.StartOffset - 5 || slots < 1 || slots > count)
+            throw new InvalidDataException("地图迷雾数据长度不一致。");
+        var bits = new byte[Total];
+        int stride = count / slots, filled = 0, slot = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int run = blob[lengths.StartOffset + 5 + i];
+            if (run == 0 || filled > Total - run)
+                throw new InvalidDataException("地图迷雾数据超出范围。");
+            bits.AsSpan(filled, run).Fill(blob[codes.StartOffset + 5 + i]);
+            filled += run;
+            // All entries but the last are cumulative run ends. The last covers the remainder too.
+            if (i + 1 == count || (slot < slots - 1 && (i + 1) % stride == 0))
+            {
+                int index = jumps.StartOffset + 5 + slot++ * 4;
+                if (BinaryPrimitives.ReadUInt32LittleEndian(blob.AsSpan(index)) != filled)
+                    throw new InvalidDataException("地图迷雾索引校验失败。");
+            }
+        }
+        if (filled != Total || slot != slots) return null;
+        return new(bits, jumps, codes, lengths);
+    }
+
+    public static string? Overlay(SaveDocument doc)
+    {
+        if (Read(doc.blob, doc.Layout) is not { } grid) return null;
+        // A byte-aligned crop with a halo for the blur in ui/fog.js.
+        const int left = 992, top = 1200, width = 1224, bytes = width / 8;
+        var crop = new byte[width * bytes];
+        for (int y = 0; y < width; y++)
+            grid.Bits.AsSpan((top + y) * Pitch + left / 8, bytes).CopyTo(crop.AsSpan(y * bytes));
+        return Convert.ToBase64String(crop);
+    }
+
+    static byte[] ByteArray(List<byte> values)
+    {
+        byte[] result = new byte[values.Count + 5];
+        BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(1), values.Count);
+        values.CopyTo(result, 5);
+        return result;
+    }
+
+    static byte[] Encode(byte[] raw, Grid grid)
+    {
+        var codes = new List<byte>();
+        var lengths = new List<byte>();
+        var jumps = new List<uint>();
+        for (int i = 0; i < Total;)
+        {
+            int start = i;
+            byte code = grid.Bits[i++];
+            while (i < Total && i - start < byte.MaxValue && grid.Bits[i] == code) i++;
+            codes.Add(code);
+            lengths.Add((byte)(i - start));
+            if (codes.Count % Stride == 0) jumps.Add((uint)i);
+        }
+        jumps[^1] = Total;
+        return RecordLists.RewriteRegions(raw, n => new byte[n],
+        [
+            (grid.Jumps.StartOffset, grid.Jumps.EndOffset, _ => RecordLists.ArrayBytes(jumps.ToArray())),
+            (grid.Codes.StartOffset, grid.Codes.EndOffset, _ => ByteArray(codes)),
+            (grid.Lengths.StartOffset, grid.Lengths.EndOffset, _ => ByteArray(lengths))
+        ]);
+    }
+
+    static MapEntry[] TravelEntries(JsonElement request)
+    {
+        if (!request.TryGetProperty("travel", out var keys) || keys.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("传送点参数必须是编号数组。");
+        int count = keys.GetArrayLength();
+        if (count == 0) return [];
+        var actions = MapAction.All;
+        if (actions.Length <= TravelGroup || actions[TravelGroup].Mode != "travel")
+            throw new InvalidDataException("当前目录中没有可用的传送点分组。");
+        var allowed = actions[TravelGroup].Keys.ToHashSet();
+        if (count > allowed.Count) throw new InvalidDataException("传送点数量超过地图目录范围。");
+        var entries = new MapEntry[count];
+        int i = 0;
+        foreach (var item in keys.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetUInt32(out uint key) || !allowed.Remove(key))
+                throw new InvalidDataException("传送点编号无效或重复，请重新选择范围。");
+            entries[i++] = new MapEntry(TravelGroup, Key: key);
+        }
+        return entries;
+    }
+
+    // A stroke records its footprint and intent. On replay a remove operation still
+    // removes fog even if an earlier overlapping stroke has been disabled.
+    static (byte[] Mask, string Mode) DecodeMask(JsonElement request)
+    {
+        var mask = new byte[MaskBytes];
+        if (request.ValueKind == JsonValueKind.Object && request.TryGetProperty("mask", out var packed))
+        {
+            if (packed.ValueKind != JsonValueKind.String || packed.GetString()!.Length > 250000 ||
+                !packed.TryGetBytesFromBase64(out var data) || !request.TryGetProperty("mode", out var mode) ||
+                mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("invert" or "remove" or "add"))
+                throw new InvalidDataException("无效的迷雾笔迹或操作。");
+            using var input = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress);
+            try { input.ReadExactly(mask); }
+            catch (EndOfStreamException) { throw new InvalidDataException("迷雾笔迹数据不完整。"); }
+            if (input.ReadByte() != -1) throw new InvalidDataException("迷雾笔迹超出地图范围。");
+            return (mask,mode.GetString()!);
+        }
+        if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty("toggle", out var toggle) ||
+            toggle.ValueKind != JsonValueKind.String || toggle.GetString() is not { Length: MaskBytes / 3 * 4 } text ||
+            !Convert.TryFromBase64String(text, mask, out int size) || size != MaskBytes)
+            throw new InvalidDataException("迷雾选区格式错误，需要 1200 × 1200 位的地图遮罩。");
+        return (mask, "invert");
+    }
+
+    /// <summary>Apply one brush stroke or SVG mask and any opted-in travel points as one undoable edit.</summary>
+    public static void Edit(SaveDocument doc, JsonElement request)
+    {
+        var (mask, mode) = DecodeMask(request);
+        var travel = TravelEntries(request);
+        string[] stones = request.TryGetProperty("stones", out var ids)
+            ? ids.Deserialize<string[]>() ?? throw new InvalidDataException("标石列表无效。") : [];
+        var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException("此版本的存档不支持局部迷雾编辑。");
+        var changed = new List<string>(2);
+        byte[] candidate = doc.blob;
+        if (mask.AsSpan().ContainsAnyExcept((byte)0))
+        {
+            // LSB-first, starting three bits into the first destination byte.
+            // Each source byte spans two bytes; outside bits are XORed with zero.
+            const int shift = MaskLeft % 8;
+            bool altered = false;
+            for (int y = 0; y < MaskSide; y++)
+            {
+                int row = (MaskTop + y) * Pitch + MaskLeft / 8;
+                for (int x = 0; x < MaskPitch; x++)
+                {
+                    int bits = mask[y * MaskPitch + x];
+                    if (bits == 0) continue;
+                    int visible = (grid.Bits[row + x] | grid.Bits[row + x + 1] << 8) >> shift;
+                    if (mode == "remove") bits &= ~visible;
+                    if (mode == "add") bits &= visible;
+                    if (bits == 0) continue;
+                    altered = true;
+                    grid.Bits[row + x] ^= (byte)((bits << shift) & 255);
+                    grid.Bits[row + x + 1] ^= (byte)(bits >> (8 - shift));
+                }
+            }
+            if (altered)
+            {
+                candidate = Encode(doc.blob, grid);
+                changed.Add(Block);
+            }
+        }
+        if (travel.Length != 0 || stones.Length != 0)
+        {
+            // Use the in-memory state including earlier pending edits. This scratch
+            // document never reads a slot, writes a file or touches live history.
+            if (ReferenceEquals(candidate, doc.blob)) candidate = (byte[])candidate.Clone();
+            var staged = new SaveDocument("fog-preview", [], candidate);
+            if (travel.Length != 0)
+            {
+                var result = staged.ActivateMapEntries(travel);
+                if (travel.Any(p => result.Map.Knowledge.GetValueOrDefault(p.Key!.Value) < 1))
+                    throw new InvalidDataException("传送点解锁未通过回读校验。");
+                if (staged.IsDirty) changed.Add("KnowledgeSaveData");
+            }
+            if (stones.Length != 0) changed.AddRange(RangeTravel.ActivateStones(staged, stones));
+            if (staged.IsDirty) candidate = staged.blob;
+        }
+        if (changed.Count == 0) return;
+        VerifyAndApply(doc, grid, candidate, changed.ToArray());
+    }
+
+    static void VerifyAndApply(SaveDocument doc, Grid expected, byte[] candidate, string[] changed)
+    {
+        doc.Transact(candidate, changed, (layout, _) =>
+        {
+            if (Read(candidate, layout) is not { } actual || !actual.Bits.AsSpan().SequenceEqual(expected.Bits))
+                throw new InvalidDataException("局部迷雾修改未通过回读校验。");
+        });
+    }
+
+    public static void Paint(SaveDocument doc, float x, float z, int radius, bool reveal)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(z) || x < MinX || x > MaxX || z < MinZ || z > MaxZ)
+            throw new ArgumentOutOfRangeException(nameof(x), "请选择地图范围内的位置。");
+        if (radius is not (50 or 100 or 250 or 500))
+            throw new ArgumentOutOfRangeException(nameof(radius), "迷雾半径应为 50、100、250 或 500。");
+        var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException("此版本的存档不支持局部迷雾编辑。");
+        int col = (int)((x - West) / Cell), row = (int)((North - z) / Cell);
+        int extent = radius / Cell + 1;
+        bool changed = false;
+        for (int j = row - extent; j <= row + extent; j++)
+        {
+            int cz = North - j * Cell - Cell / 2;
+            if (cz < MinZ || cz > MaxZ) continue;
+            double dz = cz - (double)z;
+            for (int i = col - extent; i <= col + extent; i++)
+            {
+                int cx = West + i * Cell + Cell / 2;
+                if (cx < MinX || cx > MaxX) continue;
+                double dx = cx - (double)x;
+                if (dx * dx + dz * dz > radius * radius) continue;
+                int mask = 1 << (i & 7);
+                ref byte value = ref grid.Bits[j * Pitch + (i >> 3)];
+                if (((value & mask) != 0) == reveal) continue;
+                value ^= (byte)mask;
+                changed = true;
+            }
+        }
+        if (!changed) return;
+        VerifyAndApply(doc, grid, Encode(doc.blob, grid), [Block]);
+    }
+}

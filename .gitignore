@@ -1,0 +1,20 @@
+**/bin/
+**/obj/
+backups/
+*.save
+*.bak
+*.tmp
+*.user
+.vs/
+node_modules/
+/dist/
+# Locally generated game assets
+/ui/CrimsonDesert.ico
+/catalog/*.json
+/catalog/icons/
+/catalog/skill-icons/
+/world/*.bin
+/world/*.webp
+/world/*.json
+/vendor/resources/data/*.json
+/CrimsonDesertEditor.exe

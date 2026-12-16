@@ -1,0 +1,406 @@
+using System.Text.Json;
+using System.Globalization;
+using CDSE.Core.Saves;
+using CDSE.Core.Catalogs;
+
+namespace Pywel;
+
+internal sealed partial class Session(string home, string? worldFolder = null)
+{
+    readonly Ground ground = new(Path.Combine(worldFolder ?? Path.Combine(home, "world"), "ground.bin"));
+    public Slot? Active { get; private set; }
+    Slot Current => Active ?? throw new InvalidOperationException("请先打开一个存档。");
+    SaveDocument Doc => Current.Main;
+    public int Revision { get; private set; }
+    public string? LastFolder { get; private set; }
+
+    public object Open(string path)
+    {
+        Slot next = new(path, home);
+        Active = next;
+        Revision++;
+        edits.Clear();
+        return Summary();
+    }
+
+    static SaveField[] Fields(SaveDocument d, string block) => SaveRecords.Read(d.blob, d.Layout, block).Fields;
+    static uint Number(SaveDocument d, SaveField f) => f.Present ? checked((uint)f.Scalar(d.blob, f.TypeName, f.MetaSize)) : 0;
+    static float[]? Vector(SaveDocument d, SaveField f)
+    {
+        if (!f.Present || f.TypeName != "float3" || f.EndOffset - f.StartOffset != 12) return null;
+        var xyz = Enumerable.Range(0, 3).Select(i => BitConverter.ToSingle(d.blob, f.StartOffset + i * 4)).ToArray();
+        return xyz.All(float.IsFinite) ? xyz : null;
+    }
+
+    Ground.Point Surface(JsonElement a)
+    {
+        if (!a.TryGetProperty("x", out var x) || !a.TryGetProperty("z", out var z) ||
+            x.ValueKind != JsonValueKind.Number || z.ValueKind != JsonValueKind.Number ||
+            !x.TryGetSingle(out float east) || !z.TryGetSingle(out float north))
+            throw new InvalidDataException("请输入有效的 X、Z 坐标。");
+        return ground.Sample(east, north);
+    }
+
+    // Resolve the active field by its key. A save can retain positions for other scenes.
+    static (float[]? Position, string? Path) Player(SaveDocument doc)
+    {
+        const string block = "TransformSaveData";
+        var fields = Fields(doc, block);
+        uint key = Number(doc, fields.Named("_lastfieldInfoKey"));
+        var list = fields.Named("_fieldSaveDataList");
+        var matches = list.ListElements.Where(r => Number(doc, r.ChildFields.Named("_fieldInfoKey")) == key).ToArray();
+        if (matches is not [var active]) return (null, null);
+        var position = active.ChildFields.Named("_position");
+        var xyz = Vector(doc, position);
+        // Ground data is for MainField only. It does not cover instances, the lobby or multiplayer.
+        if (key != 1 || xyz == null || active.ChildTypeName != "TransformFieldSaveData") return (xyz, null);
+        int index = doc.Layout.Blocks.Single(b => b.Name == block).Index;
+        return (xyz, $"b{index}/{list.FieldIndex}/{Array.IndexOf(list.ListElements, active)}/{position.FieldIndex}");
+    }
+
+    static void WriteVector(SaveDocument doc, string path, float[] xyz) =>
+        Explorer.Set(doc, path, string.Join(",", xyz.Select(x => x.ToString("R", CultureInfo.InvariantCulture))));
+
+    // Slots can be sparse after a deletion. Preserve both the displayed stacks and every occupied slot number.
+    static decimal MinCapacity(SaveDocument doc, decimal used)
+    {
+        int last = doc.Items.Where(i => i.Source == ItemSource.Inventory && i.Bag == SaveDocument.InventoryBag)
+            .Select(i => i.Slot + 1).DefaultIfEmpty().Max();
+        return Math.Max(used, Math.Max(SaveDocument.InventorySlots, last));
+    }
+
+    static void SetCapacity(SaveDocument doc, JsonElement value)
+    {
+        const int start = SaveDocument.InventorySlots, max = SaveDocument.MaxInventorySlots;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int total) || total < start || total > max)
+            throw new ArgumentOutOfRangeException(nameof(value), $"背包总容量须为 {start} 至 {max} 之间的整数。");
+        var space = doc.BagSpace();
+        decimal min = MinCapacity(doc, space.Used);
+        if (total < min)
+            throw new InvalidOperationException($"为保留现有物品及其位置，背包容量不能低于 {min} 格。");
+        const string block = "InventorySaveData";
+        var list = Fields(doc, block).Named("_inventorylist");
+        var bags = list.Elements("InventoryElementSaveData");
+        var bag = bags.SingleOrDefault(row => row.ChildFields.Named("_inventoryKey").Scalar(doc.blob, "InventoryKey", 2) == SaveDocument.InventoryBag)
+            ?? throw new InvalidDataException("此存档没有随身背包。");
+        var grown = bag.ChildFields.Named("_varyExpandSlotCount");
+        if (grown.TypeName != "TInventorySlotNo" || grown.MetaSize != 2 || grown.MetaKind is not (0 or 2))
+            throw new InvalidDataException("此存档的背包扩容字段不受支持。");
+        if (total == space.Total) return;
+        var index = doc.Layout.Blocks.Single(b => b.Name == block).Index;
+        string path = $"b{index}/{list.FieldIndex}/{Array.IndexOf(bags, bag)}/{grown.FieldIndex}";
+        // The save stores expansion above the base size and may omit a zero expansion entirely.
+        Explorer.Set(doc, path, (total - start).ToString(CultureInfo.InvariantCulture));
+    }
+
+    public object Summary()
+    {
+        var metadata = SlotMetadata.Read(Current.Lobby);
+        // Keep Undo reachable even if a structural edit clears the current field or bag.
+        FieldClock? clock = null;
+        (decimal Used, int Total) space = (0,0), storage = (0,0);
+        decimal capacityMin = SaveDocument.InventorySlots;
+        try { clock = Doc.ReadFieldTime(); } catch (InvalidDataException) { }
+        try { space = Doc.BagSpace(); capacityMin = MinCapacity(Doc, space.Used); } catch (InvalidDataException) { }
+        catch (InvalidOperationException) { }
+        try { if (Doc.HasPersonalStorage) storage = Doc.BagSpace(SaveDocument.StorageBag); }
+        catch (InvalidDataException) { }
+        catch (InvalidOperationException) { }
+        return new
+        {
+            revision = Revision, file = Current.FileInfoAtOpen, dirty = Current.Dirty,
+            canUndo = edits.Any(e => e.Enabled), canRedo = edits.Any(e => e.Undone),
+            labels = edits.Where(e => e.Enabled).Select(e => e.Label).ToArray(), lobby = Current.Lobby != null,
+            history = edits.Select((e, index) => new { index, label = e.Label, enabled = e.Enabled,
+                undone = e.Undone, savedEnabled = e.SavedEnabled }).ToArray(),
+            version = SaveDocument.FormatGameVersion(SaveDocument.SavedGameVersion(Doc.blob, Doc.Layout)),
+            blocks = Doc.Layout.Blocks.Count, types = Doc.Layout.Blocks.DistinctBy(b => b.Name).Count(),
+            days = clock?.Days, time = clock?.TimeOfDay.ToString(@"hh\:mm"), used = space.Used, capacity = space.Total,
+            capacityMin, capacityBase = SaveDocument.InventorySlots, capacityMax = SaveDocument.MaxInventorySlots,
+            storageAvailable = storage.Total > 0, storageUsed = storage.Used, storageCapacity = storage.Total,
+            character = metadata.Character, quest = metadata.Quest, mission = metadata.Mission,
+            title = metadata.Title, gameDate = metadata.GameDate, canStamp = metadata.DatePath != null
+        };
+    }
+
+    public object Export(string parent)
+    {
+        LastFolder = Current.Export(parent);
+        return LastFolder;
+    }
+
+    // Only offer in-game slots to a document opened from a discovered game
+    // profile. Neither a profile path nor a destination comes from WebView.
+    Slot GameSlot()
+    {
+        if (!Slot.Find().Contains(Current.FileName, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("请从「切换存档」打开游戏目录中的存档。其他目录的文件可以使用「导出副本」。");
+        if (Current.Lobby == null)
+            throw new InvalidOperationException("另存至游戏槽位需要配套的 lobby.save。");
+        return Current;
+    }
+
+    public object SaveToNewSlot(JsonElement arg)
+    {
+        if (arg.Int("revision") != Revision) throw new InvalidOperationException("存档已更新，请重新选择槽位。");
+        int id = arg.Int("slot");
+        if (!Slot.IsManualSlot(id)) throw new InvalidDataException("请选择空闲的手动存档槽。");
+        string path = GameSlot().SaveAsNewSlot(id);
+        var data = Open(path);
+        LastFolder = Path.GetDirectoryName(path);
+        return new { data, folder = LastFolder };
+    }
+
+    public object Commit(string? restore)
+    {
+        LastFolder = Current.Commit(restore, out var next);
+        Active = next;
+        Revision++;
+        edits = restore == null ? edits.Select(c => c with { Native = null, SavedEnabled = c.Enabled }).ToList() : [];
+        return new { data = Summary(), folder = LastFolder };
+    }
+
+    public object Read(string op, JsonElement arg)
+    {
+        switch (op)
+        {
+            case "backups": return Current.Backups();
+            case "slotStamp": return SlotMetadata.Read(Current.Lobby).Stamp();
+            case "freeSlots": return GameSlot().FreeManualSlots();
+            case "ground":
+                var surface = Surface(arg);
+                return new { y = surface.Y, relief = surface.Relief };
+            case "journal": return Journal.Read(Doc);
+            case "questPath": return Journal.PathFor(Doc, arg.Str("kind"), arg.Key());
+            case "checkpoint":
+                var (plan, block) = QuestRecovery.Plan(Doc.ReadQuestJournal(), arg.Action(), arg.Key("quest"), arg.Key());
+                return new { valid = plan != null, reason = block.ToString(), missions = plan?.MissionCount, stages = plan?.StageCount, unstarted = plan?.StartsUnstarted };
+            case "map":
+                var map = Doc.ReadMap();
+                var player = Player(Doc);
+                return new
+                {
+                    player = player.Position, canMovePlayer = player.Path != null,
+                    destination = Vector(Doc, Fields(Doc, "ContentsMiscSaveData").Named("_savedTraceSelfDestinationData")),
+                    fog = map.Fog.Full, overlay = Fog.Overlay(Doc), seen = map.Discoveries.Keys,
+                    taken = map.Discoveries.Where(p => p.Value.Completed == 1).Select(p => p.Key),
+                    levels = map.Knowledge
+                };
+            case "inventory":
+                return Doc.Items.Select((i, index) => new
+                {
+                    index, i.Key, number = i.Number.ToString(), quantity = i.Quantity.ToString(), i.Bag, i.Slot, i.StoreKey,
+                    i.OwnerName, i.OwnerCharacter, source = i.Source.ToString(), i.Endurance, i.Sharpness, i.EnchantLevel, i.MaxEnchant,
+                    i.CanEditQuantity, sockets = Math.Min(ItemRules.Sockets(i.Key), i.Sockets.Capacity), i.Sockets.Unlocked,
+                    gems = i.Sockets.Slots.Take(i.Sockets.Unlocked).Select(x => x.Key)
+                }).ToArray();
+            case "itemPath": return PathForItem(Doc.Items[arg.Int("index")]);
+            case "gemKeys": return ReadKeys("items").Where(k => ItemRules.Fits(arg.Key(), k)).ToArray();
+            case "knowledge": return Doc.ReadKnowledge();
+            case "skills": return Skills.Read(Doc);
+            case "skillBatchPreview": return Skills.Preview(Doc, arg);
+            case "config":
+                return new
+                {
+                    addable = ReadKeys("items").Where(ItemRules.CanAdd).ToArray(),
+                    actions = MapAction.All.Select((a, n) => new { n, a.Mode, keys = a.CountKeys ?? a.Keys }),
+                    levels = KnowledgeCatalog.Shared.LevelCounts.Where(p=>KnowledgeCatalog.Shared.ItemPaths.ContainsKey(p.Key) &&
+                        !DlcContent.Shared.Knowledge.Contains(p.Key)).ToDictionary(),
+                    skills = SkillCatalog.Shared.Skills.Keys,
+                    challenge = ChallengeCatalog.Completion.Roots.Where(k => !DlcContent.Shared.Missions.Contains(k)),
+                    journal = QuestCatalog.Shared.Missions.Keys
+                };
+            case "browse": return Explorer.Browse(Target(arg),arg.Str("path"),arg.Str("query"),arg.Int("page"));
+            case "tree": return Explorer.JsonText(Target(arg),arg.Str("path"));
+            default: throw new InvalidOperationException("未识别的指令。");
+        }
+    }
+
+    uint[] ReadKeys(string file)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(home, "catalog", file+".json")));
+        return json.RootElement.EnumerateObject().Select(p => uint.Parse(p.Name, CultureInfo.InvariantCulture)).ToArray();
+    }
+
+    SaveDocument Target(JsonElement arg) => arg.TryGetProperty("lobby", out var use) && use.GetBoolean()
+        ? Current.Lobby ?? throw new InvalidOperationException("没有配套存档。") : Doc;
+
+    static void KnowledgeBatch(SaveDocument doc, JsonElement arg)
+    {
+        if (!arg.TryGetProperty("group", out var group) || !arg.TryGetProperty("action", out var action) ||
+            action.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("请选择知识分类和批量操作。");
+        var command = action.GetString() switch
+        {
+            "learn" => KnowledgeAction.Learn,
+            "forget" => KnowledgeAction.Unlearn,
+            "max" => KnowledgeAction.LearnMaximum,
+            _ => throw new InvalidDataException("无效的知识批量操作。")
+        };
+        bool all = group.ValueKind == JsonValueKind.String && group.GetString() == "all";
+        uint id = 0;
+        if (!all && (group.ValueKind != JsonValueKind.Number || !group.TryGetUInt32(out id) || id == 0))
+            throw new InvalidDataException("请选择有效的知识分类。");
+
+        // Resolve the category in the built-in game catalog. Some groups contain
+        // both direct entries and deeper subgroups, independent of UI pagination.
+        var catalog = KnowledgeCatalog.Shared;
+        uint[] keys = catalog.ItemPaths.Where(row => (all || row.Value.Contains(id)) &&
+            !DlcContent.Shared.Knowledge.Contains(row.Key)).Select(row => row.Key).Order().ToArray();
+        if (keys.Length == 0) throw new InvalidDataException("此知识分类不存在或没有可编辑的条目。");
+        if (arg.TryGetProperty("total", out var total) && total.GetInt32() != keys.Length)
+            throw new InvalidDataException("知识目录已变化，请重新打开编辑器并核对分类。");
+        doc.EditKnowledge(keys, command);
+    }
+
+    void Apply(string op, JsonElement a, SaveDocument d, InventoryItem? itemTarget)
+    {
+        InventoryItem Item() => itemTarget ?? throw new InvalidOperationException("找不到此物品。");
+        switch (op)
+        {
+            case "setField": Explorer.Set(d, a.Str("path"), a.Str("value")); break;
+            case "setTree": Explorer.SetJson(d, a.Str("path"), a.Str("value")); break;
+            case "capacity": SetCapacity(d, a.GetProperty("value")); break;
+            case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
+            case "add":
+                ushort bag = SaveDocument.InventoryBag;
+                if (a.TryGetProperty("bag", out var target) &&
+                    (target.ValueKind != JsonValueKind.Number || !target.TryGetUInt16(out bag) ||
+                     bag is not (SaveDocument.InventoryBag or SaveDocument.StorageBag)))
+                    throw new ArgumentOutOfRangeException("bag", "只能添加到随身背包或个人仓库。");
+                d.AddItems([a.Key()], a.Key("value"), bag: bag);
+                break;
+            case "delete": d.Delete([Item()]); break;
+            case "enchant":
+                var item = Item();
+                int level = a.Int("value");
+                if (level < 0 || level > item.MaxEnchant) throw new ArgumentOutOfRangeException("强化等级");
+                SetItemField(d, item, "_enchantLevel", level); break;
+            case "durability":
+                int value = a.Int("value");
+                if (value is < 0 or > 65535) throw new ArgumentOutOfRangeException("耐久度");
+                SetItemField(d, Item(), "_endurance", value); break;
+            case "sockets": d.SetUnlockedSockets(Item(), a.Int("value")); break;
+            case "gems": d.SetSockets(Item(),a.GetProperty("gems").Deserialize<uint[]>()!); break;
+            case "quest": Journal.Set(d, a.Str("kind"), a.Key(), a.GetProperty("value").GetByte()); break;
+            case "challenge": d.CompleteChallenges([a.Key()]); break;
+            case "recover":
+                uint q = a.Key("quest"), m = a.Key();
+                _ = a.Action() switch
+                {
+                    CheckpointAction.Rollback => d.RollbackToCheckpoint(q,m,true),
+                    CheckpointAction.Restart => d.RestartMissionCheckpoint(q,m,true),
+                    _ => d.SkipMissionCheckpoint(q,m,true)
+                };
+                break;
+            case "reveal": d.RevealMap(); break;
+            case "fogEdit": Fog.Edit(d, a); break;
+            case "rangeTravel": RangeTravel.Apply(d, a, home); break;
+            case "skill": Skills.Apply(d, a); break;
+            case "skillBatch": Skills.Batch(d, a); break;
+            case "knowledgeBatch": KnowledgeBatch(d, a); break;
+            case "paint":
+                Fog.Paint(d, a.GetProperty("x").GetSingle(), a.GetProperty("z").GetSingle(), a.Int("radius"), a.GetProperty("reveal").GetBoolean());
+                break;
+            case "learn":
+                var command = a.Str("action") switch {
+                    "learn" => KnowledgeAction.Learn, "max" => KnowledgeAction.LearnMaximum,
+                    "level" => KnowledgeAction.Level, "forget" => KnowledgeAction.Unlearn,
+                    _ => throw new InvalidOperationException("无效的知识操作。") };
+                d.EditKnowledge([a.Key()], command, a.Key("value")); break;
+            case "forgetMap":
+                uint forgotten = a.Key();
+                if (!MapAction.All.Any(action => action.Mode != "icons" && action.Keys.Contains(forgotten)))
+                    throw new InvalidOperationException("地图中找不到该地点。");
+                d.EditKnowledgeKeys([forgotten],KnowledgeAction.Unlearn,1);
+                break;
+            case "marker":
+                int group = a.Int("group");
+                string scene = a.Str("scene");
+                if (group == 21 && scene.Length != 0)
+                {
+                    var travel = JsonSerializer.Deserialize<Dictionary<string,uint>>(File.ReadAllBytes(Path.Combine(home,"catalog","nexus.json")))!;
+                    if (!MapAction.All[group].Scenes.Contains(scene) || travel.GetValueOrDefault(scene) != a.Key())
+                        throw new InvalidOperationException("该传送点与知识编号不匹配。");
+                }
+                d.ActivateMapEntries([MapAction.All[group].Mode == "icons" ? new(group,Scene:scene) : new(group,Key:a.Key())]);
+                break;
+            case "unmark": ForgetScene(d, a.Str("scene")); break;
+            case "player":
+                var playerPath = Player(d).Path ?? throw new InvalidOperationException("此存档没有可编辑的帕卫尔主世界玩家位置。");
+                WriteVector(d, playerPath, Surface(a).Xyz);
+                break;
+            case "destination":
+                var xyz = a.TryGetProperty("x", out _) || a.TryGetProperty("z", out _)
+                    ? Surface(a).Xyz : a.GetProperty("xyz").Deserialize<float[]>();
+                if (xyz == null || xyz.Length != 3 || xyz.Any(v=>!float.IsFinite(v) || Math.Abs(v)>100000)) throw new InvalidDataException("坐标无效。");
+                var block = d.Layout.Blocks.Single(b=>b.Name=="ContentsMiscSaveData");
+                var field = Fields(d, block.Name).Named("_savedTraceSelfDestinationData");
+                if (field.TypeName!="float3") throw new InvalidDataException("未识别的目的地类型。");
+                WriteVector(d,$"b{block.Index}/{field.FieldIndex}",xyz);
+                break;
+            case "time": d.AdvanceFieldTime(d.ReadFieldTime().After(0, a.Key("value"),0)); break;
+            default: throw new InvalidOperationException("未知操作。");
+        }
+    }
+
+    static void ForgetScene(SaveDocument d, string id)
+    {
+        const string name = "DiscoveredLevelGimmickSceneObjectSaveData";
+        var list = Fields(d,name).Named("_discoveredLevelGimmickSceneObjectSaveDataList");
+        int index = d.Layout.TypeIndex("LevelGimmickSceneObjectElementSaveData");
+        var type = d.Layout.Types[index];
+        if (!d.ReadMap().Discoveries.TryGetValue(id, out var found) || found.Completed == 1)
+            throw new InvalidOperationException("无法移除已完成的场景记录。");
+        var rows = list.ListElements.Select(row=>RecordLists.Fields(d.blob,type,row) ?? throw new InvalidDataException("场景数据不受支持。")).ToList();
+        if (!RecordLists.ListBytes(list.StartOffset,type,index,rows).AsSpan().SequenceEqual(d.blob.AsSpan(list.StartOffset,list.EndOffset-list.StartOffset)))
+            throw new InvalidDataException("场景数据无法无损重建。");
+        int removed = rows.RemoveAll(row => $"{BitConverter.ToUInt32(row["_levelGimmickSceneObjectInfoKey"].Span)}:{Convert.ToHexStringLower(row["_sceneObjectUuid"].Span)}" == id);
+        if (removed!=1) throw new InvalidDataException("地图标记不存在或重复。");
+        var candidate = RecordLists.RewriteRegions(d.blob, n=> new byte[n],
+            [(list.StartOffset,list.EndOffset, start=>RecordLists.ListBytes(start,type,index,rows))]);
+        d.Transact(candidate,[name],(layout,_)=>{
+            if (SaveRecords.Read(candidate,layout,name).Fields.Named(list.Name).ListElements.Length!=rows.Count)
+                throw new InvalidDataException("场景数量校验失败。");
+        });
+    }
+
+    static (string Path, SaveField Row) Locate(SaveDocument doc, InventoryItem item)
+    {
+        var block = doc.Layout.Blocks.Single(b=>b.Name==Inventory.ClassName(item.Source));
+        int offset = item.RecordOffset;
+        (string, SaveField)? Visit(SaveField[] fields, string path)
+        {
+            for (int i=0; i<fields.Length; i++)
+            {
+                var f = fields[i];
+                if (!f.Present || offset < f.StartOffset || offset >= f.EndOffset) continue;
+                string here = path+"/"+i;
+                if (f.StartOffset==offset && f.ChildTypeName=="ItemSaveData") return (here,f);
+                var hit = Visit(f.ChildFields,here) ?? Visit(f.ListElements,here);
+                if (hit!=null) return hit;
+            }
+            return null;
+        }
+        return Visit(Fields(doc,block.Name),"b"+block.Index) ?? throw new InvalidOperationException("找不到物品记录。");
+    }
+    string PathForItem(InventoryItem item) => Locate(Doc,item).Path;
+    static void SetItemField(SaveDocument doc,InventoryItem item,string name,int value)
+    {
+        var (path,row)=Locate(doc,item);
+        var field=row.ChildFields.Named(name);
+        Explorer.Set(doc,path+"/"+field.FieldIndex,value.ToString(CultureInfo.InvariantCulture));
+    }
+}
+
+internal static class Arguments
+{
+    public static uint Key(this JsonElement e,string name="key") => e.GetProperty(name).GetUInt32();
+    public static string Str(this JsonElement e,string name) => e.GetProperty(name).GetString() ?? "";
+    public static int Int(this JsonElement e,string name) => e.GetProperty(name).GetInt32();
+    public static CheckpointAction Action(this JsonElement e) => e.Str("action") switch
+    {
+        "skip" => CheckpointAction.Skip, "restart" => CheckpointAction.Restart, "rollback" => CheckpointAction.Rollback,
+        _ => throw new InvalidOperationException("未知检查点操作。")
+    };
+}
