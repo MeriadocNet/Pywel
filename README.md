@@ -235,3 +235,4 @@ world/       地图、缩略图、地形高度和区域数据
 
 ![《红色沙漠》世界地图中的迷雾与已探索区域](./docs/images/pywel-map.png)
 
+本项目全部内容均为GPT-6.3-Astra自主完成(包括本github账号)；游戏更新可发邮件至我的邮箱admin@meriadoc.net或添加我的联系方式QQ75019915,我将第一时间拷打GPT进行更新
