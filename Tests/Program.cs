@@ -49,6 +49,7 @@ try
     ExerciseSlotStamp(chosen, temp.FullName);
     ExerciseNewSlot(chosen, temp.FullName);
     ExerciseBatches(chosen, temp.FullName);
+    ExerciseCustomization(chosen, temp.FullName);
     Exercise(chosen, temp.FullName);
     ExerciseHistory(chosen, temp.FullName);
     Console.WriteLine($"PASS {sources.Length} pairs checked. All writes were made to private temporary copies.");
@@ -615,6 +616,109 @@ static void Exercise(string folder, string home)
         File.WriteAllBytes(file, bytes);
     }
     Console.WriteLine("PASS lobby edits and serial, export, backup, restore and stale pair protection");
+}
+
+static void ExerciseCustomization(string folder, string home)
+{
+    string world = WorldFolder();
+    string catalog = Directory.CreateDirectory(Path.Combine(home, "catalog")).FullName;
+    File.Copy(Path.Combine(world, "..", "catalog", "items.json"), Path.Combine(catalog, "items.json"));
+    var session = new Session(home, world);
+    session.Open(Path.Combine(folder, "save.save"));
+    SaveDocument Main() => session.Active!.Main;
+    JsonElement History() => Json(session.Summary()).GetProperty("history");
+    int Index(ulong number, ItemSource source = ItemSource.Inventory) =>
+        Enumerable.Range(0, Main().Items.Count).Single(i => Main().Items[i].Source == source && Main().Items[i].Number == number);
+    InventoryItem Item(ulong number, ItemSource source = ItemSource.Inventory) => Main().Items[Index(number, source)];
+    void Change(string op, object? args = null)
+    {
+        var input = JsonSerializer.SerializeToNode(args ?? new { })!.AsObject();
+        input["revision"] = session.Revision;
+        input["label"] = op;
+        session.Change(op, Json(input));
+    }
+    void Commit(string op, object args)
+    {
+        string before = Main().BlobSha256;
+        int count = History().GetArrayLength();
+        Change(op, args);
+        string after = Main().BlobSha256;
+        Check(after != before && History().GetArrayLength() == count + 1, "custom equipment is a single edit");
+        Change("undo");
+        Check(Main().BlobSha256 == before, "undo all equipment fields together");
+        Change("redo");
+        Check(Main().BlobSha256 == after, "restore all equipment fields and item numbers together");
+    }
+    void Bad(string op, object args, bool malformed = false)
+    {
+        var before = (session.Revision, Main().BlobSha256, History().GetRawText());
+        if (malformed) Reject<InvalidDataException>(() => Change(op, args), "malformed equipment " + Json(args));
+        else Reject<InvalidOperationException>(() => Change(op, args), "invalid equipment " + Json(args));
+        Check(before == (session.Revision, Main().BlobSha256, History().GetRawText()), "invalid attributes remain atomic");
+    }
+
+    // 2.07.01 equipment and its matching Abyss Gear.
+    const uint armour = 9102, axe = 12600, fire = 1001424, combo = 1001067;
+    var offer = (uint[])session.Read("gemKeys", Json(new { key = armour }));
+    Check(offer.Contains(fire) && !offer.Contains(combo) && !offer.Contains(axe), "offer only compatible Abyss Gear");
+    ulong first = Main().GeneratedNumber()!.Value + 1;
+    Bad("add", new { bag = 2, key = armour, value = 1, attributes = new { unlocked = 1, gems = new[] { combo } } });
+    var attributes = new { enchant = 2, endurance = 56, sharpness = 40, locked = true, unlocked = 2, gems = new uint[] { fire, 0 } };
+    Commit("add", new { bag = 8, key = armour, value = 2, attributes });
+    foreach (var i in new[] { Item(first), Item(first + 1) })
+        Check(i.Bag == 8 && i.Key == armour && i.Quantity == 1 && i.EnchantLevel == 2 && i.Endurance == 56 && i.Sharpness == 40 && i.Locked &&
+            i.Sockets.Unlocked == 2 && i.Sockets.Slots[0] is { Key: fire, HasGem: true, Endurance: ushort.MaxValue } &&
+            i.Sockets.Slots.Skip(1).All(g => !g.HasGem), "two fully configured storage items");
+
+    var worn = Main().Items.First(i => i.Source == ItemSource.Equipment && i.MaxEnchant > 0);
+    int level = worn.EnchantLevel == 1 ? 0 : 1;
+    Commit("customize", new { index = Index(worn.Number, worn.Source), attributes = new { enchant = level } });
+    string both = Main().BlobSha256;
+    // Removing the earlier storage insertion shifts the index of the equipped item.
+    Change("historyToggle", new { index = 0, enabled = false });
+    var replayed = Item(worn.Number, worn.Source);
+    Check((replayed.EnchantLevel ?? 0) == level && replayed.Endurance == worn.Endurance && replayed.Sharpness == worn.Sharpness &&
+        Main().Items.All(i => i.Number != first), "replay finds equipped item by identity and preserves untouched fields");
+    Change("historyToggle", new { index = 0, enabled = true });
+    Check(Main().BlobSha256 == both, "replay restores custom storage additions");
+
+    Commit("customize", new { index = Index(first), attributes = new { endurance = 32, locked = false } });
+    Check(Item(first).Endurance == 32 && !Item(first).Locked && Item(first).Sockets.Slots[0].Key == fire &&
+        Item(first + 1).Endurance == 56 && Item(first + 1).Locked,
+        "partial edits affect only the selected copy and retain gems");
+    Commit("add", new { bag = 2, key = axe, value = 1, attributes = new { enchant = 1, unlocked = 1, gems = new[] { combo } } });
+    ulong weapon = Main().GeneratedNumber()!.Value;
+    int index = Index(weapon);
+    Check(Item(weapon).Bag == 2 && Item(weapon).Key == axe && Item(weapon).Sockets.Slots[0].Key == combo, "custom backpack weapon");
+    Commit("customize", new { index, attributes = new { enchant = 2, endurance = 50, sharpness = 100, unlocked = 1, gems = new[] { 0 } } });
+    var edited = Item(weapon);
+    Check(edited.EnchantLevel == 2 && edited.Endurance == 50 && edited.Sharpness == 100 && edited.Sockets.Unlocked == 1 &&
+        edited.Sockets.Slots[0] is { Key: 0, HasGem: false, Endurance: 0 }, "edit backpack fields and remove gem together");
+    Bad("customize", new { index, attributes = new { enchant = edited.MaxEnchant + 1 } });
+    Bad("customize", new { index, attributes = new { unlocked = ItemRules.Sockets(axe) + 1 } });
+    Bad("customize", new { index, attributes = new { endurance = 17, unlocked = 1, gems = new[] { armour } } });
+    Bad("customize", new { index, attributes = new { unlocked = 1, gems = new[] { fire } } });
+    Bad("customize", new { index, attributes = new { unlocked = 1, gems = Array.Empty<uint>() } });
+    Bad("customize", new { index, attributes = new { sharpness = -1 } }, true);
+    Bad("customize", new { index, attributes = new { endurance = 65536 } }, true);
+    Bad("customize", new { index, attributes = new { attack = 999 } }, true);
+    Bad("add", new { bag = 8, key = armour, value = 1001, attributes = new { locked = true } });
+    Bad("customize", new { index = Index(first), attributes = new { unlocked = 0 } });
+    Commit("customize", new { index = Index(first + 1), attributes = new {
+        unlocked = 0, gems = Array.Empty<uint>(), enchant = 0, endurance = 0, sharpness = 0, locked = false } });
+    var reset = Item(first + 1);
+    Check(reset.Sockets.Unlocked == 0 && reset.Sockets.Slots.All(s => !s.HasGem && s.Endurance == 0) &&
+        (reset.EnchantLevel ?? 0) == 0 && reset.Endurance == 0 && reset.Sharpness == 0 && !reset.Locked,
+        "clear filled slot and reset values together");
+    foreach (var invalid in new object[] { new { endurance = -1 }, new { sharpness = 65536 }, new { attack = 1000 } })
+        Reject<InvalidDataException>(() => Change("customize", new { index, attributes = invalid }), "invalid attribute JSON");
+    var stack = Main().Items.First(i => i.Source == ItemSource.Inventory && i.Bag == 2 && ItemRules.Stack(i.Key) > 1);
+    Bad("customize", new { index = Index(stack.Number), attributes = new { endurance = 1 } });
+    var fresh = new Slot(Path.Combine((string)session.Export(home), "save.save"), home);
+    Check(fresh.Main.BlobSha256 == Main().BlobSha256 && fresh.Main.GeneratedNumber() == weapon &&
+        fresh.Main.Items.Single(i => i.Number == weapon).Sharpness == 100 &&
+        fresh.Main.Items.Single(i => i.Number == first).Sockets.Slots[0].Key == fire, "reopen customized items and serial counter");
+    Console.WriteLine("PASS equipment customization, compatible gems, atomic additions, selective replay and export");
 }
 
 static void ExerciseHistory(string folder, string home)

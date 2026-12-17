@@ -191,18 +191,23 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 {
                     index, i.Key, number = i.Number.ToString(), quantity = i.Quantity.ToString(), i.Bag, i.Slot, i.StoreKey,
                     i.OwnerName, i.OwnerCharacter, source = i.Source.ToString(), i.Endurance, i.Sharpness, i.EnchantLevel, i.MaxEnchant,
-                    i.CanEditQuantity, sockets = Math.Min(ItemRules.Sockets(i.Key), i.Sockets.Capacity), i.Sockets.Unlocked,
+                    i.CanEditQuantity, i.Locked, customizable = ItemRules.CanCustomize(i.Key) && i.Quantity == 1 && i.Number != ulong.MaxValue,
+                    sockets = Math.Min(ItemRules.Sockets(i.Key), i.Sockets.Capacity), i.Sockets.Unlocked,
                     gems = i.Sockets.Slots.Take(i.Sockets.Unlocked).Select(x => x.Key)
                 }).ToArray();
             case "itemPath": return PathForItem(Doc.Items[arg.Int("index")]);
-            case "gemKeys": return ReadKeys("items").Where(k => ItemRules.Fits(arg.Key(), k)).ToArray();
+            case "gemKeys":
+                uint equipment = arg.Key();
+                return ReadKeys("items").Where(k => ItemRules.CanInsert(equipment, k)).ToArray();
             case "knowledge": return Doc.ReadKnowledge();
             case "skills": return Skills.Read(Doc);
             case "skillBatchPreview": return Skills.Preview(Doc, arg);
             case "config":
+                var availableItems = ReadKeys("items").Where(ItemRules.CanAdd).ToArray();
                 return new
                 {
-                    addable = ReadKeys("items").Where(ItemRules.CanAdd).ToArray(),
+                    addable = availableItems,
+                    customizable = availableItems.Where(ItemRules.CanCustomize).ToArray(),
                     actions = MapAction.All.Select((a, n) => new { n, a.Mode, keys = a.CountKeys ?? a.Keys }),
                     levels = KnowledgeCatalog.Shared.LevelCounts.Where(p=>KnowledgeCatalog.Shared.ItemPaths.ContainsKey(p.Key) &&
                         !DlcContent.Shared.Knowledge.Contains(p.Key)).ToDictionary(),
@@ -253,6 +258,20 @@ internal sealed partial class Session(string home, string? worldFolder = null)
         doc.EditKnowledge(keys, command);
     }
 
+    private static readonly JsonSerializerOptions AttributeOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
+    private static ItemAttributes Attributes(JsonElement data)
+    {
+        try
+        {
+            return data.Deserialize<ItemAttributes>(AttributeOptions) ?? throw new InvalidDataException("缺少装备属性。");
+        }
+        catch (JsonException ex) { throw new InvalidDataException("装备属性无效，请核对数值范围和插槽设置。", ex); }
+    }
+
     void Apply(string op, JsonElement a, SaveDocument d, InventoryItem? itemTarget)
     {
         InventoryItem Item() => itemTarget ?? throw new InvalidOperationException("找不到此物品。");
@@ -268,8 +287,11 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                     (target.ValueKind != JsonValueKind.Number || !target.TryGetUInt16(out bag) ||
                      bag is not (SaveDocument.InventoryBag or SaveDocument.StorageBag)))
                     throw new ArgumentOutOfRangeException("bag", "只能添加到随身背包或个人仓库。");
-                d.AddItems([a.Key()], a.Key("value"), bag: bag);
+                if (a.TryGetProperty("attributes", out var attributes))
+                    d.AddCustomized(a.Key(), a.Key("value"), bag, Attributes(attributes));
+                else d.AddItems([a.Key()], a.Key("value"), bag: bag);
                 break;
+            case "customize": d.Customize(Item(), Attributes(a.GetProperty("attributes"))); break;
             case "delete": d.Delete([Item()]); break;
             case "enchant":
                 var item = Item();

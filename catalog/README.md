@@ -5,6 +5,7 @@
 | 文件 | 本机条数 | 内容 |
 | --- | ---: | --- |
 | items.json | 7,068 | 物品名称、说明、分类、堆叠上限、强化上限、插槽数和图标路径 |
+| equipment.json | 1,453 | 按强化等级索引的装备数值、齿轮固定加成和可确认的被动效果等级 |
 | icons | 5,120 | 7,046 种物品共用的 WebP 缩略图，最长边 96 像素。其余 22 种没有可用图标 |
 | quests.json | 1,173 | 任务名、内部名称、类型与章节或分组 |
 | missions.json | 6,872 | 目标名、所属任务、子目标与关联阶段 |
@@ -28,6 +29,14 @@ if ($LASTEXITCODE -eq 0) {
     Copy-Item -Path "$stage\icons\*.webp" -Destination .\catalog\icons -Force
 }
 ~~~
+
+从 1.0.0 升级且已生成其他目录时，可在项目根目录单独更新 `catalog/equipment.json`。将 `$game` 设为本机游戏路径。
+
+~~~powershell
+dotnet run --project .\catalog\tools\Catalog.csproj -c Release -- $game .\catalog --equipment-only
+~~~
+
+预览表使用物品、状态和增益效果数据。每个物品的数组从强化 +0 开始，空对象表示该等级没有可展示的数值。当前版本的 190 种阿比斯齿轮中，有 107 种可显示固定数值或效果等级，其余使用物品说明或编号。效果等级不能直接换算为百分比。
 
 ## 数据来源与适用范围
 

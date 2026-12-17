@@ -28,9 +28,10 @@ Dictionary<string, string> Texts(string table) =>
 static string Label(uint key, uint member) => (((ulong)key << 32) | member).ToString();
 static uint Value(ClientRecord row, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(row.Bytes.Span[(row.Prefix + offset)..]);
 var names = JsonSerializer.Deserialize<Dictionary<uint, string>>(File.ReadAllBytes(Path.Combine(output, "knowledge.json")))!;
+using var embeddedSkills = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("skills.json")!;
+using var skillData = JsonDocument.Parse(embeddedSkills);
 var metadata = JsonSerializer.Deserialize<Dictionary<uint, Definition>>(
-    JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "vendor/resources/data/skills.json")))
-        .RootElement.GetProperty("skills"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+    skillData.RootElement.GetProperty("skills"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 var knowledge = Rows("knowledgeinfo");
 var groups = Rows("knowledgegroupinfo");
 var texts = Texts("knowledge");

@@ -1,4 +1,5 @@
 import { $, esc, icon, api, json, change, dialog, confirmBox, raw, state, toast } from './app.js'
+import { gearSummary, customize } from './gear.js'
 
 const places = {
   1:['钱袋','coins'], 2:['随身背包','backpack'], 4:['特殊物品','star'], 5:['任务物品','book-open'],
@@ -68,7 +69,8 @@ export async function bag(root) {
       ? '<img alt="" loading="lazy" draggable="false" src="https://catalog.pywel.local/' + path.slice(8) + '">'
       : icon('package',size)
   }
-  const options = state.config.addable.map(key => ({key}))
+  const equipment = new Set(state.config.customizable)
+  const options = state.config.addable.map(key => ({key,customizable:equipment.has(key)}))
   const counts = {all: inventory.length}
   inventory.forEach(i => counts[location(i)] = (counts[location(i)] || 0) + 1)
   if (pending) {
@@ -227,10 +229,8 @@ export async function bag(root) {
     if (add) edit('add','添加数量',1,1,999999999)
     else {
       if (i.canEditQuantity) edit('quantity','持有数量',i.quantity,1,999999999)
-      if (i.maxEnchant > 0) edit('enchant','强化等级',i.enchantLevel ?? 0,0,i.maxEnchant)
-      if (i.maxEnchant > 0 || i.source === 'Equipment' || (i.endurance > 0 && i.endurance < 65535))
+      if (!i.customizable && (i.source === 'Equipment' || (i.endurance > 0 && i.endurance < 65535)))
         edit('durability','耐久度',i.endurance,0,65535)
-      if (i.sockets > 0) edit('sockets','已开插槽',i.unlocked,0,i.sockets)
     }
     details.innerHTML = `<div class="bag-label">${add?'物品预览':'物品详情'}<span>#${i.key}</span></div>
       <div class="bag-hero">
@@ -238,6 +238,7 @@ export async function bag(root) {
         <div><h3>${esc(title)}</h3><span>${esc(info.category || '其他')}</span>
         ${i.enchantLevel ? `<strong> +${i.enchantLevel}</strong>` : ''}</div>
       </div>
+      ${i.customizable ? gearSummary(i,info,art,name) : ''}
       ${info.description ? `<p class="bag-desc">${esc(info.description)}</p>` : ''}
       <div class="bag-meta">${add ?
         place(target)[0] + ' · 已有 ' + num(held) + ' 件' + (info.maxStack === 1 ? ' · 每件占一格' : '') :
@@ -252,11 +253,23 @@ export async function bag(root) {
           <button type="button" data-step="1" aria-label="增加${c.label}">${icon('plus',15)}</button>
           <button type="submit" class="primary">${add?'添加':'应用'}</button>
         </div></form>`).join('')}
-      <div class="bag-gems"></div>
       ${add ? '' : `<div class="bag-actions">
         <button class="ghost bag-raw">${icon('database',16)}查看字段</button>
         ${i.canEditQuantity ? `<button class="ghost bag-delete">${icon('trash-2',16)}删除</button>` : ''}
       </div>`}`
+    if (i.customizable) click('.gear-open',async () => {
+      const available = target === '8' ? storageCapacity - storageUsed : capacity - used
+      const settings = await customize({i,info,art,name,catalog,place:place(target)[0],
+        quantity:add ? el('[data-op=add] input').valueAsNumber : 1, available})
+      if (!settings) return
+      const {value,attributes} = settings
+      if (add) pending = {key:i.key,place:target}
+      try {
+        if (add) await change('add',{key:i.key,value,bag:Number(target),attributes},
+          `${place(target)[0]} · 添加定制装备 · ${title} × ${value}`)
+        else await change('customize',{index:i.index,attributes},`${place(target)[0]} · 编辑属性 · ${title}`)
+      } finally { pending = null }
+    })
     for (const c of controls) {
       const form = el(`[data-op="${c.op}"]`), field = $('input',form), apply = $('[type="submit"]',form)
       const sync = () => {
@@ -274,7 +287,6 @@ export async function bag(root) {
         event.preventDefault()
         const value = field.valueAsNumber
         if (!Number.isInteger(value) || value < c.min || value > c.max) return
-        if (c.op === 'sockets' && i.gems.slice(value).some(Boolean)) return toast('请先移除即将关闭的插槽中的齿轮。')
         if (c.op === 'quantity' && info.maxStack === 1 && value > 1 && i.bag !== 10 &&
             !await confirmBox('复制物品', '此物品无法堆叠，将额外创建 ' + num(value - 1) + ' 件。','确认复制')) return
         if (add) pending = {key:i.key, place:target}
@@ -291,29 +303,9 @@ export async function bag(root) {
         if (await confirmBox('删除物品',`将从${place(location(i))[0]}中删除「${title}」× ${num(i.quantity)}。删除任务物品可能影响剧情。`,'确认删除'))
           await change('delete',{index:i.index},place(target)[0] + ' · 删除物品 · ' + title)
       })
-      if (i.unlocked > 0 && i.sockets > 0) gems(i,el('.bag-gems')).catch(err => toast(err.message))
     }
     details.scrollTop = current.detail
   }
 
-  async function gems(i,host) {
-    const position = current.detail
-    const fits = await api('gemKeys',{key:i.key})
-    if (!host.isConnected) return
-    const options = fits.filter(k => catalog[k]?.category === '阿比斯齿轮').sort((a,b) => name(a).localeCompare(name(b),'zh'))
-    host.innerHTML = `<div class="bag-edit-label">${icon('gem',15)}阿比斯齿轮</div>
-      ${i.gems.map((key,n) => `<label><span>${key ? art(key) : n + 1}</span>
-      <select aria-label="插槽 ${n+1}"><option value="0">空插槽</option>${[...new Set([key,...options])].filter(Boolean).map(k =>
-        `<option value="${k}" ${key === k?'selected':''}>${esc(name(k))} · ${k}</option>`).join('')}</select></label>`).join('')}
-      <button disabled>应用齿轮</button>`
-    const selects = [...host.querySelectorAll('select')], apply = $('button',host)
-    const values = () => selects.map(s => Number(s.value))
-    selects.forEach((s,n) => s.addEventListener('change', () => {
-      s.previousElementSibling.innerHTML = Number(s.value) ? art(s.value) : n+1
-      apply.disabled = values().every((v,j) => v === i.gems[j])
-    }))
-    bind(apply,'click',() => change('gems',{index:i.index,gems:values()},place(location(i))[0] + ' · 修改齿轮 · ' + name(i.key)))
-    if (position > details.scrollTop) details.scrollTop = position
-  }
   setup()
 }

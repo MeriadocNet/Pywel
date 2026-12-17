@@ -8,9 +8,10 @@ using CDSE.Core.Catalogs;
 using ImageMagick;
 
 bool onlyKnowledge = args.Length == 3 && args[2] == "--knowledge-only";
-if ((args.Length != 2 && !onlyKnowledge) || !File.Exists(Path.Combine(args[0], "0008", "0.pamt")))
+bool onlyEquipment = args.Length == 3 && args[2] == "--equipment-only";
+if ((args.Length != 2 && !onlyKnowledge && !onlyEquipment) || !File.Exists(Path.Combine(args[0], "0008", "0.pamt")))
 {
-    Console.Error.WriteLine("Catalog <game directory> <output directory> [--knowledge-only]");
+    Console.Error.WriteLine("Catalog <game directory> <output directory> [--knowledge-only | --equipment-only]");
     return 2;
 }
 var game = new GameFiles(args[0]);
@@ -30,6 +31,15 @@ void Save<K,T>(string name, Dictionary<K, T> data) where K : notnull
 }
 Dictionary<uint, ClientRecord> Records(string name) =>
     ClientTables.Records(game.Tables(name), name == "stringinfo");
+if (onlyEquipment)
+{
+    var gearItems = Records("iteminfo");
+    var previews = new Equipment(gearItems, Records("statusinfo"), Records("buffinfo"));
+    foreach (var (key, row) in gearItems)
+        previews.Read(key, row, ClientTables.Item(key, row).End);
+    Save("equipment", previews.Data);
+    return 0;
+}
 Dictionary<string, string> Texts(string name, bool english = false)
 {
     string group = english ? "0020" : "0032", language = english ? "eng" : "zho-cn";
@@ -186,7 +196,7 @@ foreach (var (key, (name, r)) in ClientTables.Records16(game.Tables("itemgroupin
     foreach (var item in r.Array32()) categories[item] = category;
 }
 var items = Records("iteminfo");
-var statuses = Records("statusinfo");
+var equipment = new Equipment(items, Records("statusinfo"), Records("buffinfo"));
 var itemText = Texts("item");
 var itemEn = Texts("item", true);
 var strings = Records("stringinfo").ToDictionary(p => p.Key,
@@ -213,7 +223,7 @@ foreach (var (key, row) in items.OrderBy(pair => pair.Key))
         icon = $"catalog/icons/{iconTasks[path]}.webp";
         break;
     }
-    int? maxEnchant = ClientTables.EnchantLevels(row, fields.End, statuses, items)?.Count - 1;
+    int? maxEnchant = equipment.Read(key, row, fields.End);
     catalog.Add(key, new {
         name = Lookup(itemText, fields.NameRef, en), en, code = row.Name,
         category = categories.GetValueOrDefault(key, "其他"), maxStack = fields.MaxStack, icon, maxEnchant,
@@ -233,5 +243,6 @@ Parallel.ForEach(iconTasks, new ParallelOptions { MaxDegreeOfParallelism = 4 }, 
     File.Move(target + ".tmp", target, true);
 });
 Save("items", catalog);
+Save("equipment", equipment.Data);
 return 0;
 

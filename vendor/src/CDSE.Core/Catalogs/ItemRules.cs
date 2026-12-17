@@ -7,9 +7,11 @@ namespace CDSE.Core.Catalogs;
 public static class ItemRules
 {
     private sealed record Catalog(Rule[] Items);
-    internal sealed record Rule(uint ItemKey, int SocketLimit, ulong MaxStack, uint GearTag = 0, uint[]? GearTags = null, bool Addable = false);
+    internal sealed record Classification(int DetailKey);
+    internal sealed record Rule(uint ItemKey, int SocketLimit, ulong MaxStack, uint GearTag = 0, uint[]? GearTags = null, bool Addable = false,
+        Classification? GameClassification = null);
     private sealed record Limits(Dictionary<uint, int> Sockets, Dictionary<uint, ulong> Stacks, Dictionary<uint, int> Enchants,
-        Dictionary<uint, uint> GearTags, Dictionary<uint, uint[]> EquipTags, HashSet<uint> Addable);
+        Dictionary<uint, uint> GearTags, Dictionary<uint, uint[]> EquipTags, HashSet<uint> Addable, HashSet<uint> Equipment);
     private static readonly Lazy<HashSet<uint>> CollectionBox = new(() => CollectionCatalog.Shared.Items.Select(i => i.Key).ToHashSet());
     // Read on first use: the editor loads the synced cache at startup, and parsing the shipped catalog first would be wasted.
     // A load that lands while another thread reads the shipped one is kept.
@@ -27,6 +29,10 @@ public static class ItemRules
     /// <summary>Whether the game lets this equipment hold this Abyss Gear. Without known tags nothing is ruled out.</summary>
     public static bool Fits(uint equipment, uint gear) => !Rules.EquipTags.TryGetValue(equipment, out var tags) ||
         !Rules.GearTags.TryGetValue(gear, out uint tag) || tags.Contains(tag);
+    // Inserting a gear requires positive evidence on both sides. Fits alone accepts unknown keys.
+    internal static bool CanInsert(uint equipment, uint gear) => Rules.GearTags.TryGetValue(gear, out var tag) &&
+        Rules.EquipTags.TryGetValue(equipment, out var tags) && tags.Contains(tag) && CanAdd(gear);
+    internal static bool CanCustomize(uint key) => Rules.Equipment.Contains(key);
     /// <summary>Whether the item can go in the inventory as a new row. Collection box items have their own tab.</summary>
     public static bool CanAdd(uint key) => Rules.Addable.Contains(key) && !CollectionBox.Value.Contains(key) && !(DlcContent.Hidden && DlcContent.Shared.Items.Contains(key));
     // -1 for an item without enchant levels.
@@ -48,7 +54,10 @@ public static class ItemRules
         return new(rules.ToDictionary(i => i.ItemKey, i => i.SocketLimit), rules.ToDictionary(i => i.ItemKey, i => i.MaxStack), enchants,
             rules.Where(i => i.GearTag != 0).ToDictionary(i => i.ItemKey, i => i.GearTag),
             rules.Where(i => i.GearTags is not null).ToDictionary(i => i.ItemKey, i => i.GearTags!),
-            rules.Where(i => i.Addable).Select(i => i.ItemKey).ToHashSet());
+            rules.Where(i => i.Addable).Select(i => i.ItemKey).ToHashSet(),
+            // Game detail groups from one-handed weapons through armour, accessories, mount and pet gear.
+            rules.Where(i => i.MaxStack == 1 && (i.GameClassification?.DetailKey is >= 18279 and <= 18297 ||
+                enchants.ContainsKey(i.ItemKey) || i.SocketLimit > 0)).Select(i => i.ItemKey).ToHashSet());
     }
 
     private static Limits Shipped()

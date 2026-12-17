@@ -57,7 +57,7 @@ internal sealed partial class Session
         string label = arg.TryGetProperty("label", out var text) && text.ValueKind == JsonValueKind.String
             ? text.GetString()! : op;
         if (label.Length > 2048) throw new InvalidDataException("操作名称过长。");
-        item = op is "quantity" or "delete" or "enchant" or "durability" or "sockets" or "gems"
+        item = op is "quantity" or "delete" or "enchant" or "durability" or "sockets" or "gems" or "customize"
             ? doc.Items[arg.Int("index")] : null;
         string? target = FieldIdentity(op, arg, doc);
         var bytes = Encoding.UTF8.GetBytes(arg.GetRawText());

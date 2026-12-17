@@ -67,7 +67,7 @@ public sealed record SocketState(int Capacity, int Unlocked, IReadOnlyList<ItemS
         if (limit == 0 || gems.Length > Math.Min(limit, Unlocked) || Slots.Skip(limit).Any(s => s.HasGem) || gems.Any(k => k > int.MaxValue))
             throw new InvalidOperationException("Socket edit exceeds equipment limits.");
         if (Slots.Count is < 1 or > 6) throw new InvalidDataException("Unsupported socket list.");
-        if (gems.Where((key, i) => key != 0 && key != Slots[i].Key).Any(key => !ItemRules.Fits(itemKey, key)))
+        if (gems.Where((key, i) => key != 0 && key != Slots[i].Key).Any(key => !ItemRules.CanInsert(itemKey, key)))
             throw new InvalidOperationException("This Abyss Gear does not fit this equipment.");
         if (gems.Select((key, i) => key == Slots[i].Key && (key != 0) == Slots[i].HasGem).All(same => same)) return raw;
         int index = layout.TypeIndex("ItemSocketSaveData");

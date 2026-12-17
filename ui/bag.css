@@ -51,8 +51,8 @@
 .bag-scroll{min-height:0;flex:1;overflow-y:auto;scrollbar-gutter:stable;padding:1px calc(var(--gutter) - 7px) 24px var(--gutter)}
 .bag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:11px}
 .bag-art{display:grid;place-items:center;position:relative;color:#c5ad85}
-.bag-hero .bag-art,.bag-gems span{grid-template:minmax(0,1fr)/minmax(0,1fr)}
-.bag-art img,.bag-gems img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #08090990)}
+.bag-hero .bag-art{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.bag-art img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #08090990)}
 .bag-tile{position:relative;display:flex;flex-direction:column;gap:0;padding:0;height:auto;min-width:0;background:radial-gradient(ellipse at 50% 32%,#343638,#232628 75%);border:1px solid #3a3d3f;overflow:hidden;border-radius:6px;transition:border-color .16s,box-shadow .16s}
 .bag-tile .bag-art{width:100%;aspect-ratio:1.18;overflow:hidden}
 .bag-tile .bag-art img{position:absolute;inset:6% 11%;width:78%;height:88%;transition:transform .2s ease}
@@ -74,7 +74,7 @@
 .bag-desc,.bag-note{font-size:13px;color:#b7babb;line-height:1.75;overflow-wrap:anywhere;white-space:pre-line;user-select:text}
 .bag-desc{max-height:10.5em;overflow-y:auto}
 .bag-meta{color:#d5b881;border-bottom:1px solid var(--line);padding:1px 0 17px;margin-top:14px;overflow-wrap:anywhere}
-.bag-edit,.bag-note,.bag-gems:not(:empty){margin:17px 0 0}
+.bag-edit,.bag-note{margin:17px 0 0}
 .bag-edit-label{font-size:13px;line-height:20px;margin-bottom:7px}
 .bag-edit-label small{font-size:12px;color:var(--muted)}
 .bag-line{display:grid;grid-template-columns:34px minmax(0,1fr) 34px 76px}
@@ -85,12 +85,6 @@
 .bag-line [data-step="1"]{border-radius:0 5px 5px 0;border-left:0}
 .bag-line .primary{margin-left:10px;font-size:13px}
 .bag-line .primary:disabled{background:transparent;border-color:#595b59;color:#b6b8b5;opacity:.75;font-weight:400}
-.bag-gems .bag-edit-label{justify-content:flex-start;gap:7px}
-.bag-gems .bag-edit-label svg{color:var(--gold)}
-.bag-gems label{display:flex;align-items:center;gap:9px;margin-bottom:7px}
-.bag-gems span{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:4px;font:14px var(--mono);color:var(--muted);background:#25282a}
-.bag-gems select{flex:1;min-width:0;font-size:13px;text-overflow:ellipsis}
-.bag-gems button{width:100%;color:var(--gold)}
 .bag-actions{margin-top:20px;padding-top:12px;border-top:1px solid var(--line)}
 .bag-actions button.ghost{font-size:13px;padding:0 5px;color:var(--muted)}
 .bag-actions button.bag-delete{color:var(--red)}

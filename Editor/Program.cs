@@ -17,10 +17,64 @@ internal static class Program
             DirectoryInfo? root = new(AppContext.BaseDirectory);
             while (root != null && !File.Exists(Path.Combine(root.FullName, "ui", "index.html"))) root = root.Parent;
             if (root == null) throw new FileNotFoundException("找不到 ui 文件夹。请将程序与界面和数据文件放在一起。");
+            if (!LocalAssets.Ready(root.FullName) && !PrepareLocalFiles(root.FullName)) return;
             DlcContent.Hidden = true;
             Application.Run(new EditorWindow(root.FullName,args.FirstOrDefault()));
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "红色沙漠 · 存档编辑器", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    static bool PrepareLocalFiles(string home)
+    {
+        if (!File.Exists(Path.Combine(home, "tools", "Catalog.exe")))
+            throw new FileNotFoundException("缺少本地游戏数据。请完整解压 Windows 发行包，使用源码时请先执行 prepare.ps1。");
+        using var picker = new FolderBrowserDialog
+        {
+            Description = "初次使用，请选择红色沙漠游戏安装目录（含 0008 和 bin64 的文件夹）。仅在本机读取游戏资源。",
+            UseDescriptionForTitle = true, ShowNewFolderButton = false
+        };
+        while (true)
+        {
+            if (picker.ShowDialog() != DialogResult.OK) return false;
+            if (File.Exists(Path.Combine(picker.SelectedPath, "0008", "0.pamt"))) break;
+            MessageBox.Show("未找到 0008\\0.pamt，请选择游戏安装目录。", "Pywel");
+        }
+        using var progress = new Form
+        {
+            Text = "Pywel · 首次准备本地资源", StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, ClientSize = new Size(464, 124)
+        };
+        var status = new Label { Left = 22, Top = 18, Width = 420, Height = 28 };
+        progress.Controls.Add(status);
+        progress.Controls.Add(new ProgressBar { Left = 22, Top = 51, Width = 420, Height = 14, Style = ProgressBarStyle.Marquee });
+        progress.Controls.Add(new Label { Left = 22, Top = 81, Width = 420, Height = 30, Text = "这可能需要几分钟。完成后将自动打开编辑器。" });
+        Exception? error = null;
+        progress.Shown += async (_, _) =>
+        {
+            try
+            {
+                await LocalAssets.Build(home, picker.SelectedPath, text => status.Text = text);
+                string exe = Path.Combine(picker.SelectedPath, "bin64", "CrimsonDesert.exe");
+                if (File.Exists(exe))
+                {
+                    try
+                    {
+                        using var icon = Icon.ExtractAssociatedIcon(exe);
+                        if (icon != null)
+                        {
+                            using var output = File.Create(Path.Combine(home, "ui", "CrimsonDesert.ico"));
+                            icon.Save(output);
+                        }
+                    }
+                    catch (Exception) { /* The built-in emblem is also usable. */ }
+                }
+            }
+            catch (Exception ex) { error = ex; }
+            finally { progress.Close(); }
+        };
+        progress.ShowDialog();
+        if (error != null) throw new InvalidOperationException("本地资源生成失败，请检查游戏版本和目录写入权限。\n" + error.Message, error);
+        return true;
     }
 }
 

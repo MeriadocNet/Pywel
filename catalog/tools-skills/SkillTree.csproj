@@ -8,6 +8,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../vendor/resources/data/skills.json" LogicalName="skills.json" />
     <Compile Include="../../vendor/src/CDSE.Core/Binary/*.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Archives/*.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Catalogs/ClientTables.cs" />

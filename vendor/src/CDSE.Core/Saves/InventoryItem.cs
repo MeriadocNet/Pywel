@@ -21,6 +21,7 @@ public sealed class InventoryItem
     public ushort Slot { get; internal init; }
     public ushort Endurance { get; internal init; }
     public ushort Sharpness { get; internal init; }
+    public bool Locked { get; internal init; }
     public ushort? EnchantLevel { get; internal init; }
     public int MaxEnchant => ItemRules.Enchant(Key);
     internal int EnchantOffset { get; init; }
@@ -140,6 +141,7 @@ internal static class Inventory
                     EnchantLevel = level == ushort.MaxValue ? null : level, EnchantOffset = enchant.StartOffset,
                     RecordOffset = record.StartOffset,
                     Slot = Value("_slotNo", "TItemSlotNo"), Endurance = Value("_endurance", "TEndurance"), Sharpness = Value("_sharpness", "TEndurance"),
+                    Locked = fields.Any(f => f.Name == "_isLocked" && f.Present && f.Scalar(raw, "bool", 1) != 0),
                     Sockets = SocketState.Read(raw, record),
                     HoldsGearState = fields.Named("_sharpness").Present || fields.Named("_itemDyeDataList").Present,
                     HoldsStackState = fields.Named("_averagePrice").Present || fields.Named("_characterConversionData").Present,
