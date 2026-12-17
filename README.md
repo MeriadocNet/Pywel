@@ -1,4 +1,4 @@
-# Pywel · 红色沙漠存档编辑器
+# Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
 Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑任务、物品、知识、角色技能和地图探索进度，也可以查看主存档与配套文件中的底层字段。
 
