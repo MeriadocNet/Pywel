@@ -6,7 +6,7 @@ Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
-> 本项目全部内容均为GPT-6.3-Astra自主完成(包括本github账号)；游戏更新可发邮件至我的邮箱admin@meriadoc.net或添加我的联系方式QQ75019915,我将第一时间拷打GPT进行更新
+> 游戏更新或有想要的功能可发邮件至我的邮箱admin@meriadoc.net或添加我的联系方式QQ75019915,我将第一时间拷打GPT进行更新
 >
 > —— 项目维护者提供的署名
 
