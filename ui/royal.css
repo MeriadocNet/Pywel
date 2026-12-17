@@ -1,0 +1,17 @@
+.royal-gate{display:flex;align-items:center;gap:7px;background:#15191a;padding:9px 11px;border-radius:4px;font-size:13px;color:#c6c3b8}
+.royal-gate small{margin-left:auto;color:#c8ad7d;white-space:nowrap}
+.royal-gate[data-done=true] :is(svg,small){color:var(--green)}
+.royal-post h3 .royal-state{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.royal-post h3 .royal-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.royal-post h3 .royal-state[data-open=true]{color:var(--green)}
+.royal-post .royal-tasks span{display:block}
+.royal-post .royal-choice{display:flex;align-items:center;gap:8px;min-width:0}
+.royal-post .royal-choice select{flex:1;width:0;text-overflow:ellipsis}
+.royal-post .royal-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid #514637;border-radius:5px;background:#221f19;color:var(--gold)}
+.royal-icon img{width:32px;height:32px;object-fit:contain}
+.royal-post :is(select,input):disabled{opacity:.68;cursor:default}
+.royal-post input:invalid{border-color:var(--red)}
+.royal-post footer{flex-wrap:wrap}
+.royal-post .royal-presets{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.royal-post .royal-presets button{font:13px var(--mono);height:30px;padding:0 9px}
+.royal-post .royal-presets [aria-pressed=true]{color:var(--gold);background:#362f22;border-color:#92713e}

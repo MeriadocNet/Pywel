@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑任务、物品、知识、角色技能和地图探索进度，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.3.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.2.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge and skills, or inspect individual fields in both save files.
+**Pywel 1.3.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -16,9 +16,9 @@ Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 | 项目 | 适用范围 |
 | --- | --- |
-| 游戏 | Windows x64，Steam 版《Crimson Desert》**2.07.01 本体**。本地[中文数据目录](./catalog/README.md)取自 Steam 构建号 `27311695`。 |
+| 游戏 | Windows x64，Steam 版《Crimson Desert》本体。本地[双语数据目录](./catalog/README.md)已按 [2.07.02 补丁](https://store.steampowered.com/news/app/3321460/view/697658505892462798)更新，客户端构建号为 `27464221`。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 已用 5 组 2.07.01 存档副本做读取、重新封装和回读测试。尚未在游戏内载入修改后的存档。 |
+| 验证范围 | 6 组 2.07.01 存档副本通过读取、重新封装和回读测试。尚未验证由 2.07.02 新建的存档或游戏内实际读档。 |
 | 其他版本 | 其他游戏版本、平台及扩展内容尚未验证。当前目录会过滤扩展包专有条目。游戏更新后，请先用副本检查。 |
 
 ## 快速开始
@@ -27,7 +27,7 @@ Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 **直接使用 Windows 版**，请在 [GitHub Releases](https://github.com/MeriadocNet/Pywel/releases/latest) 下载名称以 `-win-x64.zip` 结尾的文件。将其完整解压至游戏安装目录以外的可写文件夹，保留 `tools` 和 `ui` 目录。首次启动时，选择包含 `0008` 和 `bin64` 的游戏根目录。程序会在本机生成物品、技能和地图资源，完成后自动打开编辑器。无需安装 .NET SDK。
 
-**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `prepare.ps1 -GamePath` 以生成英文目录。
+**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `prepare.ps1 -GamePath` 以生成双语目录、研究项目树、据点和王室供货数据。
 
 **首次使用源码**，请先按照[编译与发布](#编译与发布)生成本地资源并编译。除文末的游戏截图外，源码包不包含提取的游戏资源，也不包含可执行文件、个人存档或备份。
 
@@ -47,7 +47,7 @@ Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 ### Getting started
 
-Pywel targets **Crimson Desert 2.07.01** on Steam for Windows x64. Writing and exporting require SAVE v2. Tests used copies of five save pairs. Loading edited saves in the game has not been verified.
+Pywel uses **Crimson Desert 2.07.02** client data from Steam build `27464221` on Windows x64. Writing and exporting require SAVE v2. Tests used six backup pairs from 2.07.01. Saves created by 2.07.02 and loading edited saves in game remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -158,6 +158,8 @@ world/       地图、缩略图、地形高度和区域数据
 | 背包 | 分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
 | 知识 | 浏览 13 个游戏大类，可搜索、逐项编辑，或按大类和子类批量习得、遗忘、升至满级。 |
 | 技能树 | 切换克里夫、翁卡和德米安，缩放技能树，单独调整技能、标记观察习得，或按角色一键满级、重置技能。 |
+| [研究树](#研究项目与领地管理) | 编辑 6 所研究机构的 44 个项目，以及嘟嘟鸟系列的 31 项制作知识。查看前置关系、线索及制作材料，支持分支与整树操作。 |
+| [领地](#研究项目与领地管理) | 编辑贡献度、分区通缉、营地、名下产业与经营知名度、王室贸易、遗迹和建筑解锁及敌对占领。 |
 | 全部字段 | 展开主存档和配套文件的区块、对象、列表及数组，搜索字段和原始类型，编辑数字、向量、文本、布尔值、十六进制数据和 JSON。世界时间每次可向前推进 1–720 个整数小时。 |
 
 ### Features
@@ -169,6 +171,8 @@ world/       地图、缩略图、地形高度和区域数据
 | [Inventory](#inventory-and-personal-storage) | Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
 | [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
 | [Skills](#knowledge-and-character-skills) | Switch between Kliff, Oongka and Damiane. Zoom the skill tree, adjust ranks, mark skills as observed, or maximize and reset skills for one character. |
+| [Research](#research-and-territory) | Edit 44 projects at six institutes and 31 Kuku entries. Review prerequisites, clues and ingredients, or change a branch or an entire tree. |
+| [Territory](#research-and-territory) | Edit contribution, bounties, camp, estates, business renown, Royal Trading, ruins, buildings and hostile occupation. |
 | [All Fields](#advanced-editing) | Explore blocks, objects, lists and arrays in both save files. Search by field name or raw type. Edit numbers, vectors, text, booleans, hex data and JSON. Advance the world clock by 1–720 whole hours at a time. |
 
 See also [Save slots](#save-slots), [Session history](#session-history) and [Backups and recovery](#backups-and-recovery).
@@ -287,6 +291,40 @@ Select a character and choose **Max all** to maximize their unique and linked sk
 
 Before confirming a batch, review the category path or character, the scope and the number of changes. Each confirmed batch counts as one action. Use **Ctrl+Z** and **Ctrl+Y** to undo or redo the batch, or disable and restore it in **History**. Canceling the confirmation or making no changes adds no history entry.
 
+### 研究项目与领地管理
+
+「研究树」在「技能树」右侧。点击项目可查看说明、前置路径及关联线索。习得项目会同时习得研究所和路径中的前置知识，可取消勾选「一并习得相关线索」。重置分支时清除所选项目及后续研究，保留地点和线索。每次应用只计一条操作。已识别的进行中项目可调整存档进度值和暂停状态。更改知识不会自动发奖、结算计时或补做任务。
+
+**嘟嘟鸟系列** 在「研究树」最右侧，涵盖铁锅、武器、防具、背囊、机械装置和保管箱 6 类共 31 项知识。连线表示制作材料关系。点选铁锅下方的 5 种基础物品可展开对应分支，右侧显示制作地点、材料和用量。例如选择「嘟嘟鸟背囊」再选「嘟嘟鸟火箭背囊」，可以只习得该项，也可以习得从铁锅开始的整条路径。支持单项遗忘、分支和整树习得或重置。重置单个分支会保留铁锅。每次操作均可撤销，不会消耗材料或向背包添加成品。
+
+| 领地分页 | 编辑范围 |
+| --- | --- |
+| 领地贡献度、通缉状态 | 灰鬃及各地的当前等级、最高等级、经验、可用贡献度。可在各地分别设置或解除通缉，修改罪名和赏金。 |
+| 营地 | 已有的资金、口粮、木材、石材和兵器堆叠。已建营地可修改扩建次数及农场、牧场、池塘、昆虫采集箱的建设标记。相关剧情仍需在游戏中完成。 |
+| 产业与知名度 | 已取得住宅的户型、牧场额外容量，以及已营业设施的知名度等级、当前点数和累计来客数。更改户型前请收好家具。没有经营记录时不会创建虚构商铺。 |
+| 王室贸易 | 分别编辑埃尔南德、德梅尼斯、巴尔尼亚与德雷西亚的供货开关、商品和剩余数量。选择商品会预填最高额度，也可选预设或手动输入。任务订单保留绑定商品和任务，无法识别的订单只读。 |
+| 遗迹与建筑 | 按名称或编号搜索，解锁遗迹、建筑和据点的地点知识。尖塔、黑暗圣所等类别支持批量解锁。地点发现不会直接完成机关解谜。 |
+| 敌对占领 | 恢复该据点原有敌对势力的占领事件或解除占领。点击定位图标可跳转到地图，也可直接在地图点位详情修改。当前目录有 517 个初始事件，能否修改取决于存档。受保护、限时或不匹配的状态只读。 |
+
+[2.07.02 更新说明](https://store.steampowered.com/news/app/3321460/view/697658505892462798)将王室供货周期调整为 3 天。各地解锁条件显示在供货卡片上。巴尔尼亚按地点知识提示到访状态，实际以游戏判定为准。手动开启供货不会跳过主线，刷新时可能重新计算。新版还可在背包或个人仓库添加两种冬季庆典树和三种庆典礼物。
+
+#### Research and territory
+
+Select **Research** after **Skills**. Pick a project to see its description and prerequisites. Learning a project includes its institute and prerequisite path. Related clues are optional. Resetting a branch removes that project and its descendants but keeps clues and location knowledge. Each batch is one history entry. For recognized active projects, edit saved progress or pause and resume research. Knowledge edits do not run quest scripts, grant rewards or settle timers.
+
+**Kuku Series** is the last tab in **Research**. It covers 31 knowledge entries across pots, weapons, armor, packs, machinery and storage. The lines show crafting ingredients. Select one of the five base items under the Kuku Pot to expand its branch and see the crafting location and quantities. For example, select **Kuku Pack** and then **Kuku Rocket Pack** to learn just the rocket pack or the entire path from the pot. Learn or forget one entry, or learn and reset a branch or the whole tree. Resetting one branch preserves the pot. Each operation is undoable and leaves inventory and materials unchanged.
+
+| Territory page | Supported edits |
+| --- | --- |
+| Contribution and bounties | Edit Greymane and regional levels, best levels, EXP and spendable points. Set a crime and bounty or clear a region’s wanted status. |
+| Camp | Edit existing funds, food, timber, stone and weapon stacks. Adjust expansions and construction flags for the farm, ranch, pond and insect storage. Story progress remains separate. |
+| Estates and renown | Change an owned home’s layout, additional livestock slots, and the renown, progress and visitor count of operating businesses. Store furniture before changing layouts. |
+| Royal Trading | Choose goods, set the remaining quota and open or close trading in Hernand, Demeniss, Varnia and Delesyia. Presets come from the local game tables. Scripted orders keep their linked goods and quests. Unknown orders are read-only. |
+| Ruins and buildings | Search locations by name or ID. Discover ruins, buildings and sites. Unlock groups such as spires and sanctums together. Puzzle completion remains separate. |
+| Occupation | Restore a site's original hostile occupation or liberate it. Use the locator to jump to the map, or change occupation from the map marker. The catalog contains 517 initial events. Protected, timed and mismatched states are read-only. |
+
+[Patch 2.07.02](https://store.steampowered.com/news/app/3321460/view/697658505892462798) changed the Royal Trading cycle to three days. Each post shows its unlock requirement. Varnia uses location knowledge as an estimate of a visit. The game may recalculate availability at refresh. You can also add two Winter Festival trees and three seasonal gift decorations to inventory or storage.
+
 ### 高级编辑
 
 「全部字段」直接显示存档里的字段名。可从背包和任务详情跳转到相关字段。根目录搜索会匹配区块标题和内部字段名，进入列表后可进一步按编号筛选。没有本地化名称的条目显示内部名称或编号。
@@ -373,7 +411,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 
 | 命令 | 检查内容 | 前提 |
 | --- | --- | --- |
-| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试时退出游戏 |
+| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试时退出游戏 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |
 | `node .\Tests\mask-svg.mjs` | SVG 解析、选区推荐、内部引用及不兼容内容拦截 | Node.js、Microsoft Edge 浏览器及测试环境中可加载的 `playwright-core` |

@@ -96,6 +96,12 @@ Save("knowledge-en", knowledgeEn);
 KnowledgeGroups.Export(game, knowledgeText, knowledgeTextEn, knowledge, output, json);
 if (onlyKnowledge) return 0;
 
+var factionNodes = Records("factionnode");
+Save("royal", RoyalCatalog.Read(game));
+Save("strongholds", StrongholdCatalog.Build(game));
+Save("research", ResearchCatalog.Read(factionNodes, knowledge, Texts("faction"), Texts("faction", true), Clean));
+Save("kuku", KukuCatalog.Read(game));
+
 // Match only unique, literal field names and island identifiers. Housing
 // and HyperSpace entries use different identifiers and stay unlinked.
 var byCode = knowledgeRecords.GroupBy(p => p.Value.Name)

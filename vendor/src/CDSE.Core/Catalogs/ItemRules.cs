@@ -25,7 +25,11 @@ public static class ItemRules
 
     public static int Sockets(uint key) => Rules.Sockets.GetValueOrDefault(key);
     /// <summary>How many of an item the game shows in one slot: 1 for items that never stack, 0 for an unknown item.</summary>
-    public static ulong Stack(uint key) => Rules.Stacks.GetValueOrDefault(key);
+    public static ulong Stack(uint key) => Rules.Stacks.GetValueOrDefault(key, WinterFurniture(key) ? 50ul : 0ul);
+    // These five ordinary furniture stacks were added after the pinned catalog.
+    // Build 27464221: bag 2, one charge, no cooldown, zero sockets. Session
+    // also requires that the item exists in the installed client catalog.
+    internal static bool WinterFurniture(uint key) => key is >= 1007082 and <= 1007086;
     /// <summary>Whether the game lets this equipment hold this Abyss Gear. Without known tags nothing is ruled out.</summary>
     public static bool Fits(uint equipment, uint gear) => !Rules.EquipTags.TryGetValue(equipment, out var tags) ||
         !Rules.GearTags.TryGetValue(gear, out uint tag) || tags.Contains(tag);
@@ -34,7 +38,8 @@ public static class ItemRules
         Rules.EquipTags.TryGetValue(equipment, out var tags) && tags.Contains(tag) && CanAdd(gear);
     internal static bool CanCustomize(uint key) => Rules.Equipment.Contains(key);
     /// <summary>Whether the item can go in the inventory as a new row. Collection box items have their own tab.</summary>
-    public static bool CanAdd(uint key) => Rules.Addable.Contains(key) && !CollectionBox.Value.Contains(key) && !(DlcContent.Hidden && DlcContent.Shared.Items.Contains(key));
+    public static bool CanAdd(uint key) => (Rules.Addable.Contains(key) || WinterFurniture(key)) &&
+        !CollectionBox.Value.Contains(key) && !(DlcContent.Hidden && DlcContent.Shared.Items.Contains(key));
     // -1 for an item without enchant levels.
     internal static int Enchant(uint key) => Rules.Enchants.GetValueOrDefault(key, -1);
 

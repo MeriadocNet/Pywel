@@ -1,0 +1,65 @@
+/* Keep all eight views and save controls accessible at the minimum window size. */
+#tabs button,:lang(en) #tabs button{padding-inline:clamp(8px,1vw,19px);letter-spacing:0;gap:7px}
+@media(max-width:1770px){#tools .out span,#tools #save-new span{display:none}#top{gap:13px;padding-inline:16px}#tabs{gap:0}}
+#brand{flex-shrink:0}
+@media(max-width:1490px){:lang(en) #tabs button{padding-inline:10px}}
+@media(max-width:1430px){#brand>div{display:none}#brand,:lang(en) #brand{min-width:0}#tabs button,:lang(en) #tabs button{padding-inline:11px}}
+@media(max-width:1240px){#tabs button svg{display:none}#tabs button,:lang(en) #tabs button{padding-inline:10px;font-size:14px}#brand{display:none}#tools .sep{display:none}#tools{gap:4px}}
+@media(max-width:1050px){#tabs button,:lang(en) #tabs button{padding-inline:7px;font-size:13px}#top{gap:6px;padding-inline:8px}#tools .out{padding-inline:6px}#tools .primary{padding-inline:9px}}
+.realm{grid-template-columns:clamp(207px,17vw,270px) minmax(0,1fr)}
+.realm>section{overflow:hidden;padding:22px 0 0}
+.realm>section h2,.realm>aside h2{font-family:var(--serif);color:#f3dfbc;font-weight:600}
+.realm>section h2{display:flex;gap:12px;align-items:center;margin:0 26px 10px}
+.realm>section h2 svg{color:var(--gold)}
+.realm-content{flex:1;overflow:auto;padding:0 26px 32px}
+.realm-note{color:#acb3b4;line-height:1.75;font-size:13px;margin:0 0 18px;max-width:1000px}
+.realm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}
+.realm-card{border:1px solid #3b3e3d;border-radius:8px;background:linear-gradient(115deg,#222526,#1c1f21);padding:20px 22px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.realm-card h3{display:flex;align-items:center;gap:10px;font-size:17px;color:#efdfc4;font-weight:500;flex-wrap:wrap}
+.realm-card h3 svg{color:var(--gold)}
+.realm-card h3 small{font:13px "Microsoft YaHei UI",sans-serif;color:#b1b7b4;margin-left:auto}
+.realm-card .realm-note{margin:0}
+.realm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.realm-fields .wide{grid-column:span 2}
+.realm-fields label,.camp-stack label{display:flex;flex-direction:column;color:#c4c8c7;gap:7px;font-size:13px}
+.realm-card input,.realm-card select{width:100%;font-size:14px}
+.realm-card input[type=number]{font:16px var(--mono)}
+.realm-card input:invalid{border-color:#ae6b62}
+.realm-card footer,.camp-form footer{display:flex;align-items:center;justify-content:flex-end;gap:9px;margin-top:auto;border-top:1px solid var(--line);padding-top:16px}
+.camp-form footer{margin-top:18px}
+.camp-stack{display:grid;gap:12px}
+.camp-stack label{flex-direction:row;align-items:center;justify-content:space-between}
+.camp-stack :is(input,select){width:46%;flex:none}
+.camp-stack input:disabled{opacity:.58}
+.property-list{display:grid;gap:17px}
+.estate-row{display:grid;grid-template-columns:1fr minmax(165px,30%) auto;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:16px}
+.estate-row p{color:var(--muted);font-size:13px;margin:5px 0 0;line-height:1.5}
+.site-filters,.site-summary,.site-summary>div,.site-row{display:flex;align-items:center;gap:11px}
+.site-filters{position:sticky;top:0;background:var(--bg);padding-block:5px;z-index:1}
+.site-filters input{flex:1}
+.site-summary{margin:9px 0 12px;color:var(--muted);font-size:13px}
+.site-summary b{font-weight:500;color:var(--gold)}
+.site-summary>div{margin-left:auto;font:14px var(--mono)}
+.site-summary button,.site-row button{font-size:13px;height:32px}
+.site-list{border:1px solid var(--line);border-radius:7px;background:#1c1f21}
+.site-row{padding:12px 16px;gap:16px}
+.site-row+.site-row{border-top:1px solid var(--line)}
+.site-row:hover{background:#232728}
+.site-row>svg{color:#af9c78}
+.site-row>div{flex:1;min-width:0}
+.site-row strong{font-weight:500}
+.site-row small{display:block;margin-top:5px;color:var(--muted);user-select:text}
+.site-row span{font-size:13px;color:var(--muted)}
+.site-row .known{color:var(--green)}
+.site-row .hostile{color:var(--red)}
+.site-row button{min-width:92px}
+.site-row .site-locate{min-width:32px;width:32px;color:#c4b99f}
+.map-occupation:not(:empty){display:flex;align-items:center;gap:8px;padding:9px 0;border-block:1px solid #41413b;font-size:12px}
+.map-occupation span{color:var(--green);flex:1;line-height:1.5}
+.map-occupation span svg{margin-right:5px}
+.map-occupation .hostile{color:var(--red)}
+.map-occupation button{height:30px;font-size:12px;color:var(--gold)}
+.map-occupation small{color:var(--muted)}
+.site-list>.realm-note{margin:20px}
+@media(max-width:1150px){.realm-content{padding-inline:16px}.realm-grid{gap:12px}.realm-card{padding:16px}.realm>section h2{margin-inline:16px}.realm>aside{padding-inline:10px}.realm>aside button{gap:9px}}
+@media(max-width:930px){.realm-grid{grid-template-columns:minmax(0,1fr)}}

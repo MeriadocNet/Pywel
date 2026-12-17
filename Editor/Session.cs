@@ -201,6 +201,12 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 return ReadKeys("items").Where(k => ItemRules.CanInsert(equipment, k)).ToArray();
             case "knowledge": return Doc.ReadKnowledge();
             case "skills": return Skills.Read(Doc);
+            case "research": return Research.Read(Doc, home);
+            case "camp": return Camp.Read(Doc);
+            case "estates": return Estates.Read(Doc);
+            case "royalTrading": return RoyalTrading.Read(Doc, home);
+            case "strongholds": return Strongholds.Read(Doc, home);
+            case "regionStats": return RegionStats.Read(Doc);
             case "skillBatchPreview": return Skills.Preview(Doc, arg);
             case "config":
                 var availableItems = ReadKeys("items").Where(ItemRules.CanAdd).ToArray();
@@ -282,6 +288,8 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
             case "add":
+                if (ItemRules.WinterFurniture(a.Key()) && !ReadKeys("items").Contains(a.Key()))
+                    throw new InvalidOperationException(Lang.Pick("本地游戏目录不包含该庆典家具。", "This festive furniture is missing from the local game catalog."));
                 ushort bag = SaveDocument.InventoryBag;
                 if (a.TryGetProperty("bag", out var target) &&
                     (target.ValueKind != JsonValueKind.Number || !target.TryGetUInt16(out bag) ||
@@ -319,6 +327,23 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             case "fogEdit": Fog.Edit(d, a); break;
             case "rangeTravel": RangeTravel.Apply(d, a, home); break;
             case "skill": Skills.Apply(d, a); break;
+            case "editResearch": Research.Apply(d, a, home); break;
+            case "editCamp": Camp.Apply(d, a); break;
+            case "editEstate": Estates.Apply(d, a); break;
+            case "editRoyal": RoyalTrading.Apply(d, a, home); break;
+            case "editStronghold": Strongholds.Apply(d, home, a); break;
+            case "editRegion": RegionStats.Apply(d, a); break;
+            case "editLandmarks":
+            {
+                int landmark = a.Int("group");
+                var keys = a.GetProperty("keys").Deserialize<uint[]>();
+                if (landmark is < 4 or > 8 || keys == null || keys.Length == 0 ||
+                    keys.Length != keys.Distinct().Count() || keys.Any(k => !MapAction.All[landmark].Keys.Contains(k)
+                        || DlcContent.Shared.Knowledge.Contains(k)))
+                    throw new InvalidDataException(Lang.Pick("不支持的遗迹或建筑。", "Unsupported ruin or building."));
+                d.ActivateMapEntries(keys.Select(k => new MapEntry(landmark, Key: k)).ToArray());
+                break;
+            }
             case "skillBatch": Skills.Batch(d, a); break;
             case "knowledgeBatch": KnowledgeBatch(d, a); break;
             case "paint":

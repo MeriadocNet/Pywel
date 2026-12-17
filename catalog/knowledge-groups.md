@@ -1,6 +1,6 @@
 # 游戏内知识分类
 
-`knowledge-groups.json` 记录知识手册中的可编辑分类，name 和 en 分别对应简体中文和英文名称。本机数据来自 Steam 版《红色沙漠》2.07.01，构建号 27311695。游戏文本和数据的相关权利归 Pearl Abyss 所有，请按[本地数据目录](README.md)的说明在个人电脑上使用。
+`knowledge-groups.json` 记录知识手册中的可编辑分类，name 和 en 分别对应简体中文和英文名称。本机数据来自 Steam 版《红色沙漠》2.07.02，构建号 27464221。游戏文本和数据的相关权利归 Pearl Abyss 所有，请按[本地数据目录](README.md)的说明在个人电脑上使用。
 
 工具读取客户端 `0008` 中的 `knowledgegroupinfo`、`knowledgeinfo` 以及 `0032` 的简体中文和 `0020` 的英文 `knowledge.paloc`。按游戏可见标记保留基础游戏条目，排除隐藏分支、空分类和扩展内容。分类与存档中的习得状态无关。读取方式参考 [CDSE 的 KnowledgeCatalogBuilder](https://github.com/geonuz/crimson-desert-save-editor/blob/4d82239e88740faf481f9e5dd9ded4aa24c6e26f/src/CDSE.Tools/KnowledgeCatalogBuilder.cs)。
 

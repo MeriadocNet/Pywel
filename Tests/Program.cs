@@ -43,9 +43,12 @@ try
             summary.GetProperty("storageCapacity").GetInt32() == storage.Total, "storage summary");
         if (chosen == null && space.Used < space.Total && storage.Total - storage.Used >= 2 &&
             Json(s.Read("map", Json(new { }))).GetProperty("canMovePlayer").GetBoolean()) chosen = copy;
+        RegionTests.Run(s);
         Console.WriteLine($"PASS {Path.GetFileName(Path.GetDirectoryName(source))} v{summary.GetProperty("version")} {counts} items/quests/discoveries, backpack {space.Used}/{space.Total}, highest slot {highest}");
     }
-    ExerciseSkills(chosen ?? throw new InvalidOperationException("Need a main-world save with a spare backpack slot and two free storage slots."), temp.FullName);
+    if (chosen == null) throw new InvalidOperationException("Need a main-world save with a spare backpack slot and two free storage slots.");
+    ExerciseRealm(chosen, temp.FullName);
+    ExerciseSkills(chosen, temp.FullName);
     ExerciseSlotStamp(chosen, temp.FullName);
     ExerciseNewSlot(chosen, temp.FullName);
     ExerciseBatches(chosen, temp.FullName);
@@ -62,6 +65,136 @@ finally
 }
 
 static JsonElement Json(object data) => JsonSerializer.SerializeToElement(data);
+static void ExerciseRealm(string folder, string home)
+{
+    var catalog = Directory.CreateDirectory(Path.Combine(home, "catalog")).FullName;
+    foreach (var file in new[] { "research", "kuku", "strongholds", "royal", "knowledge", "knowledge-en" })
+        File.Copy(Path.Combine(WorldFolder(), "..", "catalog", file + ".json"), Path.Combine(catalog, file + ".json"));
+    var path = Path.Combine(folder, "save.save");
+    var s = new Session(home);
+    s.Open(path);
+    HoldingTests.Run(s);
+    StrongholdTests.Run(s);
+    s.Open(path);
+    SaveDocument Doc() => s.Active!.Main;
+    JsonElement[] Read() => Json(s.Read("research", Json(new { }))).EnumerateArray().ToArray();
+    void Change(string op, object? args = null)
+    {
+        var input = JsonSerializer.SerializeToNode(args ?? new { })!.AsObject();
+        input["revision"] = s.Revision;
+        s.Change(op, Json(input));
+    }
+    var catalogTrees = Read();
+    var trees = catalogTrees.Where(t => !t.GetProperty("kuku").GetBoolean()).ToArray();
+    var kuku = catalogTrees.Single(t => t.GetProperty("kuku").GetBoolean());
+    var recipes = kuku.GetProperty("projects").EnumerateArray().ToDictionary(p => p.Key());
+    Check(kuku.Key("node") == 145 && recipes.Count == 31 &&
+        recipes.Keys.ToHashSet().SetEquals(KnowledgeCatalog.Shared.Groups.Single(g => g.Key == 145).Members) &&
+        recipes.Values.Select(p => p.Key("group")).Distinct().Count() == 6, "complete Kuku journal group");
+    const uint pot = 1000083, pack = 1003034, rocket = 1003098;
+    void KukuEdit(string action,uint key=0) => Change("editResearch", new { node = 145, key, action });
+    var originalKuku = Doc().BlobSha256;
+    Reject<InvalidDataException>(() => KukuEdit("learnOne",1002895), "non-Kuku ID");
+    Reject<InvalidDataException>(() => KukuEdit("pause",pot), "no Kuku timer");
+    Check(Doc().BlobSha256 == originalKuku, "invalid Kuku changes are atomic");
+    KukuEdit("reset");
+    var emptyKuku = Doc().BlobSha256;
+    HashSet<uint> Learned() => Doc().ReadKnowledge().Where(p => recipes.ContainsKey(p.Key) && p.Value > 0)
+        .Select(p => p.Key).ToHashSet();
+    Check(Learned().Count == 0, "Kuku tree reset");
+    KukuEdit("learnOne",rocket);
+    Check(Learned().SetEquals([rocket]), "learn just the selected blueprint");
+    KukuEdit("forgetOne",rocket);
+    Check(Learned().Count == 0, "forget individual blueprint");
+    KukuEdit("learn",rocket);
+    Check(Learned().SetEquals([pot,pack,rocket]), "learn the material path");
+    KukuEdit("learnBranch",pack);
+    Check(Learned().SetEquals(recipes.Keys.Where(k => recipes[k].Key("group") == 1452).Append(pot)), "pack branch");
+    KukuEdit("reset",pack);
+    Check(Learned().SetEquals([pot]), "reset branch preserves pot");
+    KukuEdit("learn");
+    Check(Learned().Count == 31, "learn all Kuku entries");
+    var fullKuku = Doc().BlobSha256;
+    Change("undo");
+    Check(Learned().SetEquals([pot]), "whole Kuku tree is one undo step");
+    Change("redo");
+    Check(Doc().BlobSha256 == fullKuku, "Kuku redo");
+    var packed = SaveContainer.Encode(File.ReadAllBytes(path),Doc().blob);
+    var reloaded = new SaveDocument(path,packed,SaveContainer.Decode(packed).Blob).ReadKnowledge();
+    Check(recipes.Keys.All(k => reloaded.GetValueOrDefault(k) > 0), "Kuku save roundtrip");
+    for (int i=0;i<6;i++) Change("undo");
+    Check(Doc().BlobSha256 == emptyKuku, "undo six Kuku actions");
+    Console.WriteLine("PASS 31 Kuku entries, six categories, single, path, branch and tree edits, undo and save roundtrip");
+    Check(trees.Length >= 6 && trees.Sum(t => t.GetProperty("projects").GetArrayLength()) >= 44, "research catalog");
+    foreach (var tree in trees.Where(t => t.Key("active") == 0))
+    {
+        s.Open(path);
+        var original = Doc().BlobSha256;
+        uint site = tree.Key("node");
+        var rows = tree.GetProperty("projects").EnumerateArray().ToDictionary(r => r.Key());
+        Reject<InvalidDataException>(() => Change("editResearch", new { node = site, key = 1, action = "learn" }), "unknown project");
+        Check(Doc().BlobSha256 == original, "reject bad research atomically");
+        Change("editResearch", new { node = site, key = 0, action = "reset" });
+        var baseline = Doc().BlobSha256;
+        uint leaf = rows.Keys.Last();
+        Change("editResearch", new { node = site, key = leaf, action = "learn", clues = true });
+        var learned = Doc().ReadKnowledge();
+        HashSet<uint> expected = [];
+        for (uint k = leaf; k != 0; k = rows[k].Key("parent"))
+        {
+            expected.Add(k);
+            Check(rows[k].GetProperty("clues").EnumerateArray().All(c => learned.GetValueOrDefault(c.GetUInt32()) > 0), "research clues");
+        }
+        Check(rows.Keys.All(k => (learned.GetValueOrDefault(k) > 0) == expected.Contains(k)), "only intended research branch");
+        Change("undo");
+        Check(Doc().BlobSha256 == baseline, "whole branch undo");
+        Change("redo");
+        Change("editResearch", new { node = site, key = 0, action = "learn", clues = true });
+        var encoded = SaveContainer.Encode(File.ReadAllBytes(path), Doc().blob);
+        var levels = new SaveDocument(path, encoded, SaveContainer.Decode(encoded).Blob).ReadKnowledge();
+        Check(rows.Keys.All(k => levels.GetValueOrDefault(k) > 0), "whole tree persisted");
+        var parent = rows[leaf].Key("parent");
+        Change("editResearch", new { node = site, key = parent, action = "reset" });
+        var reset = Doc().ReadKnowledge();
+        Check(reset.GetValueOrDefault(leaf) == 0 && reset.GetValueOrDefault(parent) == 0 &&
+            reset.GetValueOrDefault(tree.Key("location")) > 0, "reset descendants but keep location");
+    }
+    s.Open(path);
+    var before = Doc().BlobSha256;
+    for (int group = 4; group <= 8; group++)
+    {
+        var keys = MapAction.All[group].Keys.Where(k => !DlcContent.Shared.Knowledge.Contains(k)).ToArray();
+        Change("editLandmarks", new { group, keys });
+        var levels = Doc().ReadKnowledge();
+        Check(keys.All(k => levels.GetValueOrDefault(k) > 0), "landmark knowledge");
+        if (Doc().BlobSha256 != before) Change("undo");
+        Check(Doc().BlobSha256 == before, "landmark batch undo");
+    }
+    Console.WriteLine("PASS research paths, batch changes, clues, reset, persistence, landmarks and undo");
+
+    // Seed an in-progress node only in this test copy. The input saves can
+    // contain no active research, so protect that UI path against regressions.
+    var idle = trees.FirstOrDefault(t => t.Key("active") == 0);
+    if (idle.ValueKind == JsonValueKind.Object)
+    {
+        uint node = idle.Key("node");
+        var project = idle.GetProperty("projects")[0];
+        uint key = project.Key();
+        var block = Doc().Layout.Blocks.Single(b => b.Name == "FactionSaveData");
+        var list = SaveRecords.Read(Doc().blob, Doc().Layout, block.Name).Fields.Named("_factionNodeElementSaveDataList");
+        int index = Array.FindIndex(list.ListElements, r => r.ChildFields.Named("_ownerFactionKey").Scalar(Doc().blob,"FactionNodeKey",4) == node);
+        int field = list.ListElements[index].ChildFields.Named("_researchDataKey").FieldIndex;
+        Change("setField", new { path = $"b{block.Index}/{list.FieldIndex}/{index}/{field}", value = project.Key("id").ToString() });
+        Change("editResearch", new { node, key, action = "progress", value = 12 });
+        Change("editResearch", new { node, key, action = "pause", value = true });
+        var row = Read().Single(t => t.Key("node") == node);
+        Check(row.Key("progress") == 12 && row.GetProperty("stopped").GetBoolean(), "active research progress and pause");
+        Reject<InvalidOperationException>(() => Change("editResearch", new { node, key, action = "reset" }), "active project protected");
+        Change("undo"); Change("undo"); Change("undo");
+        Check(Doc().BlobSha256 == before, "active research undo");
+        Console.WriteLine("PASS simulated active research, progress, pause and protection");
+    }
+}
 static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException("FAILED: " + message);
@@ -653,6 +786,21 @@ static void ExerciseCustomization(string folder, string home)
     string world = WorldFolder();
     string catalog = Directory.CreateDirectory(Path.Combine(home, "catalog")).FullName;
     File.Copy(Path.Combine(world, "..", "catalog", "items.json"), Path.Combine(catalog, "items.json"));
+    var festival = new Session(home, world);
+    festival.Open(Path.Combine(folder, "save.save"));
+    var addable = Json(festival.Read("config", Json(new { }))).GetProperty("addable").EnumerateArray().Select(x => x.GetUInt32()).ToHashSet();
+    foreach (uint id in addable.Where(ItemRules.WinterFurniture))
+    {
+        var hash = festival.Active!.Main.BlobSha256;
+        festival.Change("add", Json(new { revision = festival.Revision, key = id, value = 1, bag = 8 }));
+        var doc = festival.Active.Main;
+        var bytes = SaveContainer.Encode(File.ReadAllBytes(doc.SourcePath),doc.blob);
+        var loaded = new SaveDocument(doc.SourcePath,bytes,SaveContainer.Decode(bytes).Blob);
+        Check(loaded.Items.Any(i => i.Key == id && i.Bag == 8) && ItemRules.Stack(id) == 50, "winter furniture");
+        festival.Change("undo", Json(new { revision = festival.Revision }));
+        Check(festival.Active.Main.BlobSha256 == hash, "winter furniture undo");
+    }
+    Console.WriteLine($"PASS {addable.Count(ItemRules.WinterFurniture)} winter furniture items and storage roundtrip");
     var session = new Session(home, world);
     session.Open(Path.Combine(folder, "save.save"));
     SaveDocument Main() => session.Active!.Main;

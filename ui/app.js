@@ -4,6 +4,8 @@ import {atlas, resetMap} from './atlas.js'
 import {bag} from './bag.js'
 import {journal} from './journal.js'
 import {skills} from './skills.js'
+import {research} from './research.js'
+import {realm} from './realm.js'
 import {fields, knowledge, pathTo} from './records.js'
 import {pickSlot, slotName, slotTitle} from './slots.js'
 
@@ -13,7 +15,12 @@ export function icon(name,size=18){
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icons[name]||icons.circle}</svg>`
 }
 export const state={doc:null,tab:'atlas',config:null}
-const modes={atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],bag:['背包','backpack',bag,'Inventory'],knowledge:['知识','book-open',knowledge,'Knowledge'],skills:['技能树','network',skills,'Skills'],fields:['全部字段','database',fields,'All Fields']}
+const modes={
+  atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],
+  bag:['背包','backpack',bag,'Inventory'],knowledge:['知识','book-open',knowledge,'Knowledge'],
+  skills:['技能树','network',skills,'Skills'],research:['研究树','flask-conical',research,'Research'],
+  realm:['领地','castle',realm,'Territory'],fields:['全部字段','database',fields,'All Fields']
+}
 const requests=new Map(), cache=new Map()
 let next=0, timeout, switching=false
 export function api(op,args={}){
@@ -149,6 +156,7 @@ export async function change(command,data={},label=t('修改记录','Edit')){
   const old=state.doc
   try{
     state.doc=await api('change',{command,label,revision:old.revision,...data})
+    if(state.doc.blocks!==old.blocks || ['editRegion','historyToggle','undo','redo'].includes(command))pathTo('')
     await render()
     toast(['undo','redo','historyToggle'].includes(command)?label:state.doc.labels.length===old.labels.length?t('数值未变化','No changes'):t('已暂存 · ','Pending · ')+label)
     return true

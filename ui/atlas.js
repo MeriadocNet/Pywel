@@ -2,6 +2,7 @@ import { $, esc, icon, api, json, change, dialog, confirmBox, state, toast } fro
 import { fogImage } from './fog.js'
 import { openFogStudio } from './fog-studio.js'
 import { placeNames } from './records.js'
+import { editOccupation, occupationLabel } from './realm.js'
 import { t, english, locale } from './i18n.js'
 
 const host='https://world.pywel.local/'
@@ -86,6 +87,28 @@ export async function atlas(root){
   try{pins=JSON.parse(localStorage.getItem(storage)||'[]')}catch{}
   const pos=(xyz,cat,id,name)=>{const [u,v]=px(xyz[0],xyz[2]);return {id,xyz,u,v,cat,name,key:0,group:-1,search:name.toLowerCase()}}
   const records=data.records.map(p=>({...p,done:p.key?!!save.levels[p.key]:seen.has(p.id)}))
+  const target=state.siteToShow
+  state.siteToShow=null
+  const requested=target&&records.find(p=>p.key===target)
+  if(requested){
+    view.active.add(requested.cat)
+    view.search=''
+    view.filter='all'
+  }else if(target)toast(t('此地点没有可用的地图标记。','This site has no map marker.'))
+  // Fetch once per rendered save revision and only when a site is selected.
+  let occupations
+  async function siteInfo(panel,key){
+    try{
+      occupations??=api('strongholds').then(data=>new Map(data.rows.map(r=>[r.knowledge,r])))
+      const row=(await occupations).get(key)
+      if(!panel.isConnected||!row||(!row.enemy&&!row.occupied))return
+      const status=row.occupied?t('敌对占领','Occupied'):t('已解放','Liberated')
+      panel.innerHTML=`<span class="${row.occupied?'hostile':''}">${icon('swords',15)}${status} · ${esc(row.enemy||t('未知势力','Unknown faction'))}</span>
+        ${row.events.length?`<button>${occupationLabel(row)}</button>`:`<small>${t('特殊占领状态只读','Special occupation · read-only')}</small>`}`
+      const action=$('button',panel)
+      if(action)action.onclick=()=>editOccupation(row)
+    }catch(error){panel.textContent=error.message}
+  }
   const extras=[]
   if(save.player)extras.push(pos(save.player,14,'me',t('玩家位置','Player Position')))
   if(save.destination&&save.destination.some(v=>v!==0))extras.push(pos(save.destination,15,'dest',t('游戏目的地','Destination')))
@@ -319,6 +342,13 @@ export async function atlas(root){
       <div class="two">${[['enable',t('启用','Enable')],['disable',t('禁用','Disable')],['invert',t('反向','Invert')]].map(([a,label])=>`<button data-travel="${a}">${label}</button>`).join('')}</div>
       <p id="travel-hint"></p></div></div>`
     $('.close-detail',box).onclick=close
+    // Some strongholds use a spire, sanctuary or region icon on the map.
+    if(p.key&&p.group>=0&&p.group<=8){
+      const panel=document.createElement('div')
+      panel.className='map-occupation'
+      $('.point-head',box).after(panel)
+      siteInfo(panel,p.key)
+    }
     if(el('#discover'))el('#discover').onclick=async()=>{
       if(p.done){
         if(!await confirmBox(t('移除探索记录','Remove discovery'),p.name+t(' 的'+(p.key?'知识和学习来源将被清除。':'发现记录会被移除。')+'已经触发的任务和奖励不会自动回退。',
@@ -546,7 +576,8 @@ export async function atlas(root){
   rail.scrollTop=view.scroll
   rail.onscroll=()=>{if(root.isConnected)view.scroll=rail.scrollTop}
   refreshGeometry()
-  if(view.focus){
+  if(requested)focus(requested)
+  else if(view.focus){
     const p=[...allPoints(),...extras].find(v=>v.id===view.focus.id)
     if(p?.id==='me')focus(p)
     else if(p||view.focus.cat===16)detail(p||view.focus);else close()
