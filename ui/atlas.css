@@ -88,3 +88,14 @@
 .fog-zone label{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d5cebe}
 .fog-zone select{height:30px;font-size:12px}
 @media(max-height:680px){.map-hd{padding-top:16px;padding-bottom:10px}.map-title{margin-bottom:10px}.map-cats .map-cat{height:37px}.mini canvas{width:102px;height:102px}.map-bar{bottom:153px}.map-bar button{height:35px;width:35px}.map-detail{top:66px;max-height:calc(100% - 76px)}}
+html:lang(en) .atlas{--rail:clamp(282px,23vw,316px)}
+html:lang(en) .map-title h2{letter-spacing:.3px}
+html:lang(en) .map-switch button{flex:auto;padding-inline:6px;font-size:12px}
+html:lang(en) .map-cat{gap:8px;padding-inline:8px;font-size:13px}
+html:lang(en) .map-cat span:nth-child(2){white-space:normal;line-height:1.18;text-align:left}
+html:lang(en) .map-cat small{letter-spacing:0}
+html:lang(en) .map-stats{letter-spacing:0}
+html:lang(en) .map-detail{width:330px}
+html:lang(en) .map-detail .two button{padding-inline:5px;gap:5px}
+html:lang(en) .map-top button{padding-inline:10px}
+@media(max-width:1000px){html:lang(en) .map-detail{width:310px;left:16px}}

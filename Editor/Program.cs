@@ -12,42 +12,43 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        Language.Load();
         try
         {
             DirectoryInfo? root = new(AppContext.BaseDirectory);
             while (root != null && !File.Exists(Path.Combine(root.FullName, "ui", "index.html"))) root = root.Parent;
-            if (root == null) throw new FileNotFoundException("找不到 ui 文件夹。请将程序与界面和数据文件放在一起。");
+            if (root == null) throw new FileNotFoundException(Lang.Pick("找不到 ui 文件夹。请将程序与界面和数据文件放在一起。", "The ui folder is missing. Keep the executable, interface and data folders together."));
             if (!LocalAssets.Ready(root.FullName) && !PrepareLocalFiles(root.FullName)) return;
             DlcContent.Hidden = true;
             Application.Run(new EditorWindow(root.FullName,args.FirstOrDefault()));
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "红色沙漠 · 存档编辑器", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, Lang.Pick("红色沙漠 · 存档编辑器", "Crimson Desert · Save Editor"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
     static bool PrepareLocalFiles(string home)
     {
         if (!File.Exists(Path.Combine(home, "tools", "Catalog.exe")))
-            throw new FileNotFoundException("缺少本地游戏数据。请完整解压 Windows 发行包，使用源码时请先执行 prepare.ps1。");
+            throw new FileNotFoundException(Lang.Pick("缺少本地游戏数据。请完整解压 Windows 发行包，使用源码时请先执行 prepare.ps1。", "Local game data is missing. Extract the entire Windows package, or run prepare.ps1 when building from source."));
         using var picker = new FolderBrowserDialog
         {
-            Description = "初次使用，请选择红色沙漠游戏安装目录（含 0008 和 bin64 的文件夹）。仅在本机读取游戏资源。",
+            Description = Lang.Pick("初次使用，请选择红色沙漠游戏安装目录（含 0008 和 bin64 的文件夹）。仅在本机读取游戏资源。", "Select the Crimson Desert folder containing 0008 and bin64. Game data is processed locally."),
             UseDescriptionForTitle = true, ShowNewFolderButton = false
         };
         while (true)
         {
             if (picker.ShowDialog() != DialogResult.OK) return false;
             if (File.Exists(Path.Combine(picker.SelectedPath, "0008", "0.pamt"))) break;
-            MessageBox.Show("未找到 0008\\0.pamt，请选择游戏安装目录。", "Pywel");
+            MessageBox.Show(Lang.Pick("未找到 0008\\0.pamt，请选择游戏安装目录。", "Could not find 0008\\0.pamt. Select your game installation folder."), "Pywel");
         }
         using var progress = new Form
         {
-            Text = "Pywel · 首次准备本地资源", StartPosition = FormStartPosition.CenterScreen,
+            Text = Lang.Pick("Pywel · 首次准备本地资源", "Pywel · Preparing local data"), StartPosition = FormStartPosition.CenterScreen,
             FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, ClientSize = new Size(464, 124)
         };
         var status = new Label { Left = 22, Top = 18, Width = 420, Height = 28 };
         progress.Controls.Add(status);
         progress.Controls.Add(new ProgressBar { Left = 22, Top = 51, Width = 420, Height = 14, Style = ProgressBarStyle.Marquee });
-        progress.Controls.Add(new Label { Left = 22, Top = 81, Width = 420, Height = 30, Text = "这可能需要几分钟。完成后将自动打开编辑器。" });
+        progress.Controls.Add(new Label { Left = 22, Top = 81, Width = 420, Height = 30, Text = Lang.Pick("这可能需要几分钟。完成后将自动打开编辑器。", "This may take a few minutes. The editor will open automatically.") });
         Exception? error = null;
         progress.Shown += async (_, _) =>
         {
@@ -73,7 +74,7 @@ internal static class Program
             finally { progress.Close(); }
         };
         progress.ShowDialog();
-        if (error != null) throw new InvalidOperationException("本地资源生成失败，请检查游戏版本和目录写入权限。\n" + error.Message, error);
+        if (error != null) throw new InvalidOperationException(Lang.Pick("本地资源生成失败，请检查游戏版本和目录写入权限。\n", "Could not build local data. Check your game version and folder permissions.\n") + error.Message, error);
         return true;
     }
 }
@@ -104,7 +105,7 @@ internal sealed class EditorWindow : Form
         this.home = home;
         this.initialPath=initialPath;
         session = new(home);
-        Text = "红色沙漠  ·  存档编辑器     /     PYWEL";
+        Text = Language.Title;
         MinimumSize = new Size(980, 650);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1440, 880);
@@ -119,10 +120,10 @@ internal sealed class EditorWindow : Form
         {
             if (gate.CurrentCount==0) { e.Cancel=true; return; }
             if ((hasFogPreview || session.Active?.Dirty==true) &&
-                !Confirm(hasFogPreview ? "迷雾预览还未应用。确定放弃预览和所有未写入的修改并退出吗？" : "还有未写入的修改，确定放弃并退出吗？")) e.Cancel=true;
+                !Confirm(hasFogPreview ? Lang.Pick("迷雾预览还未应用。确定放弃预览和所有未写入的修改并退出吗？", "Discard the fog preview and all unsaved edits, then exit?") : Lang.Pick("还有未写入的修改，确定放弃并退出吗？", "Discard all unsaved edits and exit?"))) e.Cancel=true;
         };
     }
-    bool Confirm(string text) => MessageBox.Show(this,text,"红色沙漠 · 存档编辑器", MessageBoxButtons.YesNo,
+    bool Confirm(string text) => MessageBox.Show(this,text,Lang.Pick("红色沙漠 · 存档编辑器", "Crimson Desert · Save Editor"), MessageBoxButtons.YesNo,
         MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
     async void Start(object? sender, EventArgs e)
@@ -146,11 +147,12 @@ internal sealed class EditorWindow : Form
             core.NavigationStarting += (_,a)=>a.Cancel=a.Uri!=AppUrl;
             core.NewWindowRequested += (_,a)=>a.Handled=true;
             core.WebMessageReceived += Receive;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync($"globalThis.pywelLanguage = '{Language.Current}'");
             core.Navigate(AppUrl);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this,"无法启动编辑界面，请检查 Microsoft Edge WebView2 运行时。\n"+ex.Message);
+            MessageBox.Show(this,Lang.Pick("无法启动编辑界面，请检查 Microsoft Edge WebView2 运行时。\n", "Could not start the interface. Check the Microsoft Edge WebView2 Runtime.\n")+ex.Message);
             Close();
         }
     }
@@ -182,16 +184,16 @@ internal sealed class EditorWindow : Form
 
     static string Explain(Exception ex) => ex.Message switch
     {
-        "The bag does not have enough empty slots." => "背包空位不足，请减少数量或先清理背包。",
-        "Personal storage does not have enough empty slots." => "个人仓库空位不足，请减少数量或先清理仓库。",
-        "Personal storage is unavailable." => "此存档尚无可用的个人仓库，请先在游戏中启用仓库并存档。",
-        "Quantity must be 1–999,999,999." => "物品总数须在 1 到 999,999,999 之间。",
-        "This item cannot be added." => "这个物品不支持直接添加。",
-        "SAVE HMAC verification failed." => "存档签名不匹配，可能已损坏或不是受支持的版本。",
-        "This item cannot be more than one here." => "此位置的物品数量不能超过 1。",
-        "Remove Abyss Gear before locking its socket." => "请先移除对应孔位的阿比斯齿轮。",
-        "This Abyss Gear does not fit this equipment." => "这个阿比斯齿轮与当前装备不匹配。",
-        "Not a complete SAVE container." => "文件不是完整的游戏存档，请选择 save.save。",
+        "The bag does not have enough empty slots." => Lang.Pick("背包空位不足，请减少数量或先清理背包。", "Not enough inventory space. Reduce the quantity or free up slots."),
+        "Personal storage does not have enough empty slots." => Lang.Pick("个人仓库空位不足，请减少数量或先清理仓库。", "Not enough personal storage space. Reduce the quantity or free up slots."),
+        "Personal storage is unavailable." => Lang.Pick("此存档尚无可用的个人仓库，请先在游戏中启用仓库并存档。", "Unlock Personal Storage in the game and save before adding items here."),
+        "Quantity must be 1–999,999,999." => Lang.Pick("物品总数须在 1 到 999,999,999 之间。", "Quantity must be between 1 and 999,999,999."),
+        "This item cannot be added." => Lang.Pick("这个物品不支持直接添加。", "This item cannot be added directly."),
+        "SAVE HMAC verification failed." => Lang.Pick("存档签名不匹配，可能已损坏或不是受支持的版本。", "Save signature mismatch. The file may be damaged or unsupported."),
+        "This item cannot be more than one here." => Lang.Pick("此位置的物品数量不能超过 1。", "The quantity here cannot exceed one."),
+        "Remove Abyss Gear before locking its socket." => Lang.Pick("请先移除对应孔位的阿比斯齿轮。", "Remove the Abyss Gear before closing the socket."),
+        "This Abyss Gear does not fit this equipment." => Lang.Pick("这个阿比斯齿轮与当前装备不匹配。", "This Abyss Gear is incompatible with the selected equipment."),
+        "Not a complete SAVE container." => Lang.Pick("文件不是完整的游戏存档，请选择 save.save。", "Select a complete save.save file."),
         _ => ex.Message
     };
 
@@ -199,6 +201,10 @@ internal sealed class EditorWindow : Form
     {
         switch (op)
         {
+            case "setLanguage":
+                Language.Select(arg.Str("value"));
+                Text = Language.Title;
+                return Language.Current;
             case "fogPreview":
                 hasFogPreview = arg.GetProperty("active").GetBoolean();
                 return null;
@@ -212,13 +218,13 @@ internal sealed class EditorWindow : Form
             case "open":
                 return await Task.Run(()=>session.Open(paths[arg.Int("index")]));
             case "choose":
-                using (var file = new OpenFileDialog { Title="选择主存档 save.save",Filter="游戏存档 (*.save)|*.save|所有文件|*.*" })
+                using (var file = new OpenFileDialog { Title=Lang.Pick("选择主存档 save.save", "Select the main save.save file"),Filter=Lang.Pick("游戏存档 (*.save)|*.save|所有文件|*.*", "Game saves (*.save)|*.save|All files|*.*") })
                 {
                     if (file.ShowDialog(this)!=DialogResult.OK) return null;
                     return await Task.Run(()=>session.Open(file.FileName));
                 }
             case "export":
-                using (var folder = new FolderBrowserDialog { Description="选择导出位置，将自动新建独立存档文件夹",UseDescriptionForTitle=true,InitialDirectory=home })
+                using (var folder = new FolderBrowserDialog { Description=Lang.Pick("选择导出位置，将自动新建独立存档文件夹", "Select a destination. The editor will create a new folder for the copy."),UseDescriptionForTitle=true,InitialDirectory=home })
                 {
                     if (folder.ShowDialog(this)!=DialogResult.OK) return null;
                     return await Task.Run(()=>session.Export(folder.SelectedPath));
@@ -231,10 +237,10 @@ internal sealed class EditorWindow : Form
                 return null;
             case "commit":
             case "restore":
-                if (arg.Int("revision")!=session.Revision) throw new InvalidOperationException("存档已更新，请检查最新修改。");
+                if (arg.Int("revision")!=session.Revision) throw new InvalidOperationException(Lang.Pick("存档已更新，请检查最新修改。", "The save has changed. Review the latest edits."));
                 string? backup=op=="restore"?arg.Str("backup"):null;
-                if (!Confirm((backup==null?"将修改写入以下存档吗？":"恢复选中的备份并放弃当前修改吗？")+
-                    "\n\n"+session.Active!.FileName+"\n\n写入前会备份当前文件。请确保游戏已经退出。")) return null;
+                if (!Confirm((backup==null?Lang.Pick("将修改写入以下存档吗？", "Write your changes to this save?"):Lang.Pick("恢复选中的备份并放弃当前修改吗？", "Restore the selected backup and discard your current edits?"))+
+                    "\n\n"+session.Active!.FileName+Lang.Pick("\n\n写入前会备份当前文件。请确保游戏已经退出。", "\n\nA backup will be made before writing. Make sure the game has closed."))) return null;
                 return await Task.Run(()=>session.Commit(backup));
             case "change":
                 return await Task.Run(()=>session.Change(arg.Str("command"),arg));

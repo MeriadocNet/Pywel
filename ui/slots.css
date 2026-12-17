@@ -52,6 +52,11 @@
 .sp-keys{margin-left:auto;gap:7px;color:#9b9d9c;font-size:13px}
 #slot-picker kbd{padding:2px 6px;font:12px var(--mono);color:#d6cfbe;border:1px solid #777365;border-radius:3px}
 #slot-picker [data-cmd=apply]{min-width:122px}
+:lang(en) .sp-modes button,:lang(en) .sp-grid h3,:lang(en) .sp-name{letter-spacing:0}
+:lang(en) .sp-detail{line-height:1.35}
+:lang(en) .sp-detail span{max-width:63%;text-align:right}
+:lang(en) .sp-detail b{min-width:0}
+:lang(en) .sp-row em{flex:none}
 #foot button.game-date{font-size:12px;color:#bbbdb9;padding:0 4px}
 #foot button.game-date[data-pending=true]{color:var(--gold)}
 #tools #save-new{color:#eac98b;border-color:#786346}

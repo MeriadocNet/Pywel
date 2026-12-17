@@ -12,7 +12,6 @@ const properties = names(`fill fill-opacity fill-rule color opacity stroke strok
   clip-path clip-rule mask mask-type display visibility transform transform-origin transform-box
   vector-effect paint-order shape-rendering stop-color stop-opacity color-interpolation overflow`)
 const fail = message => { throw new Error(message) }
-const blocked = 'SVG 包含不支持的外部资源或动态内容，请导出为静态矢量路径。'
 
 function lengthPx(value) {
   const m = /^([+]?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?)\s*(px|mm|cm|in|pt|pc|q)?$/i.exec(value?.trim() || '')
@@ -20,7 +19,7 @@ function lengthPx(value) {
   return Number(m[1]) * ({ px: 1, mm: 96/25.4, cm: 96/2.54, in: 96, pt: 96/72, pc: 16, q: 96/101.6 }[m[2]?.toLowerCase()] || 1)
 }
 
-function viewport(root) {
+function viewport(root,t) {
   const box = root.getAttribute('viewBox')
   const style = root.getAttribute('style') || ''
   const size = name => lengthPx(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([^;]+)', 'i').exec(style)?.[1]) ||
@@ -29,34 +28,35 @@ function viewport(root) {
     [0, 0, size('width'), size('height')]
   const [,,w,h] = dims
   if (dims.length !== 4 || !dims.every(Number.isFinite) || !(w > 0 && h > 0))
-    fail('SVG 需要有效的 viewBox，或明确的宽度和高度。')
+    fail(t('SVG 需要有效的 viewBox，或明确的宽度和高度。','The SVG needs a valid viewBox or explicit width and height.'))
   const aspect = w / h
-  if (aspect < 1/4096 || aspect > 4096) fail('SVG 长宽比过大，请裁切画布后再导入。')
+  if (aspect < 1/4096 || aspect > 4096) fail(t('SVG 长宽比过大，请裁切画布后再导入。','The aspect ratio is out of range. Crop the SVG canvas and try again.'))
   return { box: dims.join(' '), aspect }
 }
 
-function cleanSvg(source) {
-  if (typeof source !== 'string' || !source.trim()) fail('SVG 文件为空。')
+function cleanSvg(source,t) {
+  const blocked = t('SVG 包含不支持的外部资源或动态内容，请导出为静态矢量路径。','This SVG contains external resources or dynamic content. Export it as static vector paths.')
+  if (typeof source !== 'string' || !source.trim()) fail(t('SVG 文件为空。','The SVG file is empty.'))
   if (source.length > 6 * 1024 * 1024 || new TextEncoder().encode(source).length > 6 * 1024 * 1024)
-    fail('SVG 大于 6 MB，请简化路径后再导入。')
+    fail(t('SVG 大于 6 MB，请简化路径后再导入。','The SVG exceeds 6 MiB. Simplify the paths and try again.'))
   // Potrace and Illustrator often include the W3C SVG 1.x declaration.
   const xml = source.replace(/^\uFEFF/, '').trimStart()
     .replace(/^<\?xml\s[^?]*\?>/i, '')
     .replace(/<\?xpacket\s[^?]*\?>/gi, '')
     .replace(/<!DOCTYPE\s+svg\s+PUBLIC\s+["']-\/\/W3C\/\/DTD SVG 1\.[01]\/\/EN["']\s+["']https?:\/\/www\.w3\.org\/[^"'<>\[\]]+["']\s*>/i, '')
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b|<\?/i.test(xml)) fail('SVG 含有实体声明或外部指令，请另存为纯 SVG。')
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b|<\?/i.test(xml)) fail(t('SVG 含有实体声明或外部指令，请另存为纯 SVG。','This SVG contains entity declarations or external instructions. Save it as plain SVG.'))
   const parsed = new DOMParser().parseFromString(xml, 'image/svg+xml')
   const root = parsed.documentElement
   if (root.localName !== 'svg' || (root.namespaceURI && root.namespaceURI !== ns) ||
-      parsed.getElementsByTagName('parsererror').length) fail('无法解析 SVG，请检查文件格式与标签。')
-  const { box, aspect } = viewport(root)
+      parsed.getElementsByTagName('parsererror').length) fail(t('无法解析 SVG，请检查文件格式与标签。','Could not parse this SVG. Check the file format and tags.'))
+  const { box, aspect } = viewport(root,t)
   const doc = document.implementation.createDocument(ns, 'svg', null)
   const ids = new Map(), references = new Map(), linkedRules = []
   let count = 0, shapes = 0, links = 0
 
   function ref(node, id) {
     if (!node || !/^[\w.:-]+$/.test(id)) fail(blocked)
-    if (++links > 60000) fail('SVG 引用过多，请展开对象后再导入。')
+    if (++links > 60000) fail(t('SVG 引用过多，请展开对象后再导入。','Too many SVG references. Expand the objects before importing.'))
     if (!references.has(node)) references.set(node, new Set())
     references.get(node).add(id)
     return '#' + id
@@ -81,7 +81,7 @@ function cleanSvg(source) {
       if (split < 0) continue
       const name = pair.slice(0,split).trim().toLowerCase()
       if (name === 'filter' && pair.slice(split+1).trim() !== 'none')
-        fail('请先展开或移除 SVG 的滤镜效果。')
+        fail(t('请先展开或移除 SVG 的滤镜效果。','Expand or remove SVG filter effects before importing.'))
       if (!properties.has(name)) continue
       out.push(name + ':' + presentation(name, pair.slice(split+1), node))
     }
@@ -96,7 +96,7 @@ function cleanSvg(source) {
       if (!rule.trim()) continue
       const parts = rule.split('{')
       if (parts.length !== 2 || !/^[\w\s.#*,>+-]+$/.test(parts[0]))
-        fail('SVG 样式过于复杂，请转为内联样式后再导入。')
+        fail(t('SVG 样式过于复杂，请转为内联样式后再导入。','The SVG styles are too complex. Convert them to inline styles.'))
       const ruleId = {}
       out += parts[0] + '{' + declarations(parts[1], ruleId) + '}'
       if (references.has(ruleId)) linkedRules.push([parts[0], references.get(ruleId)])
@@ -105,13 +105,13 @@ function cleanSvg(source) {
   }
 
   function copy(input, parent, depth) {
-    if (++count > 30000 || depth > 64) fail('SVG 图层或路径过多，请简化后再导入。')
+    if (++count > 30000 || depth > 64) fail(t('SVG 图层或路径过多，请简化后再导入。','Too many SVG layers or paths. Simplify the image and try again.'))
     const tag = input.localName
     if (input.namespaceURI && input.namespaceURI !== ns) return // editor metadata
     if (['title','desc','metadata'].includes(tag)) return
     if (!elements.has(tag)) {
-      if (tag === 'text') fail('请先将 SVG 中的文字转换为路径。')
-      if (tag === 'image') fail('SVG 内嵌了位图，请先将图像描摹成矢量路径。')
+      if (tag === 'text') fail(t('请先将 SVG 中的文字转换为路径。','Convert SVG text to paths before importing.'))
+      if (tag === 'image') fail(t('SVG 内嵌了位图，请先将图像描摹成矢量路径。','This SVG contains a bitmap. Trace it into vector paths before importing.'))
       fail(blocked)
     }
     const out = parent ? parent.appendChild(doc.createElementNS(ns,tag)) : doc.documentElement
@@ -128,24 +128,24 @@ function cleanSvg(source) {
         if (!['use','linearGradient','radialGradient'].includes(tag) || value[0] !== '#') fail(blocked)
         out.setAttribute('href', ref(out, value.slice(1)))
       } else if (name === 'id') {
-        if (ids.has(value)) fail('SVG 中存在重复的图形编号，请重新导出。')
+        if (ids.has(value)) fail(t('SVG 中存在重复的图形编号，请重新导出。','Duplicate SVG IDs found. Export again with unique IDs.'))
         ids.set(value, out)
         out.setAttribute('id', value)
       } else if (name === 'class' || geometry.has(name)) out.setAttribute(name,value)
       else if (name === 'style') out.setAttribute('style', declarations(value, out))
       else if (properties.has(name)) out.setAttribute(name, presentation(name, value, out))
-      else if (name === 'filter' && value !== 'none') fail('请先展开或移除 SVG 的滤镜效果。')
+      else if (name === 'filter' && value !== 'none') fail(t('请先展开或移除 SVG 的滤镜效果。','Expand or remove SVG filter effects before importing.'))
     }
     for (const child of input.children) copy(child, out, depth + 1)
   }
   copy(root, null, 0)
-  if (!shapes) fail('SVG 内没有可用图形，请检查导出的路径。')
+  if (!shapes) fail(t('SVG 内没有可用图形，请检查导出的路径。','No usable shapes found in the SVG. Check the exported paths.'))
   // Resolve simple class-based paint references only against the detached tree.
-  if (linkedRules.length > 256) fail('SVG 引用样式过多，请展开对象后再导入。')
+  if (linkedRules.length > 256) fail(t('SVG 引用样式过多，请展开对象后再导入。','Too many SVG style references. Expand the objects before importing.'))
   for (const [selector, targets] of linkedRules) {
     let matches
     try { matches = doc.querySelectorAll(selector) }
-    catch { fail('SVG 样式选择器无效，请转换为内联样式。') }
+    catch { fail(t('SVG 样式选择器无效，请转换为内联样式。','Invalid SVG style selector. Convert to inline styles.')) }
     for (const match of matches) for (const target of targets) ref(match, target)
   }
 
@@ -153,8 +153,8 @@ function cleanSvg(source) {
   const visiting = new Set()
   let work = 0
   function check(node, depth) {
-    if (!node) fail('SVG 引用了不存在的图形。')
-    if (visiting.has(node) || depth > 80 || ++work > 120000) fail('SVG 引用循环或层级过多，请展开对象后再导入。')
+    if (!node) fail(t('SVG 引用了不存在的图形。','The SVG references a missing shape.'))
+    if (visiting.has(node) || depth > 80 || ++work > 120000) fail(t('SVG 引用循环或层级过多，请展开对象后再导入。','SVG references are circular or nested too deeply. Expand the objects before importing.'))
     visiting.add(node)
     for (const child of node.children) check(child, depth + 1)
     for (const id of references.get(node) || []) check(ids.get(id), depth + 1)
@@ -195,11 +195,11 @@ function suggest(image, aspect) {
   return edgeDark > edge / 2 ? 'light' : 'dark'
 }
 
-export async function loadMaskSvg(source) {
-  const { src, aspect } = cleanSvg(source)
+export async function loadMaskSvg(source,t = zh => zh) {
+  const { src, aspect } = cleanSvg(source,t)
   const image = new Image()
   image.src = src
   try { await image.decode() }
-  catch { fail('SVG 无法解码，请检查路径或另存为纯 SVG。') }
+  catch { fail(t('SVG 无法解码，请检查路径或另存为纯 SVG。','Could not decode this SVG. Check the paths or save as plain SVG.')) }
   return { image, aspect, channel: suggest(image, aspect) }
 }

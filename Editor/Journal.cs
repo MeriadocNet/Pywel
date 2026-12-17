@@ -15,7 +15,7 @@ internal static class Journal
     private static Table Select(string kind) => kind switch
     {
         "quest" => Quest, "mission" => Mission, "stage" => Stage,
-        _ => throw new ArgumentException("请选择任务、目标或阶段。")
+        _ => throw new ArgumentException(Lang.Pick("请选择任务、目标或阶段。", "Select a quest, objective or stage."))
     };
 
     public sealed record Data(Dictionary<uint, byte> quests, Dictionary<uint, byte> missions,
@@ -32,7 +32,7 @@ internal static class Journal
         foreach (var row in list.Elements(table.Row))
         {
             uint key = Id(raw, table, row);
-            if (!result.TryAdd(key, State(raw, row))) throw new InvalidDataException($"{table.Row} 存在重复编号 {key}。");
+            if (!result.TryAdd(key, State(raw, row))) throw new InvalidDataException(Lang.Pick($"{table.Row} 存在重复编号 {key}。", $"Duplicate ID {key} in {table.Row}."));
         }
         return result;
     }
@@ -55,7 +55,7 @@ internal static class Journal
         for (int i = 0; i < rows.Length; i++)
         {
             if (Id(raw, table, rows[i]) != key) continue;
-            if (found != -1) throw new InvalidDataException($"{table.Row} 存在重复编号 {key}。");
+            if (found != -1) throw new InvalidDataException(Lang.Pick($"{table.Row} 存在重复编号 {key}。", $"Duplicate ID {key} in {table.Row}."));
             found = i;
         }
         return found;
@@ -66,7 +66,7 @@ internal static class Journal
         var table = Select(kind);
         var list = SaveRecords.Read(doc.blob, doc.Layout, Block).Fields.Named(table.List);
         int i = Find(doc.blob, table, list, key);
-        if (i < 0) throw new InvalidOperationException("当前存档中还没有这条记录。");
+        if (i < 0) throw new InvalidOperationException(Lang.Pick("当前存档中还没有这条记录。", "This record does not exist in the current save."));
         return $"b{doc.Layout.Blocks.Single(b => b.Name == Block).Index}/{list.FieldIndex}/{i}";
     }
 
@@ -75,8 +75,8 @@ internal static class Journal
         var catalog = QuestCatalog.Shared;
         if (!(table == Quest ? catalog.Quests.ContainsKey(key) :
               table == Mission ? catalog.Missions.ContainsKey(key) : catalog.Stages.Contains(key)))
-            throw new InvalidOperationException("此编号不在任务目录中，无法凭空添加记录。");
-        if (state is not (2 or 5)) throw new InvalidOperationException("新增记录仅支持进行中或已完成。");
+            throw new InvalidOperationException(Lang.Pick("此编号不在任务目录中，无法凭空添加记录。", "The ID is not in the quest catalog. Cannot create a record for it."));
+        if (state is not (2 or 5)) throw new InvalidOperationException(Lang.Pick("新增记录仅支持进行中或已完成。", "New records must be in progress or completed."));
         if (!DlcContent.Hidden) return;
         var dlc = DlcContent.Shared;
         DlcContent.Refuse(table == Quest ? dlc.Quests.Contains(key) : table == Mission ?
@@ -90,7 +90,7 @@ internal static class Journal
         var saved = ChallengeState.Read(raw, block);
         ulong time = saved.Quest.Values.Concat(saved.Mission.Values)
             .Select(r => Math.Max(r.Branched ?? 0, r.Completed ?? 0)).DefaultIfEmpty().Max();
-        return time is > 0 and < (1UL << 63) ? time : throw new InvalidDataException("找不到可用的任务时间戳。");
+        return time is > 0 and < (1UL << 63) ? time : throw new InvalidDataException(Lang.Pick("找不到可用的任务时间戳。", "No valid quest timestamp was found."));
     }
 
     private static byte[] UpdateRecord(byte[] raw, ParcLayout layout, Table table, SaveField list,
@@ -115,7 +115,7 @@ internal static class Journal
                 // the two lifecycle tags and fill the branch time when the row lacks it.
                 var tags = row.ChildFields.Named("_usedTagList");
                 if (tags.Present && (tags.MetaKind != 3 || tags.MetaSize != 4 || tags.TypeName != "StringInfoKey"))
-                    throw new InvalidDataException("无法识别此任务的触发标记。");
+                    throw new InvalidDataException(Lang.Pick("无法识别此任务的触发标记。", "Unknown quest trigger flag."));
                 var old = new List<uint>();
                 if (tags.Present)
                     for (int pos = tags.StartOffset + 5; pos < tags.EndOffset; pos += 4)
@@ -142,7 +142,7 @@ internal static class Journal
         var json = row == null ? QuestRecovery.NewStage(key, timestamp) : SaveDocument.ObjectJson(raw, row, "stage", texts: true);
         byte[] Pack() => SaveDocument.ObjectBytes(layout, json, start, "stage", texts: true);
         if (row != null && !raw.AsSpan(start, row.EndOffset - start).SequenceEqual(Pack()))
-            throw new InvalidDataException("阶段中存在无法无损写回的数据，已取消修改。");
+            throw new InvalidDataException(Lang.Pick("阶段中存在无法无损写回的数据，已取消修改。", "The stage contains data that cannot be preserved. The edit was canceled."));
         if (state == 5) QuestRecovery.CloseStage(json, timestamp);
         else
         {
@@ -159,13 +159,13 @@ internal static class Journal
 
     public static void Set(SaveDocument doc, string kind, uint key, byte state)
     {
-        if (state > 5) throw new ArgumentOutOfRangeException(nameof(state), "状态值应在 0 到 5 之间。");
-        if (doc.DamagedRows > 0) throw new InvalidDataException("存档中有损坏的任务记录，请先修复后再修改任务。");
+        if (state > 5) throw new ArgumentOutOfRangeException(nameof(state), Lang.Pick("状态值应在 0 到 5 之间。", "Status must be between 0 and 5."));
+        if (doc.DamagedRows > 0) throw new InvalidDataException(Lang.Pick("存档中有损坏的任务记录，请先修复后再修改任务。", "Repair the damaged quest records before editing quests."));
         var table = Select(kind);
         var raw = doc.blob;
         var block = SaveRecords.Read(raw, doc.Layout, Block);
         var list = block.Fields.Named(table.List);
-        if (!list.Present || list.MetaKind != 6) throw new InvalidDataException("此存档的任务表结构不受支持。");
+        if (!list.Present || list.MetaKind != 6) throw new InvalidDataException(Lang.Pick("此存档的任务表结构不受支持。", "Unsupported quest table structure."));
         var expected = States(raw, table, list);
         if (expected.GetValueOrDefault(key) == state) return;
         int index = Find(raw, table, list, key);
@@ -180,7 +180,7 @@ internal static class Journal
             var written = SaveRecords.Read(candidate, layout, Block);
             var actual = States(candidate, table, written.Fields.Named(table.List));
             if (!expected.SequenceEqual(actual))
-                throw new InvalidDataException("任务表的写入校验失败，改动已取消。");
+                throw new InvalidDataException(Lang.Pick("任务表的写入校验失败，改动已取消。", "The quest table failed verification. The edit was canceled."));
         });
     }
 }

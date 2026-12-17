@@ -7,8 +7,8 @@ namespace Pywel;
 internal static partial class Explorer
 {
     private const int MaxJson = 8 * 1024 * 1024;
-    private static InvalidDataException TooLarge() => new("所选数据超过 8 MiB，请进入较小的列表或对象后再编辑。");
-    private static InvalidDataException LockedIndex() => new("索引列表的编号、顺序和条数必须保持不变。");
+    private static InvalidDataException TooLarge() => new(Lang.Pick("所选数据超过 8 MiB，请进入较小的列表或对象后再编辑。", "The selection exceeds 8 MiB. Open a smaller list or object."));
+    private static InvalidDataException LockedIndex() => new(Lang.Pick("索引列表的编号、顺序和条数必须保持不变。", "Keep the same IDs, order and number of entries in the indexed list."));
     private static readonly JsonDocumentOptions JsonOptions = new() { MaxDepth = 160, AllowDuplicateProperties = false };
 
     // A PARC row stores an ID just before its absolute payload address. Ordinary
@@ -26,7 +26,7 @@ internal static partial class Explorer
     private static Row ScalarRow(byte[] raw, SaveField f)
     {
         var row = Describe(raw, new Node("", f.Name, f, WholeArray: true));
-        if (!row.editable) throw new InvalidDataException($"无法无损读写字段 {f.Name}。");
+        if (!row.editable) throw new InvalidDataException(Lang.Pick($"无法无损读写字段 {f.Name}。", $"Cannot round-trip field {f.Name} without data loss."));
         return row;
     }
 
@@ -34,7 +34,7 @@ internal static partial class Explorer
     private static byte[] ExportTree(byte[] raw, SaveField root)
     {
         if (!root.Present || root.ChildType == null && root.MetaKind is not (6 or 7))
-            throw new InvalidDataException("请选择已存储的区块、对象或对象列表。");
+            throw new InvalidDataException(Lang.Pick("请选择已存储的区块、对象或对象列表。", "Select a stored block, object or object list."));
         if (root.EndOffset - root.StartOffset > MaxJson) throw TooLarge();
         using var output = new MemoryStream();
         using var writer = new Utf8JsonWriter(output, new JsonWriterOptions
@@ -87,10 +87,10 @@ internal static partial class Explorer
         using var output = new MemoryStream();
         using var binary = new BinaryWriter(output, Utf8, leaveOpen: true);
         static string Text(JsonElement value) => value.ValueKind == JsonValueKind.String
-            ? value.GetString()! : throw new InvalidDataException("字段值必须使用双引号，包括数字、布尔值及向量。");
+            ? value.GetString()! : throw new InvalidDataException(Lang.Pick("字段值必须使用双引号，包括数字、布尔值及向量。", "Enclose field values in double quotes, including numbers, booleans and vectors."));
         static string TypeOf(JsonElement value) =>
             value.ValueKind == JsonValueKind.Object && value.TryGetProperty("$type", out var type)
-                ? Text(type) : throw new InvalidDataException("对象缺少 $type。");
+                ? Text(type) : throw new InvalidDataException(Lang.Pick("对象缺少 $type。", "The object is missing $type."));
 
         // Removing a list row moves later rows to earlier indices. An earlier
         // row may lack a nested object that a surviving row still contains.
@@ -122,20 +122,20 @@ internal static partial class Explorer
                     templates.TryAdd(("", root.Name, row.ChildTypeName), row);
             }
             if (!templates.TryGetValue((owner, field.Name, type), out var found))
-                throw new InvalidDataException($"{field.Name} 中没有类型为 {type} 的参考记录，请从本列表复制。");
+                throw new InvalidDataException(Lang.Pick($"{field.Name} 中没有类型为 {type} 的参考记录，请从本列表复制。", $"No template of type {type} in {field.Name}. Copy a record from this list."));
             if (HasIndex(found)) throw LockedIndex();
             return found;
         }
 
         void WriteObject(SaveField f, JsonElement value)
         {
-            var type = f.ChildType ?? throw new InvalidDataException($"没有可参考的 {f.Name} 对象，请复制已有记录。");
-            if (TypeOf(value) != type.Name) throw new InvalidDataException($"对象类型必须为 {type.Name}。");
+            var type = f.ChildType ?? throw new InvalidDataException(Lang.Pick($"没有可参考的 {f.Name} 对象，请复制已有记录。", $"No template for {f.Name}. Copy an existing record."));
+            if (TypeOf(value) != type.Name) throw new InvalidDataException(Lang.Pick($"对象类型必须为 {type.Name}。", $"The object type must be {type.Name}."));
             string? id = Identity(raw, f);
             if ((value.TryGetProperty("$id", out var typedId) ? Text(typedId) : null) != id) throw LockedIndex();
             foreach (var p in value.EnumerateObject())
                 if (p.Name is not ("$type" or "$id") && !type.Fields.Any(c => c.Name == p.Name))
-                    throw new InvalidDataException($"{type.Name} 中不存在字段 {p.Name}。");
+                    throw new InvalidDataException(Lang.Pick($"{type.Name} 中不存在字段 {p.Name}。", $"{type.Name} has no field named {p.Name}."));
 
             long payload = 0;
             if (f.ChildPayloadOffset == 0)
@@ -172,7 +172,7 @@ internal static partial class Explorer
 
         void WriteList(SaveField f, JsonElement value, string owner)
         {
-            if (value.ValueKind != JsonValueKind.Array) throw new InvalidDataException($"{f.Name} 必须是对象数组。");
+            if (value.ValueKind != JsonValueKind.Array) throw new InvalidDataException(Lang.Pick($"{f.Name} 必须是对象数组。", $"{f.Name} must be an array of objects."));
             int count = value.GetArrayLength();
             var original = f.ListElements;
             if (f.MetaKind == 7)
@@ -213,7 +213,7 @@ internal static partial class Explorer
                 {
                     if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("$hex", out var hex) ||
                         value.EnumerateObject().Count() != 1)
-                        throw new InvalidDataException($"{f.Name} 需要带有 $hex 属性的十六进制数据。");
+                        throw new InvalidDataException(Lang.Pick($"{f.Name} 需要带有 $hex 属性的十六进制数据。", $"{f.Name} requires hexadecimal data with a $hex property."));
                     value = hex;
                 }
                 output.Write(Encode(scalar, f, Text(value)));
@@ -229,7 +229,7 @@ internal static partial class Explorer
         var text = ExportTree(raw, root);
         using var original = JsonDocument.Parse(text, JsonOptions);
         if (!raw.AsSpan(root.StartOffset, root.EndOffset - root.StartOffset).SequenceEqual(PackTree(raw, root, original.RootElement)))
-            throw new InvalidDataException("当前结构无法逐字节无损重建，已禁止整体写入。");
+            throw new InvalidDataException(Lang.Pick("当前结构无法逐字节无损重建，已禁止整体写入。", "Bulk editing is disabled because this structure cannot be rebuilt byte for byte."));
         return text;
     }
 
@@ -251,7 +251,7 @@ internal static partial class Explorer
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException($"JSON 在第 {(error.LineNumber ?? 0) + 1} 行附近有误，请检查括号、逗号及重复字段。", error);
+            throw new InvalidDataException(Lang.Pick($"JSON 在第 {(error.LineNumber ?? 0) + 1} 行附近有误，请检查括号、逗号及重复字段。", $"Invalid JSON near line {(error.LineNumber ?? 0) + 1}. Check brackets, commas and duplicate fields."), error);
         }
         if (raw.AsSpan(f.StartOffset, node.Bytes).SequenceEqual(data)) return;
         if (raw.Length - node.Bytes + (long)data.Length > SaveContainer.MaxExpanded) throw TooLarge();
@@ -261,7 +261,7 @@ internal static partial class Explorer
         {
             var check = Resolve(candidate, layout, path);
             if (!candidate.AsSpan(check.Field.StartOffset, check.Bytes).SequenceEqual(data))
-                throw new InvalidDataException("结构编辑未通过回读校验，改动已取消。");
+                throw new InvalidDataException(Lang.Pick("结构编辑未通过回读校验，改动已取消。", "The edited structure failed verification. The edit was canceled."));
             RoundTrip(candidate, check.Field);
         });
     }

@@ -22,7 +22,7 @@ internal sealed record SlotMetadata(
 
     public object Stamp()
     {
-        if (DatePath == null) throw new InvalidOperationException("当前存档没有可更新的读档时间。");
+        if (DatePath == null) throw new InvalidOperationException(Lang.Pick("当前存档没有可更新的读档时间。", "This save has no editable in-game date."));
         long seconds = CurrentGameSeconds();
         return new { path = DatePath, value = seconds.ToString(CultureInfo.InvariantCulture), gameDate = Display(seconds) };
     }

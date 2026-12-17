@@ -16,11 +16,11 @@ internal sealed class Ground(string path)
     public Point Sample(float x, float z)
     {
         if (!float.IsFinite(x) || !float.IsFinite(z) || x < -13550 || x >= -1550 || z > 4300 || z <= -7700)
-            throw new InvalidDataException("坐标超出帕卫尔地表范围，请重新选点。");
-        if (!File.Exists(path)) throw new InvalidDataException("找不到 world/ground.bin，无法自动贴地。");
+            throw new InvalidDataException(Lang.Pick("坐标超出帕卫尔地表范围，请重新选点。", "These coordinates are outside Pywel. Choose another point."));
+        if (!File.Exists(path)) throw new InvalidDataException(Lang.Pick("找不到 world/ground.bin，无法自动贴地。", "Cannot snap to ground because world/ground.bin is missing."));
         using var file = File.OpenRead(path);
         var header = new byte[Header];
-        static InvalidDataException Damaged() => new("地形高度数据不完整，请检查 world/ground.bin。");
+        static InvalidDataException Damaged() => new(Lang.Pick("地形高度数据不完整，请检查 world/ground.bin。", "Incomplete terrain data. Check world/ground.bin."));
         if (file.Length < Header) throw Damaged();
         file.ReadExactly(header);
         uint Offset(int i) => BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8 + i * 4));
@@ -52,7 +52,7 @@ internal sealed class Ground(string path)
             }
             int at = ((row % Edge) * Edge + col % Edge) * 2;
             short value = BinaryPrimitives.ReadInt16LittleEndian(raw.AsSpan(at));
-            if (value == short.MinValue) throw new InvalidDataException("这里是水域或缺少地表数据，请选择附近的陆地。");
+            if (value == short.MinValue) throw new InvalidDataException(Lang.Pick("这里是水域或缺少地表数据，请选择附近的陆地。", "This point is over water or has no terrain data. Select nearby land."));
             return value / 20.0;
         }
 

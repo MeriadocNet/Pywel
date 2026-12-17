@@ -63,7 +63,18 @@
 #modal:has(.gear-panel) .buttons{margin-top:-35px}
 #modal:has(.gear-panel:not(.has-slots)) .gear-status{padding:11px 0 0;min-height:0}
 #modal:has(.gear-panel:not(.has-slots)) .buttons{margin-top:12px}
+:lang(en) .gear-panel.has-slots+.gear-status{padding-right:285px}
+:lang(en) .gear-mini{gap:4px;font-size:12px}
+:lang(en) .gear-summary{line-height:1.5}
+:lang(en) .gear-tools{gap:6px;flex-wrap:wrap}
+:lang(en) .gear-options button{gap:5px;padding-inline:5px}
+:lang(en) .gear-options small{font-size:11px}
+:lang(en) .gear-options .bag-art{width:30px;height:30px}
+:lang(en) .gear-options button>span:nth-child(2){flex:1}
+:lang(en) .gear-options button[aria-pressed=true] .bag-art{box-shadow:0 0 0 1px #cbab6f;border-radius:50%}
+:lang(en) .gear-options button>svg{display:none}
 @media(max-height:730px){
+  :lang(en) .gear-tip{line-height:1.4}
   #modal:has(.gear-panel){padding:15px 20px}
   #modal:has(.gear-panel) h2{margin-bottom:12px;padding-bottom:10px}
   .gear-heading .bag-art{width:56px;height:56px}

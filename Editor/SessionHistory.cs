@@ -24,7 +24,7 @@ internal sealed partial class Session
         {
             var matches = doc.Items.Where(i => i.Number == Number && Of(i) == this).Take(2).ToArray();
             return matches is [var found] ? found :
-                throw new InvalidOperationException("原物品已不存在或标识不唯一，无法安全定位。");
+                throw new InvalidOperationException(Lang.Pick("原物品已不存在或标识不唯一，无法安全定位。", "The original item is missing or its ID is ambiguous. Cannot safely locate it."));
         }
     }
 
@@ -36,7 +36,7 @@ internal sealed partial class Session
     {
         public long Bytes => Args.Length + 2L * Label.Length;
         public SaveDocument Document(Slot slot) => Lobby ? slot.Lobby ??
-            throw new InvalidOperationException("缺少配套存档。") : slot.Main;
+            throw new InvalidOperationException(Lang.Pick("缺少配套存档。", "Companion save missing.")) : slot.Main;
 
         public JsonDocument Arguments()
         {
@@ -50,13 +50,13 @@ internal sealed partial class Session
     }
 
     private static InvalidOperationException Limit() =>
-        new("本次操作记录已达容量限制。请先写入存档或导出副本，然后重新打开存档再继续编辑。");
+        new(Lang.Pick("本次操作记录已达容量限制。请先写入存档或导出副本，然后重新打开存档再继续编辑。", "Session history is full. Save or export your changes, then reopen the save to continue."));
 
     private static Command Capture(string op, JsonElement arg, SaveDocument doc, bool lobby, out InventoryItem? item)
     {
         string label = arg.TryGetProperty("label", out var text) && text.ValueKind == JsonValueKind.String
             ? text.GetString()! : op;
-        if (label.Length > 2048) throw new InvalidDataException("操作名称过长。");
+        if (label.Length > 2048) throw new InvalidDataException(Lang.Pick("操作名称过长。", "Action name is too long."));
         item = op is "quantity" or "delete" or "enchant" or "durability" or "sockets" or "gems" or "customize"
             ? doc.Items[arg.Int("index")] : null;
         string? target = FieldIdentity(op, arg, doc);
@@ -84,7 +84,7 @@ internal sealed partial class Session
         void Add(string s) => hash.AppendData(Encoding.UTF8.GetBytes(s + "\0"));
         var parts = path.Split('/');
         if (!parts[0].StartsWith('b') || !int.TryParse(parts[0].AsSpan(1), out int index) ||
-            index < 0 || index >= doc.Layout.Blocks.Count) throw new InvalidDataException("无效的字段路径。");
+            index < 0 || index >= doc.Layout.Blocks.Count) throw new InvalidDataException(Lang.Pick("无效的字段路径。", "Invalid field path."));
         var block = doc.Layout.Blocks[index];
         Add(block.Name);
         var fields = ParcReader.Read(doc.blob, doc.Layout, block).Fields;
@@ -97,7 +97,7 @@ internal sealed partial class Session
                 break;
             }
             if (!int.TryParse(parts[level], NumberStyles.None, CultureInfo.InvariantCulture, out int i) ||
-                i < 0 || i >= fields.Length) throw new InvalidDataException("原字段已不存在。");
+                i < 0 || i >= fields.Length) throw new InvalidDataException(Lang.Pick("原字段已不存在。", "The original field no longer exists."));
             var f = fields[i];
             Add(f.Name); Add(f.ChildTypeName);
             if (parent?.MetaKind is 6 or 7)
@@ -139,7 +139,7 @@ internal sealed partial class Session
     private bool Append(Slot slot, List<Command> plan, string op, JsonElement arg)
     {
         bool lobby = (op is "setTree" or "setField") && arg.TryGetProperty("lobby", out var flag) && flag.GetBoolean();
-        var doc = lobby ? slot.Lobby ?? throw new InvalidOperationException("没有配套存档。") : slot.Main;
+        var doc = lobby ? slot.Lobby ?? throw new InvalidOperationException(Lang.Pick("没有配套存档。", "Companion save missing.")) : slot.Main;
         var command = Capture(op, arg, doc, lobby, out var item);
         if (plan.Count >= MaxCommands || plan.Sum(c => c.Bytes) + command.Bytes > MaxBytes) throw Limit();
         if (!Execute(command, arg, doc, item))
@@ -167,14 +167,14 @@ internal sealed partial class Session
                 var doc = step.Document(scratch);
                 using var request = step.Arguments();
                 if (FieldIdentity(step.Op, request.RootElement, doc) != step.Target)
-                    throw new InvalidOperationException("原字段或对象的内容已变化。");
+                    throw new InvalidOperationException(Lang.Pick("原字段或对象的内容已变化。", "The original field or object has changed."));
                 var item = step.Item?.Resolve(doc);
                 bool recorded = doc.ReplayWithCounter(step.Counter, () => Execute(step, request.RootElement, doc, item));
                 plan[i] = step with { Native = recorded };
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                throw new InvalidOperationException($"无法重放第 {i + 1} 项「{step.Label}」。{error.Message} 请先停用依赖此操作的记录。", error);
+                throw new InvalidOperationException(Lang.Pick($"无法重放第 {i + 1} 项「{step.Label}」。{error.Message} 请先停用依赖此操作的记录。", $"Cannot replay action {i + 1} ({step.Label}). {error.Message} Disable dependent changes first."), error);
             }
         }
         if (scratch.SyncCommittedCounter())
@@ -186,7 +186,7 @@ internal sealed partial class Session
     private void Toggle(JsonElement arg)
     {
         int i = arg.Int("index");
-        if (i < 0 || i >= edits.Count) throw new InvalidOperationException("操作记录已失效。");
+        if (i < 0 || i >= edits.Count) throw new InvalidOperationException(Lang.Pick("操作记录已失效。", "This history entry is no longer available."));
         bool enabled = arg.GetProperty("enabled").GetBoolean();
         if (edits[i].Enabled == enabled) return;
         var plan = edits.ToList();
@@ -224,7 +224,7 @@ internal sealed partial class Session
     private void Batch(JsonElement arg)
     {
         if (!arg.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array ||
-            steps.GetArrayLength() is 0 or > MaxCommands) throw new InvalidDataException("无效的迷雾操作列表。");
+            steps.GetArrayLength() is 0 or > MaxCommands) throw new InvalidDataException(Lang.Pick("无效的迷雾操作列表。", "Invalid fog action list."));
         var scratch = Current.ReplayBaseline(rewind: false);
         // Prime the isolated pair from current RAM, without replaying every older
         // brush for every batch. Crossing this boundary uses command replay.
@@ -239,7 +239,7 @@ internal sealed partial class Session
         int prior = plan.Count;
         foreach (var step in steps.EnumerateArray())
         {
-            if (step.ValueKind != JsonValueKind.Object) throw new InvalidDataException("无效的迷雾操作。");
+            if (step.ValueKind != JsonValueKind.Object) throw new InvalidDataException(Lang.Pick("无效的迷雾操作。", "Invalid fog action."));
             Append(scratch, plan, "fogEdit", step);
         }
         if (plan.Count != prior) (Active, edits) = (scratch, plan);
@@ -247,7 +247,7 @@ internal sealed partial class Session
 
     public object Change(string op, JsonElement arg)
     {
-        if (arg.Int("revision") != Revision) throw new InvalidOperationException("存档已更新，请重新选择记录。");
+        if (arg.Int("revision") != Revision) throw new InvalidOperationException(Lang.Pick("存档已更新，请重新选择记录。", "The save has changed. Select the record again."));
         switch (op)
         {
             case "undo": Move(false); break;

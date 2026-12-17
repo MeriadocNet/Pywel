@@ -32,7 +32,7 @@ internal static class Fog
                 f.StartOffset < 0 || f.EndOffset > blob.Length || f.EndOffset - f.StartOffset < 5 ||
                 blob[f.StartOffset] != 0 || 5L + size * (long)BinaryPrimitives.ReadUInt32LittleEndian(
                     blob.AsSpan(f.StartOffset + 1)) != f.EndOffset - f.StartOffset)
-                throw new InvalidDataException("地图迷雾数据结构无效。");
+                throw new InvalidDataException(Lang.Pick("地图迷雾数据结构无效。", "Invalid map fog structure."));
             return f;
         }
         var jumps = ArrayField("_jumpingTable", "uint32", 4);
@@ -41,14 +41,14 @@ internal static class Fog
         int count = codes.EndOffset - codes.StartOffset - 5;
         int slots = (jumps.EndOffset - jumps.StartOffset - 5) / 4;
         if (count != lengths.EndOffset - lengths.StartOffset - 5 || slots < 1 || slots > count)
-            throw new InvalidDataException("地图迷雾数据长度不一致。");
+            throw new InvalidDataException(Lang.Pick("地图迷雾数据长度不一致。", "Inconsistent fog data length."));
         var bits = new byte[Total];
         int stride = count / slots, filled = 0, slot = 0;
         for (int i = 0; i < count; i++)
         {
             int run = blob[lengths.StartOffset + 5 + i];
             if (run == 0 || filled > Total - run)
-                throw new InvalidDataException("地图迷雾数据超出范围。");
+                throw new InvalidDataException(Lang.Pick("地图迷雾数据超出范围。", "Fog data is out of range."));
             bits.AsSpan(filled, run).Fill(blob[codes.StartOffset + 5 + i]);
             filled += run;
             // All entries but the last are cumulative run ends. The last covers the remainder too.
@@ -56,7 +56,7 @@ internal static class Fog
             {
                 int index = jumps.StartOffset + 5 + slot++ * 4;
                 if (BinaryPrimitives.ReadUInt32LittleEndian(blob.AsSpan(index)) != filled)
-                    throw new InvalidDataException("地图迷雾索引校验失败。");
+                    throw new InvalidDataException(Lang.Pick("地图迷雾索引校验失败。", "The map fog index failed verification."));
             }
         }
         if (filled != Total || slot != slots) return null;
@@ -108,20 +108,20 @@ internal static class Fog
     static MapEntry[] TravelEntries(JsonElement request)
     {
         if (!request.TryGetProperty("travel", out var keys) || keys.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("传送点参数必须是编号数组。");
+            throw new InvalidDataException(Lang.Pick("传送点参数必须是编号数组。", "Fast travel points must be an array of IDs."));
         int count = keys.GetArrayLength();
         if (count == 0) return [];
         var actions = MapAction.All;
         if (actions.Length <= TravelGroup || actions[TravelGroup].Mode != "travel")
-            throw new InvalidDataException("当前目录中没有可用的传送点分组。");
+            throw new InvalidDataException(Lang.Pick("当前目录中没有可用的传送点分组。", "No fast travel groups are available in this catalog."));
         var allowed = actions[TravelGroup].Keys.ToHashSet();
-        if (count > allowed.Count) throw new InvalidDataException("传送点数量超过地图目录范围。");
+        if (count > allowed.Count) throw new InvalidDataException(Lang.Pick("传送点数量超过地图目录范围。", "The number of fast travel points exceeds the catalog limit."));
         var entries = new MapEntry[count];
         int i = 0;
         foreach (var item in keys.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Number || !item.TryGetUInt32(out uint key) || !allowed.Remove(key))
-                throw new InvalidDataException("传送点编号无效或重复，请重新选择范围。");
+                throw new InvalidDataException(Lang.Pick("传送点编号无效或重复，请重新选择范围。", "Invalid or duplicate fast travel ID. Select the area again."));
             entries[i++] = new MapEntry(TravelGroup, Key: key);
         }
         return entries;
@@ -137,17 +137,17 @@ internal static class Fog
             if (packed.ValueKind != JsonValueKind.String || packed.GetString()!.Length > 250000 ||
                 !packed.TryGetBytesFromBase64(out var data) || !request.TryGetProperty("mode", out var mode) ||
                 mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("invert" or "remove" or "add"))
-                throw new InvalidDataException("无效的迷雾笔迹或操作。");
+                throw new InvalidDataException(Lang.Pick("无效的迷雾笔迹或操作。", "Invalid fog stroke or action."));
             using var input = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress);
             try { input.ReadExactly(mask); }
-            catch (EndOfStreamException) { throw new InvalidDataException("迷雾笔迹数据不完整。"); }
-            if (input.ReadByte() != -1) throw new InvalidDataException("迷雾笔迹超出地图范围。");
+            catch (EndOfStreamException) { throw new InvalidDataException(Lang.Pick("迷雾笔迹数据不完整。", "Incomplete fog stroke data.")); }
+            if (input.ReadByte() != -1) throw new InvalidDataException(Lang.Pick("迷雾笔迹超出地图范围。", "The fog stroke extends beyond the map."));
             return (mask,mode.GetString()!);
         }
         if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty("toggle", out var toggle) ||
             toggle.ValueKind != JsonValueKind.String || toggle.GetString() is not { Length: MaskBytes / 3 * 4 } text ||
             !Convert.TryFromBase64String(text, mask, out int size) || size != MaskBytes)
-            throw new InvalidDataException("迷雾选区格式错误，需要 1200 × 1200 位的地图遮罩。");
+            throw new InvalidDataException(Lang.Pick("迷雾选区格式错误，需要 1200 × 1200 位的地图遮罩。", "Invalid fog selection. A 1200 × 1200 bit mask is required."));
         return (mask, "invert");
     }
 
@@ -157,8 +157,8 @@ internal static class Fog
         var (mask, mode) = DecodeMask(request);
         var travel = TravelEntries(request);
         string[] stones = request.TryGetProperty("stones", out var ids)
-            ? ids.Deserialize<string[]>() ?? throw new InvalidDataException("标石列表无效。") : [];
-        var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException("此版本的存档不支持局部迷雾编辑。");
+            ? ids.Deserialize<string[]>() ?? throw new InvalidDataException(Lang.Pick("标石列表无效。", "Invalid Abyss Cresset list.")) : [];
+        var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException(Lang.Pick("此版本的存档不支持局部迷雾编辑。", "This save version does not support local fog edits."));
         var changed = new List<string>(2);
         byte[] candidate = doc.blob;
         if (mask.AsSpan().ContainsAnyExcept((byte)0))
@@ -199,7 +199,7 @@ internal static class Fog
             {
                 var result = staged.ActivateMapEntries(travel);
                 if (travel.Any(p => result.Map.Knowledge.GetValueOrDefault(p.Key!.Value) < 1))
-                    throw new InvalidDataException("传送点解锁未通过回读校验。");
+                    throw new InvalidDataException(Lang.Pick("传送点解锁未通过回读校验。", "Fast travel activation failed verification."));
                 if (staged.IsDirty) changed.Add("KnowledgeSaveData");
             }
             if (stones.Length != 0) changed.AddRange(RangeTravel.ActivateStones(staged, stones));
@@ -214,17 +214,17 @@ internal static class Fog
         doc.Transact(candidate, changed, (layout, _) =>
         {
             if (Read(candidate, layout) is not { } actual || !actual.Bits.AsSpan().SequenceEqual(expected.Bits))
-                throw new InvalidDataException("局部迷雾修改未通过回读校验。");
+                throw new InvalidDataException(Lang.Pick("局部迷雾修改未通过回读校验。", "The local fog edit failed verification."));
         });
     }
 
     public static void Paint(SaveDocument doc, float x, float z, int radius, bool reveal)
     {
         if (!float.IsFinite(x) || !float.IsFinite(z) || x < MinX || x > MaxX || z < MinZ || z > MaxZ)
-            throw new ArgumentOutOfRangeException(nameof(x), "请选择地图范围内的位置。");
+            throw new ArgumentOutOfRangeException(nameof(x), Lang.Pick("请选择地图范围内的位置。", "Select a location within the map."));
         if (radius is not (50 or 100 or 250 or 500))
-            throw new ArgumentOutOfRangeException(nameof(radius), "迷雾半径应为 50、100、250 或 500。");
-        var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException("此版本的存档不支持局部迷雾编辑。");
+            throw new ArgumentOutOfRangeException(nameof(radius), Lang.Pick("迷雾半径应为 50、100、250 或 500。", "Choose a fog radius of 50, 100, 250 or 500."));
+        var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException(Lang.Pick("此版本的存档不支持局部迷雾编辑。", "This save version does not support local fog edits."));
         int col = (int)((x - West) / Cell), row = (int)((North - z) / Cell);
         int extent = radius / Cell + 1;
         bool changed = false;

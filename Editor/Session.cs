@@ -9,7 +9,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
 {
     readonly Ground ground = new(Path.Combine(worldFolder ?? Path.Combine(home, "world"), "ground.bin"));
     public Slot? Active { get; private set; }
-    Slot Current => Active ?? throw new InvalidOperationException("请先打开一个存档。");
+    Slot Current => Active ?? throw new InvalidOperationException(Lang.Pick("请先打开一个存档。", "Open a save first."));
     SaveDocument Doc => Current.Main;
     public int Revision { get; private set; }
     public string? LastFolder { get; private set; }
@@ -37,7 +37,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
         if (!a.TryGetProperty("x", out var x) || !a.TryGetProperty("z", out var z) ||
             x.ValueKind != JsonValueKind.Number || z.ValueKind != JsonValueKind.Number ||
             !x.TryGetSingle(out float east) || !z.TryGetSingle(out float north))
-            throw new InvalidDataException("请输入有效的 X、Z 坐标。");
+            throw new InvalidDataException(Lang.Pick("请输入有效的 X、Z 坐标。", "Enter valid X and Z coordinates."));
         return ground.Sample(east, north);
     }
 
@@ -73,19 +73,19 @@ internal sealed partial class Session(string home, string? worldFolder = null)
     {
         const int start = SaveDocument.InventorySlots, max = SaveDocument.MaxInventorySlots;
         if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int total) || total < start || total > max)
-            throw new ArgumentOutOfRangeException(nameof(value), $"背包总容量须为 {start} 至 {max} 之间的整数。");
+            throw new ArgumentOutOfRangeException(nameof(value), Lang.Pick($"背包总容量须为 {start} 至 {max} 之间的整数。", $"Enter a whole number between {start} and {max} for inventory capacity."));
         var space = doc.BagSpace();
         decimal min = MinCapacity(doc, space.Used);
         if (total < min)
-            throw new InvalidOperationException($"为保留现有物品及其位置，背包容量不能低于 {min} 格。");
+            throw new InvalidOperationException(Lang.Pick($"为保留现有物品及其位置，背包容量不能低于 {min} 格。", $"At least {min} slots are required to preserve all items and their positions."));
         const string block = "InventorySaveData";
         var list = Fields(doc, block).Named("_inventorylist");
         var bags = list.Elements("InventoryElementSaveData");
         var bag = bags.SingleOrDefault(row => row.ChildFields.Named("_inventoryKey").Scalar(doc.blob, "InventoryKey", 2) == SaveDocument.InventoryBag)
-            ?? throw new InvalidDataException("此存档没有随身背包。");
+            ?? throw new InvalidDataException(Lang.Pick("此存档没有随身背包。", "This save has no inventory."));
         var grown = bag.ChildFields.Named("_varyExpandSlotCount");
         if (grown.TypeName != "TInventorySlotNo" || grown.MetaSize != 2 || grown.MetaKind is not (0 or 2))
-            throw new InvalidDataException("此存档的背包扩容字段不受支持。");
+            throw new InvalidDataException(Lang.Pick("此存档的背包扩容字段不受支持。", "Unsupported inventory expansion field."));
         if (total == space.Total) return;
         var index = doc.Layout.Blocks.Single(b => b.Name == block).Index;
         string path = $"b{index}/{list.FieldIndex}/{Array.IndexOf(bags, bag)}/{grown.FieldIndex}";
@@ -134,17 +134,17 @@ internal sealed partial class Session(string home, string? worldFolder = null)
     Slot GameSlot()
     {
         if (!Slot.Find().Contains(Current.FileName, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException("请从「切换存档」打开游戏目录中的存档。其他目录的文件可以使用「导出副本」。");
+            throw new InvalidOperationException(Lang.Pick("请从「切换存档」打开游戏目录中的存档。其他目录的文件可以使用「导出副本」。", "Select a slot in the game save folder. Use Export for files in other locations."));
         if (Current.Lobby == null)
-            throw new InvalidOperationException("另存至游戏槽位需要配套的 lobby.save。");
+            throw new InvalidOperationException(Lang.Pick("另存至游戏槽位需要配套的 lobby.save。", "Saving to a new slot requires the companion lobby.save file."));
         return Current;
     }
 
     public object SaveToNewSlot(JsonElement arg)
     {
-        if (arg.Int("revision") != Revision) throw new InvalidOperationException("存档已更新，请重新选择槽位。");
+        if (arg.Int("revision") != Revision) throw new InvalidOperationException(Lang.Pick("存档已更新，请重新选择槽位。", "The save has changed. Select a slot again."));
         int id = arg.Int("slot");
-        if (!Slot.IsManualSlot(id)) throw new InvalidDataException("请选择空闲的手动存档槽。");
+        if (!Slot.IsManualSlot(id)) throw new InvalidDataException(Lang.Pick("请选择空闲的手动存档槽。", "Select an empty manual save slot."));
         string path = GameSlot().SaveAsNewSlot(id);
         var data = Open(path);
         LastFolder = Path.GetDirectoryName(path);
@@ -217,7 +217,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 };
             case "browse": return Explorer.Browse(Target(arg),arg.Str("path"),arg.Str("query"),arg.Int("page"));
             case "tree": return Explorer.JsonText(Target(arg),arg.Str("path"));
-            default: throw new InvalidOperationException("未识别的指令。");
+            default: throw new InvalidOperationException(Lang.Pick("未识别的指令。", "Unknown command."));
         }
     }
 
@@ -228,33 +228,33 @@ internal sealed partial class Session(string home, string? worldFolder = null)
     }
 
     SaveDocument Target(JsonElement arg) => arg.TryGetProperty("lobby", out var use) && use.GetBoolean()
-        ? Current.Lobby ?? throw new InvalidOperationException("没有配套存档。") : Doc;
+        ? Current.Lobby ?? throw new InvalidOperationException(Lang.Pick("没有配套存档。", "Companion save missing.")) : Doc;
 
     static void KnowledgeBatch(SaveDocument doc, JsonElement arg)
     {
         if (!arg.TryGetProperty("group", out var group) || !arg.TryGetProperty("action", out var action) ||
             action.ValueKind != JsonValueKind.String)
-            throw new InvalidDataException("请选择知识分类和批量操作。");
+            throw new InvalidDataException(Lang.Pick("请选择知识分类和批量操作。", "Choose a knowledge category and a bulk action."));
         var command = action.GetString() switch
         {
             "learn" => KnowledgeAction.Learn,
             "forget" => KnowledgeAction.Unlearn,
             "max" => KnowledgeAction.LearnMaximum,
-            _ => throw new InvalidDataException("无效的知识批量操作。")
+            _ => throw new InvalidDataException(Lang.Pick("无效的知识批量操作。", "Invalid bulk action for knowledge."))
         };
         bool all = group.ValueKind == JsonValueKind.String && group.GetString() == "all";
         uint id = 0;
         if (!all && (group.ValueKind != JsonValueKind.Number || !group.TryGetUInt32(out id) || id == 0))
-            throw new InvalidDataException("请选择有效的知识分类。");
+            throw new InvalidDataException(Lang.Pick("请选择有效的知识分类。", "Select a valid knowledge category."));
 
         // Resolve the category in the built-in game catalog. Some groups contain
         // both direct entries and deeper subgroups, independent of UI pagination.
         var catalog = KnowledgeCatalog.Shared;
         uint[] keys = catalog.ItemPaths.Where(row => (all || row.Value.Contains(id)) &&
             !DlcContent.Shared.Knowledge.Contains(row.Key)).Select(row => row.Key).Order().ToArray();
-        if (keys.Length == 0) throw new InvalidDataException("此知识分类不存在或没有可编辑的条目。");
+        if (keys.Length == 0) throw new InvalidDataException(Lang.Pick("此知识分类不存在或没有可编辑的条目。", "This category does not exist or has no editable entries."));
         if (arg.TryGetProperty("total", out var total) && total.GetInt32() != keys.Length)
-            throw new InvalidDataException("知识目录已变化，请重新打开编辑器并核对分类。");
+            throw new InvalidDataException(Lang.Pick("知识目录已变化，请重新打开编辑器并核对分类。", "The knowledge catalog has changed. Reopen the editor and check the category."));
         doc.EditKnowledge(keys, command);
     }
 
@@ -267,14 +267,14 @@ internal sealed partial class Session(string home, string? worldFolder = null)
     {
         try
         {
-            return data.Deserialize<ItemAttributes>(AttributeOptions) ?? throw new InvalidDataException("缺少装备属性。");
+            return data.Deserialize<ItemAttributes>(AttributeOptions) ?? throw new InvalidDataException(Lang.Pick("缺少装备属性。", "Equipment attributes are missing."));
         }
-        catch (JsonException ex) { throw new InvalidDataException("装备属性无效，请核对数值范围和插槽设置。", ex); }
+        catch (JsonException ex) { throw new InvalidDataException(Lang.Pick("装备属性无效，请核对数值范围和插槽设置。", "Invalid equipment attributes. Check values and sockets."), ex); }
     }
 
     void Apply(string op, JsonElement a, SaveDocument d, InventoryItem? itemTarget)
     {
-        InventoryItem Item() => itemTarget ?? throw new InvalidOperationException("找不到此物品。");
+        InventoryItem Item() => itemTarget ?? throw new InvalidOperationException(Lang.Pick("找不到此物品。", "Item not found."));
         switch (op)
         {
             case "setField": Explorer.Set(d, a.Str("path"), a.Str("value")); break;
@@ -286,7 +286,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 if (a.TryGetProperty("bag", out var target) &&
                     (target.ValueKind != JsonValueKind.Number || !target.TryGetUInt16(out bag) ||
                      bag is not (SaveDocument.InventoryBag or SaveDocument.StorageBag)))
-                    throw new ArgumentOutOfRangeException("bag", "只能添加到随身背包或个人仓库。");
+                    throw new ArgumentOutOfRangeException("bag", Lang.Pick("只能添加到随身背包或个人仓库。", "Items can only be added to Inventory or Personal Storage."));
                 if (a.TryGetProperty("attributes", out var attributes))
                     d.AddCustomized(a.Key(), a.Key("value"), bag, Attributes(attributes));
                 else d.AddItems([a.Key()], a.Key("value"), bag: bag);
@@ -296,11 +296,11 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             case "enchant":
                 var item = Item();
                 int level = a.Int("value");
-                if (level < 0 || level > item.MaxEnchant) throw new ArgumentOutOfRangeException("强化等级");
+                if (level < 0 || level > item.MaxEnchant) throw new ArgumentOutOfRangeException(Lang.Pick("强化等级", "Refinement level"));
                 SetItemField(d, item, "_enchantLevel", level); break;
             case "durability":
                 int value = a.Int("value");
-                if (value is < 0 or > 65535) throw new ArgumentOutOfRangeException("耐久度");
+                if (value is < 0 or > 65535) throw new ArgumentOutOfRangeException(Lang.Pick("耐久度", "Durability"));
                 SetItemField(d, Item(), "_endurance", value); break;
             case "sockets": d.SetUnlockedSockets(Item(), a.Int("value")); break;
             case "gems": d.SetSockets(Item(),a.GetProperty("gems").Deserialize<uint[]>()!); break;
@@ -328,12 +328,12 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 var command = a.Str("action") switch {
                     "learn" => KnowledgeAction.Learn, "max" => KnowledgeAction.LearnMaximum,
                     "level" => KnowledgeAction.Level, "forget" => KnowledgeAction.Unlearn,
-                    _ => throw new InvalidOperationException("无效的知识操作。") };
+                    _ => throw new InvalidOperationException(Lang.Pick("无效的知识操作。", "Invalid knowledge action.")) };
                 d.EditKnowledge([a.Key()], command, a.Key("value")); break;
             case "forgetMap":
                 uint forgotten = a.Key();
                 if (!MapAction.All.Any(action => action.Mode != "icons" && action.Keys.Contains(forgotten)))
-                    throw new InvalidOperationException("地图中找不到该地点。");
+                    throw new InvalidOperationException(Lang.Pick("地图中找不到该地点。", "Location not found on the map."));
                 d.EditKnowledgeKeys([forgotten],KnowledgeAction.Unlearn,1);
                 break;
             case "marker":
@@ -343,26 +343,26 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 {
                     var travel = JsonSerializer.Deserialize<Dictionary<string,uint>>(File.ReadAllBytes(Path.Combine(home,"catalog","nexus.json")))!;
                     if (!MapAction.All[group].Scenes.Contains(scene) || travel.GetValueOrDefault(scene) != a.Key())
-                        throw new InvalidOperationException("该传送点与知识编号不匹配。");
+                        throw new InvalidOperationException(Lang.Pick("该传送点与知识编号不匹配。", "The travel point and knowledge ID do not match."));
                 }
                 d.ActivateMapEntries([MapAction.All[group].Mode == "icons" ? new(group,Scene:scene) : new(group,Key:a.Key())]);
                 break;
             case "unmark": ForgetScene(d, a.Str("scene")); break;
             case "player":
-                var playerPath = Player(d).Path ?? throw new InvalidOperationException("此存档没有可编辑的帕卫尔主世界玩家位置。");
+                var playerPath = Player(d).Path ?? throw new InvalidOperationException(Lang.Pick("此存档没有可编辑的帕卫尔主世界玩家位置。", "This save has no editable player position in the Pywel overworld."));
                 WriteVector(d, playerPath, Surface(a).Xyz);
                 break;
             case "destination":
                 var xyz = a.TryGetProperty("x", out _) || a.TryGetProperty("z", out _)
                     ? Surface(a).Xyz : a.GetProperty("xyz").Deserialize<float[]>();
-                if (xyz == null || xyz.Length != 3 || xyz.Any(v=>!float.IsFinite(v) || Math.Abs(v)>100000)) throw new InvalidDataException("坐标无效。");
+                if (xyz == null || xyz.Length != 3 || xyz.Any(v=>!float.IsFinite(v) || Math.Abs(v)>100000)) throw new InvalidDataException(Lang.Pick("坐标无效。", "Invalid coordinates."));
                 var block = d.Layout.Blocks.Single(b=>b.Name=="ContentsMiscSaveData");
                 var field = Fields(d, block.Name).Named("_savedTraceSelfDestinationData");
-                if (field.TypeName!="float3") throw new InvalidDataException("未识别的目的地类型。");
+                if (field.TypeName!="float3") throw new InvalidDataException(Lang.Pick("未识别的目的地类型。", "Unknown destination type."));
                 WriteVector(d,$"b{block.Index}/{field.FieldIndex}",xyz);
                 break;
             case "time": d.AdvanceFieldTime(d.ReadFieldTime().After(0, a.Key("value"),0)); break;
-            default: throw new InvalidOperationException("未知操作。");
+            default: throw new InvalidOperationException(Lang.Pick("未知操作。", "Unknown action."));
         }
     }
 
@@ -373,17 +373,17 @@ internal sealed partial class Session(string home, string? worldFolder = null)
         int index = d.Layout.TypeIndex("LevelGimmickSceneObjectElementSaveData");
         var type = d.Layout.Types[index];
         if (!d.ReadMap().Discoveries.TryGetValue(id, out var found) || found.Completed == 1)
-            throw new InvalidOperationException("无法移除已完成的场景记录。");
-        var rows = list.ListElements.Select(row=>RecordLists.Fields(d.blob,type,row) ?? throw new InvalidDataException("场景数据不受支持。")).ToList();
+            throw new InvalidOperationException(Lang.Pick("无法移除已完成的场景记录。", "Cannot remove a completed discovery."));
+        var rows = list.ListElements.Select(row=>RecordLists.Fields(d.blob,type,row) ?? throw new InvalidDataException(Lang.Pick("场景数据不受支持。", "Unsupported scene data."))).ToList();
         if (!RecordLists.ListBytes(list.StartOffset,type,index,rows).AsSpan().SequenceEqual(d.blob.AsSpan(list.StartOffset,list.EndOffset-list.StartOffset)))
-            throw new InvalidDataException("场景数据无法无损重建。");
+            throw new InvalidDataException(Lang.Pick("场景数据无法无损重建。", "Scene data cannot be rebuilt without data loss."));
         int removed = rows.RemoveAll(row => $"{BitConverter.ToUInt32(row["_levelGimmickSceneObjectInfoKey"].Span)}:{Convert.ToHexStringLower(row["_sceneObjectUuid"].Span)}" == id);
-        if (removed!=1) throw new InvalidDataException("地图标记不存在或重复。");
+        if (removed!=1) throw new InvalidDataException(Lang.Pick("地图标记不存在或重复。", "Map marker missing or duplicated."));
         var candidate = RecordLists.RewriteRegions(d.blob, n=> new byte[n],
             [(list.StartOffset,list.EndOffset, start=>RecordLists.ListBytes(start,type,index,rows))]);
         d.Transact(candidate,[name],(layout,_)=>{
             if (SaveRecords.Read(candidate,layout,name).Fields.Named(list.Name).ListElements.Length!=rows.Count)
-                throw new InvalidDataException("场景数量校验失败。");
+                throw new InvalidDataException(Lang.Pick("场景数量校验失败。", "Scene count verification failed."));
         });
     }
 
@@ -404,7 +404,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             }
             return null;
         }
-        return Visit(Fields(doc,block.Name),"b"+block.Index) ?? throw new InvalidOperationException("找不到物品记录。");
+        return Visit(Fields(doc,block.Name),"b"+block.Index) ?? throw new InvalidOperationException(Lang.Pick("找不到物品记录。", "Item record not found."));
     }
     string PathForItem(InventoryItem item) => Locate(Doc,item).Path;
     static void SetItemField(SaveDocument doc,InventoryItem item,string name,int value)
@@ -423,6 +423,6 @@ internal static class Arguments
     public static CheckpointAction Action(this JsonElement e) => e.Str("action") switch
     {
         "skip" => CheckpointAction.Skip, "restart" => CheckpointAction.Restart, "rollback" => CheckpointAction.Rollback,
-        _ => throw new InvalidOperationException("未知检查点操作。")
+        _ => throw new InvalidOperationException(Lang.Pick("未知检查点操作。", "Unknown checkpoint action."))
     };
 }

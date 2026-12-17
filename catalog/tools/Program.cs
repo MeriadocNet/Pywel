@@ -77,16 +77,23 @@ static string Lookup(Dictionary<string, string> texts, string key, string fallba
     texts.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name) ? Clean(name) : fallback;
 
 var knowledgeText = Texts("knowledge");
+var knowledgeTextEn = Texts("knowledge", true);
 var knowledgeRecords = Records("knowledgeinfo");
 var knowledge = new Dictionary<uint, string>();
+var knowledgeEn = new Dictionary<uint, string>();
 foreach (var (key, row) in knowledgeRecords)
 {
     string label = Label(row, 9, 0x490, knowledgeText);
     if (label == "") label = Label(row, 9, 0x49d, knowledgeText);
-    if (label.Length > 0) knowledge[key] = Lookup(knowledgeText, label);
+    if (label.Length > 0)
+    {
+        knowledge[key] = Lookup(knowledgeText, label);
+        knowledgeEn[key] = Lookup(knowledgeTextEn, label, row.Name);
+    }
 }
 Save("knowledge", knowledge);
-KnowledgeGroups.Export(game, knowledgeText, knowledge, output, json);
+Save("knowledge-en", knowledgeEn);
+KnowledgeGroups.Export(game, knowledgeText, knowledgeTextEn, knowledge, output, json);
 if (onlyKnowledge) return 0;
 
 // Match only unique, literal field names and island identifiers. Housing
@@ -138,7 +145,7 @@ Save("points", points);
 
 var questText = Texts("quest");
 var questEn = Texts("quest", true);
-var groups = new Dictionary<uint, (int Type, string Name)>();
+var groups = new Dictionary<uint, (int Type, string Name, string English)>();
 foreach (var (key, (_, r)) in ClientTables.Records16(game.Tables("questgroupinfo")))
 {
     r.Take(5);
@@ -146,7 +153,7 @@ foreach (var (key, (_, r)) in ClientTables.Records16(game.Tables("questgroupinfo
     r.Take(18);
     r.Take(9);
     string label = r.Text();
-    groups[key] = (type, Lookup(questText, label, Lookup(questEn, label)));
+    groups[key] = (type, Lookup(questText, label, Lookup(questEn, label)), Lookup(questEn, label));
 }
 var quests = new Dictionary<uint, object>();
 foreach (var (key, row) in Records("questinfo"))
@@ -158,13 +165,15 @@ foreach (var (key, row) in Records("questinfo"))
     quests.Add(key, new {
         name = Lookup(questText, id, en), en, code = row.Name,
         kind = group.Type == 3 ? "challenge" : body[5] switch { 13 => "main", 12 => "regional", _ => "other" },
-        chapter = group.Name ?? ""
+        chapter = group.Name ?? "", chapterEn = group.English ?? ""
     });
 }
 Save("quests", quests);
 var stages = Records("stageinfo").ToDictionary(p => p.Key, p =>
     Lookup(questText, Label(p.Value, 16, 0x101, questText), p.Value.Name));
 Save("stages", stages);
+Save("stages-en", Records("stageinfo").ToDictionary(p => p.Key, p =>
+    Lookup(questEn, Label(p.Value, 16, 0x101, questEn), p.Value.Name)));
 var missions = new Dictionary<uint, object>();
 foreach (var (key, row) in Records("missioninfo"))
 {
@@ -186,14 +195,18 @@ foreach (var (key, row) in Records("missioninfo"))
 Save("missions", missions);
 
 var groupText = Texts("itemgroup");
+var groupTextEn = Texts("itemgroup", true);
 var categories = new Dictionary<uint, string>();
+var categoriesEn = new Dictionary<uint, string>();
 foreach (var (key, (name, r)) in ClientTables.Records16(game.Tables("itemgroupinfo")))
 {
     if (!name.StartsWith("ItemGroup_SubCategory_", StringComparison.Ordinal) && name != "ItemGroup_Collection") continue;
     r.Take(11);
-    string category = Lookup(groupText, r.Reference(8, 0x80, key), "其他");
+    string label = r.Reference(8, 0x80, key);
+    string category = Lookup(groupText, label, "其他");
+    string categoryEn = Lookup(groupTextEn, label, "Other");
     r.Array(2);
-    foreach (var item in r.Array32()) categories[item] = category;
+    foreach (var item in r.Array32()) { categories[item] = category; categoriesEn[item] = categoryEn; }
 }
 var items = Records("iteminfo");
 var equipment = new Equipment(items, Records("statusinfo"), Records("buffinfo"));
@@ -227,6 +240,7 @@ foreach (var (key, row) in items.OrderBy(pair => pair.Key))
     catalog.Add(key, new {
         name = Lookup(itemText, fields.NameRef, en), en, code = row.Name,
         category = categories.GetValueOrDefault(key, "其他"), maxStack = fields.MaxStack, icon, maxEnchant,
+        categoryEn = categoriesEn.GetValueOrDefault(key,"Other"), descriptionEn = Lookup(itemEn, fields.Description),
         sockets = ClientTables.SocketLimit(row, fields.End, items), description = Lookup(itemText, fields.Description)
     });
 }

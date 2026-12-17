@@ -1,0 +1,11 @@
+html:lang(en) .pane h2,html:lang(en) .knowledge-page .bar h3 {letter-spacing:0}
+html:lang(en) .pane aside button {white-space:normal;line-height:1.25;text-align:left;gap:8px;padding-inline:8px}
+html:lang(en) .pane aside button small {white-space:nowrap}
+html:lang(en) .pane .bar h3 {font-size:18px;line-height:1.2}
+html:lang(en) .pane .bar input {min-width:180px}
+html:lang(en) .knowledge-page aside button {font-size:13px}
+html:lang(en) .knowledge-page .kb-groups button {max-width:100%;white-space:normal;height:auto;min-height:32px;padding-block:5px;text-align:left}
+html:lang(en) .knowledge-page .kb-groups small {white-space:nowrap}
+html:lang(en) .knowledge-page .kb-batch small {white-space:normal}
+html:lang(en) .knowledge-page .kb-crumbs button {max-width:100%;white-space:normal;text-align:left;height:auto;min-height:24px}
+html:lang(en) #modal:has(.buttons button:nth-child(4)) .buttons {flex-wrap:wrap}

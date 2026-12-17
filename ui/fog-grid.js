@@ -5,9 +5,9 @@ export const blank=()=>new Uint8Array(BYTES)
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 export const offsetX=-4, offsetY=4
 
-export function originalGrid(overlay){
+export function originalGrid(overlay,t=zh=>zh){
   const source=atob(overlay), result=blank()
-  if(source.length!==1224*153)throw Error('迷雾数据尺寸不匹配。')
+  if(source.length!==1224*153)throw Error(t('迷雾数据尺寸不匹配。','The fog data has the wrong dimensions.'))
   for(let row=0,at=0;row<SIDE;row++){
     // Source begins at (992, 1200). Our first cell is (1003, 1212).
     let from=(row+12)*153+1

@@ -34,27 +34,27 @@ internal sealed partial class Slot
         var processes = Process.GetProcessesByName("CrimsonDesert");
         foreach (var process in processes) process.Dispose();
         if (processes.Length != 0)
-            throw new IOException("请先退出游戏再保存至新槽位。也可以先导出副本。");
+            throw new IOException(Lang.Pick("请先退出游戏再保存至新槽位。也可以先导出副本。", "Close the game before saving to a new slot, or export a copy."));
     }
 
     internal string SaveAsNewSlot(int id)
     {
         if (!IsManualSlot(id))
-            throw new ArgumentOutOfRangeException(nameof(id), "请选择手动存档 01 至 09。");
+            throw new ArgumentOutOfRangeException(nameof(id), Lang.Pick("请选择手动存档 01 至 09。", "Choose a manual save slot from 01 to 09."));
         if (ManualSlotParent() is not { } parent || Lobby == null || lobbySource == null)
-            throw new InvalidOperationException("请先打开同一游戏存档槽中的 save.save 和配套的 lobby.save。");
+            throw new InvalidOperationException(Lang.Pick("请先打开同一游戏存档槽中的 save.save 和配套的 lobby.save。", "Open save.save with its companion lobby.save from the same game slot."));
         string target = Path.Combine(parent, $"slot{id}");
-        if (Path.Exists(target)) throw new IOException($"手动存档 {id - FirstManualSlot + 1:00} 已被占用，请选择其他空槽。");
+        if (Path.Exists(target)) throw new IOException(Lang.Pick($"手动存档 {id - FirstManualSlot + 1:00} 已被占用，请选择其他空槽。", $"Manual Save {id - FirstManualSlot + 1:00} is occupied. Select an empty slot."));
         RequireGameClosedForNewSlot();
         CheckDisk();
         if (SaveContainer.CheckHeader(source, source.Length).Version != 2 ||
             SaveContainer.CheckHeader(lobbySource, lobbySource.Length).Version != 2)
-            throw new InvalidDataException("保存至新槽位需要 SAVE v2 格式的主文件和配套文件。");
+            throw new InvalidDataException(Lang.Pick("保存至新槽位需要 SAVE v2 格式的主文件和配套文件。", "Saving to a new slot requires both files in SAVE v2 format."));
 
         // Stamp a private copy, preserving the live document and its undo history.
         // LobbyBlob also reserves any item numbers used by pending edits.
         if (SlotMetadata.Read(Lobby).DatePath == null)
-            throw new InvalidDataException("原存档缺少有效的游戏读档时间，无法创建新槽位。");
+            throw new InvalidDataException(Lang.Pick("原存档缺少有效的游戏读档时间，无法创建新槽位。", "The original save has no valid in-game date. Cannot create a new slot."));
         byte[] lobbyRaw = LobbyBlob()!;
         var time = SaveRecords.Read(lobbyRaw, Lobby.Layout, "LobbySaveData").Fields.Named("_slotSaveData")
             .ChildFields.Named("_generatedTime");
@@ -74,7 +74,7 @@ internal sealed partial class Slot
             VerifyPair(staging);
             if (!SaveContainer.Decode(SaveContainer.ReadFile(stagedMain)).Blob.AsSpan().SequenceEqual(Main.blob) ||
                 !SaveContainer.Decode(SaveContainer.ReadFile(stagedLobby)).Blob.AsSpan().SequenceEqual(lobbyRaw))
-                throw new IOException("新槽位回读校验失败。");
+                throw new IOException(Lang.Pick("新槽位回读校验失败。", "The new save slot failed verification."));
             CheckDisk();
             RequireGameClosedForNewSlot();
             Directory.Move(staging, target);

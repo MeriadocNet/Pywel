@@ -23,11 +23,12 @@ static void Check(bool condition, string error)
 }
 Dictionary<uint, ClientRecord> Rows(string table) =>
     ClientTables.Records(game.Tables(table), table == "stringinfo");
-Dictionary<string, string> Texts(string table) =>
-    ClientTables.Strings(game.Read("0032", $"gamedata/stringtable/binary__/zho-cn/{table}.paloc"));
+Dictionary<string, string> Texts(string table, bool english = false) =>
+    ClientTables.Strings(game.Read(english ? "0020" : "0032", $"gamedata/stringtable/binary__/{(english ? "eng" : "zho-cn")}/{table}.paloc"));
 static string Label(uint key, uint member) => (((ulong)key << 32) | member).ToString();
 static uint Value(ClientRecord row, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(row.Bytes.Span[(row.Prefix + offset)..]);
 var names = JsonSerializer.Deserialize<Dictionary<uint, string>>(File.ReadAllBytes(Path.Combine(output, "knowledge.json")))!;
+var namesEn = JsonSerializer.Deserialize<Dictionary<uint, string>>(File.ReadAllBytes(Path.Combine(output, "knowledge-en.json")))!;
 using var embeddedSkills = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("skills.json")!;
 using var skillData = JsonDocument.Parse(embeddedSkills);
 var metadata = JsonSerializer.Deserialize<Dictionary<uint, Definition>>(
@@ -36,11 +37,14 @@ var knowledge = Rows("knowledgeinfo");
 var groups = Rows("knowledgegroupinfo");
 var texts = Texts("knowledge");
 var playerNames = Texts("character");
+var englishTexts = Texts("knowledge", true);
+var playersEn = Texts("character", true);
 var symbols = Rows("stringinfo").ToDictionary(x => x.Key, x => new ClientReader(x.Value.Bytes, x.Value.Prefix).Text());
 var layouts = Rows("skilltreeinfo");
 var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+var aliasesEn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 foreach (var (key, row) in knowledge)
-    if (names.TryGetValue(key, out var label)) aliases[row.Name] = label;
+    if (names.TryGetValue(key, out var label)) { aliases[row.Name] = label; aliasesEn[row.Name] = namesEn[key]; }
 
 // The game also has a character ID on the visual tree. Resolve the owner's Chinese name through that ID.
 var definitions = metadata.Where(p => knowledge.ContainsKey(p.Key)).ToDictionary();
@@ -103,11 +107,11 @@ foreach (var (tree, player) in new (uint, uint)[] { (50, 1), (51, 6), (52, 4) })
             direct.Add(key);
         }
         uint visualKey = key == 0 ? 40068 : key;
-        nodes.Add(new { id, key, skill, x, y, branch, color, guides, name = names[visualKey], icon = icons[visualKey] });
+        nodes.Add(new { id, key, skill, x, y, branch, color, guides, name = names[visualKey], en = namesEn[visualKey], icon = icons[visualKey] });
     }
     r.Take(4); r.Array(4); r.Take(16);
     Check(r.Remaining == 0 && parents.IsSubsetOf(ids), $"Unsupported visual tree {tree}");
-    characters.Add(new { owner, tree, player, name = playerNames[Label(player, 48)], nodes });
+    characters.Add(new { owner, tree, player, name = playerNames[Label(player, 48)], en = playersEn[Label(player, 48)], nodes });
 }
 
 // Check that all included skills are actually reachable through tree nodes or their level grants.
@@ -155,7 +159,9 @@ foreach (var (key, def) in definitions)
             $"Grant mismatch {key}/{level}");
         for (int i = r.Count(8); i > 0; --i) { Reference(r); Reference(r); Reference(r); r.Take(12); }
         string title = Reference(r), description = Reference(r);
-        levels.Add(new Level(level, Clean(texts[title]), Clean(texts[description]), grants, routes));
+        levels.Add(new Level(level, Clean(texts[title]), Clean(texts[description]),
+            Clean(englishTexts.GetValueOrDefault(title, namesEn[key]), true),
+            Clean(englishTexts.GetValueOrDefault(description, ""), true), grants, routes));
         levelCount++;
     }
     Check(r.U32() == 0, "Unexpected skill tail");
@@ -163,11 +169,13 @@ foreach (var (key, def) in definitions)
     Check(r.Remaining == 12, "Unexpected skill tail length");
     skills.Add(key, new
     {
-        key, skill = def.Skill, owner = def.Owner, name = names[key], group, groupId, max, @default = def.Default,
+        key, skill = def.Skill, owner = def.Owner, name = names[key], en = namesEn[key], group,
+        groupEn = englishTexts.GetValueOrDefault(Label(groupId, 146), $"Group {groupId}"), groupId, max, @default = def.Default,
         observe = def.Observe, icon = icons[key], direct = direct.Contains(key),
         levels = levels.Select(l => new
         {
-            level = l.Number, title = l.Title, description = l.Description, grants = l.Grants, items = l.Routes[0].Items,
+            level = l.Number, title = l.Title, description = l.Description, titleEn = l.TitleEn, descriptionEn = l.DescriptionEn,
+            grants = l.Grants, items = l.Routes[0].Items,
             requires = l.Routes[0].Requires.Concat(l.Routes[0].Unlocks).Concat(extra).ToArray(),
             routes = l.Routes.Select(route => new
             {
@@ -232,11 +240,12 @@ Dictionary<string, string> Bindings()
     }
     return map;
 }
-string Clean(string text)
+string Clean(string text, bool english = false)
 {
     text = Regex.Replace(text, @"\{Staticinfo:Knowledge:([^}]+)\}", m =>
-        aliases[m.Groups[1].Value.Split('#')[0]], RegexOptions.IgnoreCase);
+        (english ? aliasesEn : aliases).GetValueOrDefault(m.Groups[1].Value.Split('#')[0], m.Groups[1].Value), RegexOptions.IgnoreCase);
     text = Regex.Replace(text, @"\{Key:Key_([^}]+)\}", m => "[" + bindings[m.Groups[1].Value.Replace("_", "")] + "]");
+    if (english) text = text.Replace("鼠标左键", "LMB").Replace("鼠标右键", "RMB").Replace("鼠标中键", "MMB").Replace("空格", "Space");
     return Regex.Replace(text, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase).Trim();
 }
 
@@ -293,5 +302,5 @@ Dictionary<uint, string> Icons()
 
 record Definition(uint Key, uint Skill, uint Owner, uint Default, uint[][][] Grants, uint Observe);
 record Route(byte Mode, List<uint> Conditions, uint[][] Items, uint[][] Requires, uint[][] Unlocks);
-record Level(uint Number, string Title, string Description, uint[][] Grants, List<Route> Routes);
+record Level(uint Number, string Title, string Description, string TitleEn, string DescriptionEn, uint[][] Grants, List<Route> Routes);
 

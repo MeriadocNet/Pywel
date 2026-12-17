@@ -5,9 +5,9 @@ using CDSE.Core.Catalogs;
 internal static class KnowledgeGroups
 {
     private sealed record Node(bool Visible, string Label, uint Parent, uint[] Keys, uint[] Children);
-    private sealed record Category(string name, uint parent, uint[] children, uint[] keys, uint[] members);
+    private sealed record Category(string name, string en, uint parent, uint[] children, uint[] keys, uint[] members);
 
-    public static void Export(GameFiles game, Dictionary<string, string> texts,
+    public static void Export(GameFiles game, Dictionary<string, string> texts, Dictionary<string, string> english,
         Dictionary<uint, string> names, string output, JsonSerializerOptions json)
     {
         // The editor exposes base-game journal entries only, irrespective of
@@ -53,7 +53,7 @@ internal static class KnowledgeGroups
             if (members.Length == 0) return false;
             if (string.IsNullOrWhiteSpace(texts.GetValueOrDefault(node.Label)))
                 throw new InvalidDataException($"Missing knowledge group name {id}.");
-            groups.Add(id, new(texts[node.Label].Trim(), parent, children, keys, members));
+            groups.Add(id, new(texts[node.Label].Trim(), english.GetValueOrDefault(node.Label, $"Group {id}").Trim(), parent, children, keys, members));
             return true;
         }
         var roots = nodes.Keys.Where(id => nodes[id].Parent == 0 && Visit(id, 0, [])).ToArray();

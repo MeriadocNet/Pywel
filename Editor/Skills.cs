@@ -44,10 +44,10 @@ internal static class Skills
     {
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("owner", out var id) ||
             id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out int owner) || owner is < 0 or > 2)
-            throw new InvalidDataException("请选择可操作的角色。");
+            throw new InvalidDataException(Lang.Pick("请选择可操作的角色。", "Select a playable character."));
         if (!args.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String ||
             action.GetString() is not ("max" or "reset"))
-            throw new InvalidDataException("请选择技能满级或重置。");
+            throw new InvalidDataException(Lang.Pick("请选择技能满级或重置。", "Choose Max Out or Reset."));
 
         var before = doc.ReadSkills();
         bool maximize = action.GetString() == "max";
@@ -66,7 +66,7 @@ internal static class Skills
             foreach (var grant in Catalog[key].Grants.Take((int)targets[key]).SelectMany(row => row))
             {
                 if (!targets.TryGetValue(grant[0], out uint level) || grant[1] > Catalog[grant[0]].Grants.Length)
-                    throw new InvalidDataException("技能关联超出当前角色的技能树。");
+                    throw new InvalidDataException(Lang.Pick("技能关联超出当前角色的技能树。", "A linked skill is outside this character’s skill tree."));
                 if (grant[1] <= level) continue;
                 targets[grant[0]] = grant[1];
                 pending.Enqueue(grant[0]);
@@ -125,7 +125,7 @@ internal static class Skills
                 uint target = plan.Targets.GetValueOrDefault(key, plan.Before.Level(key));
                 if (after.Level(key) != target || target > 0 &&
                     after.Follow.GetValueOrDefault(key, uint.MaxValue) != plan.Before.Follow.GetValueOrDefault(key, uint.MaxValue))
-                    throw new InvalidDataException("技能等级或习得来源校验失败，已取消批量修改。");
+                    throw new InvalidDataException(Lang.Pick("技能等级或习得来源校验失败，已取消批量修改。", "Skill level or learning method failed verification. The batch was canceled."));
             }
         });
     }
@@ -134,21 +134,21 @@ internal static class Skills
     {
         uint key = args.Key();
         if (!Catalog.TryGetValue(key, out var skill) || !Available(skill) || skill.Owner != args.Int("owner"))
-            throw new InvalidDataException("技能不存在，或不属于所选角色。");
+            throw new InvalidDataException(Lang.Pick("技能不存在，或不属于所选角色。", "This skill is missing or does not belong to this character."));
         var before = doc.ReadSkills();
         string action = args.TryGetProperty("action", out var mode) ? mode.GetString() ?? "" : "level";
         if (action == "observe")
         {
-            if (skill.Observe == null) throw new InvalidOperationException("此技能不支持观察习得。");
+            if (skill.Observe == null) throw new InvalidOperationException(Lang.Pick("此技能不支持观察习得。", "This skill cannot be learned through observation."));
             if (!before.Observed(key)) doc.ObserveSkills([key]);
             return;
         }
-        if (action != "level") throw new InvalidDataException("无法识别的技能操作。");
+        if (action != "level") throw new InvalidDataException(Lang.Pick("无法识别的技能操作。", "Unknown skill action."));
         if (!args.TryGetProperty("value", out var input) || input.ValueKind != JsonValueKind.Number ||
             !input.TryGetUInt32(out uint value) || value > skill.Grants.Length)
-            throw new ArgumentOutOfRangeException("value", $"技能等级须为 0 至 {skill.Grants.Length} 的整数。");
+            throw new ArgumentOutOfRangeException("value", Lang.Pick($"技能等级须为 0 至 {skill.Grants.Length} 的整数。", $"Enter a skill level from 0 to {skill.Grants.Length}."));
         uint min = Floors(before).GetValueOrDefault(key);
-        if (value < min) throw new InvalidOperationException($"默认或关联技能的等级不能低于 {min}。");
+        if (value < min) throw new InvalidOperationException(Lang.Pick($"默认或关联技能的等级不能低于 {min}。", $"Default or linked skills cannot go below level {min}."));
         uint old = before.Level(key);
         if (old == value) return;
 
@@ -158,7 +158,7 @@ internal static class Skills
         var links = skill.Grants[start..end].SelectMany(row => row).ToArray();
         if (links.Any(g => g[1] != 1 || !Catalog.TryGetValue(g[0], out var child) || child.Owner != skill.Owner ||
             !Available(child) || child.Grants.Length != 1))
-            throw new InvalidDataException("关联技能不属于当前角色，或技能目录版本不匹配。");
+            throw new InvalidDataException(Lang.Pick("关联技能不属于当前角色，或技能目录版本不匹配。", "The linked skill belongs to another character or the skill catalog is incompatible."));
         var linked = links.Select(g => g[0]).Distinct().ToArray();
         var staged = new SaveDocument("skill-preview", [], (byte[])doc.blob.Clone());
         if (value > old)
@@ -184,7 +184,7 @@ internal static class Skills
             var after = SkillState.Read(staged.blob, layout);
             if (after.Level(key) != value || Catalog.Values.Any(s => s.Owner != skill.Owner &&
                 (before.Level(s.Key) != after.Level(s.Key) || before.Observed(s.Key) != after.Observed(s.Key))))
-                throw new InvalidDataException("技能等级或角色归属校验失败，已取消修改。");
+                throw new InvalidDataException(Lang.Pick("技能等级或角色归属校验失败，已取消修改。", "Skill level or character ownership failed verification. The edit was canceled."));
         });
     }
 }

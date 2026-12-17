@@ -35,6 +35,7 @@ h1,h2,h3,p{margin:0}
 #tabs .on:after{content:"";position:absolute;inset:auto 12px -1px;height:3px;background:var(--gold);box-shadow:0 -2px 10px #d8b98430}
 #tools{margin-left:auto;display:flex;align-items:center;gap:6px}
 #tools button{height:37px}
+#tools #language{font-size:13px;line-height:1;gap:5px;color:var(--gold);background:transparent;padding:0 8px}
 #tools .ghost{width:32px;padding:0}
 #tools .primary{margin-left:4px;padding:0 17px}
 #tools .sep,#foot .sep{background:var(--line);height:20px;width:1px;margin:0 8px}
@@ -102,6 +103,27 @@ h1,h2,h3,p{margin:0}
  #foot{gap:7px;padding:0 9px}#foot .optional{display:none}
 }
 @media(max-width:1060px){#tabs button{padding:0 9px;letter-spacing:0}#tools .out span{display:none}#tools .sep{display:none}.pane section{padding:16px}.pane{grid-template-columns:217px 1fr}}
+:lang(en) body{font-family:"Segoe UI",sans-serif}
+:lang(en) #brand{font:600 20px Georgia,serif;letter-spacing:0;min-width:0}
+:lang(en) #brand small{font:11px "Segoe UI",sans-serif;letter-spacing:3.2px}
+:lang(en) #tabs button{letter-spacing:0;padding:0 clamp(8px,1.05vw,20px)}
+@media(max-width:1440px){
+ #top{gap:13px;padding-inline:15px}
+ #tabs button{padding-inline:12px}
+ #tools .sep{margin:0 2px}
+ #tools .out span{display:none}
+}
+@media(min-width:1320px){#tools #save-new span{display:inline}}
+@media(max-width:1170px){
+ #brand>div{display:none}
+ #brand,:lang(en) #brand{min-width:0}
+ #tabs button,:lang(en) #tabs button{padding-inline:9px;letter-spacing:0}
+ #tools{gap:4px}
+}
+@media(max-width:1030px){
+ #tabs button svg{display:none}
+ #foot #version-label,#foot .sep:last-of-type{display:none}
+}
 
 .knowledge-page{grid-template-columns:clamp(248px,20vw,304px) minmax(0,1fr)}
 .knowledge-page aside{padding:20px 13px}

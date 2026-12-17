@@ -50,6 +50,7 @@ try
     ExerciseNewSlot(chosen, temp.FullName);
     ExerciseBatches(chosen, temp.FullName);
     ExerciseCustomization(chosen, temp.FullName);
+    ExerciseLanguages(chosen, temp.FullName);
     Exercise(chosen, temp.FullName);
     ExerciseHistory(chosen, temp.FullName);
     Console.WriteLine($"PASS {sources.Length} pairs checked. All writes were made to private temporary copies.");
@@ -616,6 +617,35 @@ static void Exercise(string folder, string home)
         File.WriteAllBytes(file, bytes);
     }
     Console.WriteLine("PASS lobby edits and serial, export, backup, restore and stale pair protection");
+}
+
+static void ExerciseLanguages(string folder, string home)
+{
+    var session = new Session(home, WorldFolder());
+    session.Open(Path.Combine(folder, "save.save"));
+    var doc = session.Active!.Main;
+    string hash = doc.BlobSha256;
+    int revision = session.Revision;
+    JsonElement InventoryBlock() => Json(Explorer.Browse(doc, "", "", 0)).GetProperty("rows")
+        .EnumerateArray().Single(r => r.GetProperty("type").GetString() == "InventorySaveData");
+    bool previous = Lang.English;
+    try
+    {
+        Lang.English = false;
+        var zh = InventoryBlock();
+        Lang.English = true;
+        var en = InventoryBlock();
+        Check(en.GetProperty("name").GetString() == "Inventory" && zh.GetProperty("name").GetString() == "背包" &&
+            en.GetProperty("path").GetString() == zh.GetProperty("path").GetString(), "language-neutral field paths");
+        Check(Language.Title.Contains("Save Editor"), "English window title");
+        try { session.Read("unknown", Json(new { })); throw new Exception("Expected error"); }
+        catch (InvalidOperationException e) { Check(e.Message == "Unknown command.", "localized validation"); }
+        Lang.English = false;
+        Check(InventoryBlock().GetRawText() == zh.GetRawText() && doc.BlobSha256 == hash && session.Revision == revision &&
+            !session.Active.Dirty, "language switch preserves the document");
+        Console.WriteLine("PASS Chinese/English field names, stable paths, errors and unchanged save");
+    }
+    finally { Lang.English = previous; }
 }
 
 static void ExerciseCustomization(string folder, string home)

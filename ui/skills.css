@@ -100,3 +100,18 @@
  .sk-batch button{padding:0 7px}
  .sk-batch svg{display:none}
 }
+html:lang(en) .sk-chars button {letter-spacing:0;min-width:74px;padding-inline:9px}
+html:lang(en) .sk-node strong,html:lang(en) .sk-status {letter-spacing:0}
+html:lang(en) .sk-name>div,html:lang(en) .sk-more .sk-line>* {overflow-wrap:anywhere}
+html:lang(en) .sk-info h2 {letter-spacing:0;line-height:1.2}
+html:lang(en) .sk-results button>div {min-width:0;overflow:hidden;text-overflow:ellipsis}
+html:lang(en) .sk-results span {flex:none}
+html:lang(en) .sk-results small {overflow:hidden;text-overflow:ellipsis}
+html:lang(en) .sk-base>span:last-child {text-align:right}
+@media(max-width:1200px){
+  html:lang(en) .sk-head {gap:8px;padding-inline:14px}
+  html:lang(en) .sk-batch {gap:6px;padding-left:8px}
+  html:lang(en) .sk-batch button {padding-inline:8px}
+  html:lang(en) .sk-chars {gap:1px}
+  html:lang(en) .sk-chars button {font-size:14px;min-width:58px}
+}

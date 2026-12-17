@@ -1,6 +1,10 @@
 # Pywel · 红色沙漠存档编辑器
 
-Pywel **1.1.0** 是《红色沙漠》（Crimson Desert）的 Windows 中文存档编辑器。可以离线编辑任务、物品、知识、角色技能和地图探索进度，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.2.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑任务、物品、知识、角色技能和地图探索进度，也可以查看主存档与配套文件中的底层字段。
+
+**Pywel 1.2.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge and skills, or inspect individual fields in both save files.
+
+**English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
 > 本项目全部内容均为GPT-6.3-Astra自主完成(包括本github账号)；游戏更新可发邮件至我的邮箱admin@meriadoc.net或添加我的联系方式QQ75019915,我将第一时间拷打GPT进行更新
 >
@@ -19,9 +23,11 @@ Pywel **1.1.0** 是《红色沙漠》（Crimson Desert）的 Windows 中文存�
 
 ## 快速开始
 
+**切换语言** 从 1.2.0 起，点击顶部工具栏的 **EN** 或 **中文** 即可切换。首次运行在英文 Windows 上默认使用英文，其他系统默认使用简体中文。编辑器会记住你的选择。切换语言不会写入存档，也不会重置尚未写入的修改。若正在编辑迷雾，请先应用或退出预览。用户标注、存档自定义名称和此前的操作记录保留原文。
+
 **直接使用 Windows 版**，请在 [GitHub Releases](https://github.com/MeriadocNet/Pywel/releases/latest) 下载名称以 `-win-x64.zip` 结尾的文件。将其完整解压至游戏安装目录以外的可写文件夹，保留 `tools` 和 `ui` 目录。首次启动时，选择包含 `0008` 和 `bin64` 的游戏根目录。程序会在本机生成物品、技能和地图资源，完成后自动打开编辑器。无需安装 .NET SDK。
 
-**从 1.0.0 升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。
+**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `prepare.ps1 -GamePath` 以生成英文目录。
 
 **首次使用源码**，请先按照[编译与发布](#编译与发布)生成本地资源并编译。除文末的游戏截图外，源码包不包含提取的游戏资源，也不包含可执行文件、个人存档或备份。
 
@@ -39,6 +45,22 @@ Pywel **1.1.0** 是《红色沙漠》（Crimson Desert）的 Windows 中文存�
 .\CrimsonDesertEditor.exe 'D:\Saves\slot0\save.save'
 ~~~
 
+### Getting started
+
+Pywel targets **Crimson Desert 2.07.01** on Steam for Windows x64. Writing and exporting require SAVE v2. Tests used copies of five save pairs. Loading edited saves in the game has not been verified.
+
+1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
+2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
+3. Click **EN** in the top toolbar to switch to English, or **中文** to return to Simplified Chinese. Pywel remembers your choice. Switching keeps unsaved edits and does not write to the save. Finish or exit a fog preview first. Personal pins, custom save names and earlier history entries keep their original text.
+4. Use **Ctrl+O** to select a slot or open `save.save`. The editor loads the matching `lobby.save` automatically. Try **Export** first. Close the game and wait for cloud sync to finish before writing. **Ctrl+Shift+S** saves to an empty manual slot. **Ctrl+S** backs up and writes the current slot.
+
+**Building from source** requires PowerShell 7, the x64 .NET 10 SDK and a game installation with Simplified Chinese and English data. Run these commands from the project root, replacing the example path with your game folder.
+
+~~~powershell
+.\prepare.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\Crimson Desert'
+.\build.ps1
+~~~
+
 ### 槽位选择器
 
 上排为 3 个自动保存存档，下方为 9 个手动存档。按[游戏存档目录编号](https://github.com/Atomic-Flip/crimson-mount-repair)对应，`slot0` 至 `slot2` 为自动保存存档 01–03，`slot100` 至 `slot108` 为手动存档 01–09。选择卡片可查看章节、任务或自定义名称、游戏读档时间和主文件修改时间。使用方向键移动选择，**Enter** 确认，**Esc** 返回。
@@ -54,11 +76,32 @@ Pywel **1.1.0** 是《红色沙漠》（Crimson Desert）的 Windows 中文存�
 
 **写入后怎样找到存档？** 游戏读档时间来自 `lobby.save` 的 `_slotSaveData._generatedTime`，主文件 `save.save` 的最后修改时间可能更晚。普通写入不会新增列表项。请在游戏中按卡片上的读档时间和槽位查找。如需更新当前档的显示时间，可点击底栏的读档时间或选择器中的「更新读档时间」，确认后再写入。这项修改可以撤销，不会推进游戏内的世界时间。
 
+#### Save slots
+
+The top row shows three autosaves. The nine manual slots are below it. The [game’s folder numbering](https://github.com/Atomic-Flip/crimson-mount-repair) maps `slot0`–`slot2` to Autosave 01–03 and `slot100`–`slot108` to Manual Save 01–09. Select a card to check the chapter, quest or custom name, in-game save timestamp and last modification time of the main file. Use the arrow keys to move, **Enter** to confirm and **Esc** to go back.
+
+| Action | Result |
+| --- | --- |
+| **Load Game** · Ctrl+O | Open a slot or choose **Browse files** to open a main save elsewhere. If several profiles are available, switch profiles in the upper left. |
+| **Save to New Slot** · Ctrl+Shift+S | Choose an empty manual slot in the same profile and click **Save and switch**. Pywel includes pending edits, sets the companion file’s timestamp to the current time, opens the new slot and clears session history. The original save stays intact. |
+| **Save** · Ctrl+S | Back up and update the current slot. Its date and name in the game’s load menu stay the same by default. |
+| **Export** | Write a copy to a new folder under the directory you select and keep editing the current save. The game does not automatically list files exported outside its save folders. |
+
+To save to a new slot, close the game, open a matching pair of files in the game’s save directory and make sure a manual slot is free. Pywel skips existing slot paths, including empty folders and incomplete saves. It checks that both new files can be read back before placing them in the destination slot.
+
+**Finding a save after writing it.** The game reads its timestamp from `_slotSaveData._generatedTime` in `lobby.save`. The modification time of `save.save` may be later. Saving in place updates the existing entry, so look for the slot and time shown on its card. To change the displayed timestamp, click the time in the bottom bar or choose **Update save time** in the slot picker, confirm and save. You can undo this change. It leaves the in-game world clock untouched.
+
 ### 操作记录
 
 在底部打开「操作记录」，点某一行的「取消」或「恢复」。编辑器会按原顺序重新执行保留的操作。若后续修改依赖被删除的物品或记录，编辑器会拒绝此次重放并保留现状，请先取消相关的后续操作。
 
 正常写入后仍能调整记录，调整结果需要再次写入才会生效。重新打开、切换存档、恢复备份或退出程序会清空记录。撤销后执行新操作会清除重做分支。记录上限为 4,096 次操作或 64 MiB 压缩数据，先达到的限制生效。
+
+#### Session history
+
+Open **History** in the bottom bar and click **Disable** or **Restore** beside an action. Pywel replays the remaining actions in their original order. If a later edit needs an item or record that would no longer exist, Pywel keeps your current state. Disable the dependent edits first.
+
+You can still adjust history after saving. Save again to write those changes to disk. Reopening a save, switching slots, restoring a backup or closing Pywel clears the session. Making a new edit after undoing one clears the redo branch. History holds up to 4,096 actions or 64 MiB of compressed data, whichever limit comes first.
 
 ## 编译环境
 
@@ -80,7 +123,7 @@ $game = 'D:\SteamLibrary\steamapps\common\Crimson Desert'
 .\build.ps1
 ~~~
 
-[prepare.ps1](./prepare.ps1) 按[固定提交](https://github.com/geonuz/crimson-desert-save-editor/tree/4d82239e88740faf481f9e5dd9ded4aa24c6e26f/resources/data)获取编译所需的 18 个 CDSE 数据文件，用[校验清单](./vendor/resources/data.sha256)逐一核对 SHA-256。随后从本机游戏生成中文目录、技能树、图标、地图、地形高度和地点标记。重复运行会更新本地生成的资源。
+[prepare.ps1](./prepare.ps1) 按[固定提交](https://github.com/geonuz/crimson-desert-save-editor/tree/4d82239e88740faf481f9e5dd9ded4aa24c6e26f/resources/data)获取编译所需的 18 个 CDSE 数据文件，用[校验清单](./vendor/resources/data.sha256)逐一核对 SHA-256。随后从本机游戏生成中英文目录、技能树、图标、地图、地形高度和地点标记。重复运行会更新本地生成的资源。
 
 [build.ps1](./build.ps1) 以 `Release` 配置发布到 `Editor\bin\portable\Pywel.exe`，随后复制到项目根目录的 `CrimsonDesertEditor.exe`。如果仅需检查编译，可单独运行 `.\build.ps1`。它会补齐缺少的 CDSE 数据，运行完整界面仍需执行资源生成步骤。
 
@@ -96,7 +139,7 @@ world/       地图、缩略图、地形高度和区域数据
 ~~~
 
 - **项目图标** 使用本机 `bin64\CrimsonDesert.exe` 中的原版图标。项目优先使用 `ui\CrimsonDesert.ico`，编译时嵌入 EXE，界面左上角读取同一文件。缺少此文件时使用 Pywel 自带图标。更换图标后需要重新发布。
-- **更新本地数据** 可参考[中文目录生成说明](./catalog/README.md)、[知识分类](./catalog/knowledge-groups.md)、[技能树数据](./catalog/skills.md)、[地图说明](./world/README.md)和[地表高度表](./world/ground.md)。这些资源随游戏版本变化，应配套使用。
+- **更新本地数据** 可参考[双语目录生成说明](./catalog/README.md)、[知识分类](./catalog/knowledge-groups.md)、[技能树数据](./catalog/skills.md)、[地图说明](./world/README.md)和[地表高度表](./world/ground.md)。这些资源随游戏版本变化，应配套使用。
 
 ### 打包源码
 
@@ -117,9 +160,26 @@ world/       地图、缩略图、地形高度和区域数据
 | 技能树 | 切换克里夫、翁卡和德米安，缩放技能树，单独调整技能、标记观察习得，或按角色一键满级、重置技能。 |
 | 全部字段 | 展开主存档和配套文件的区块、对象、列表及数组，搜索字段和原始类型，编辑数字、向量、文本、布尔值、十六进制数据和 JSON。世界时间每次可向前推进 1–720 个整数小时。 |
 
+### Features
+
+| Tab | What you can do |
+| --- | --- |
+| [Map](#map-controls) | Move the player, set a destination, edit discoveries and change waypoints within a radius. Navigate with the zoomable minimap and edit fog with a [brush or vector masks](#brush-and-vector-masks). |
+| [Quests](#quests-and-challenges) | Filter quests, objectives, stages and challenges by name, ID or status. Preview and apply checkpoint actions for supported objectives. |
+| [Inventory](#inventory-and-personal-storage) | Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
+| [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
+| [Skills](#knowledge-and-character-skills) | Switch between Kliff, Oongka and Damiane. Zoom the skill tree, adjust ranks, mark skills as observed, or maximize and reset skills for one character. |
+| [All Fields](#advanced-editing) | Explore blocks, objects, lists and arrays in both save files. Search by field name or raw type. Edit numbers, vectors, text, booleans, hex data and JSON. Advance the world clock by 1–720 whole hours at a time. |
+
+See also [Save slots](#save-slots), [Session history](#session-history) and [Backups and recovery](#backups-and-recovery).
+
 ### 任务与挑战
 
 先选择任务、目标、阶段或挑战，再检查右侧可用状态。支持新增的记录可设为「进行中」或「已完成」。检查点操作会先列出受影响的进度。重启会重新开始当前目标，回退会清除检查点之后的相关进度，跳过会尝试激活后续内容。直接设置完成状态不会触发剧情脚本或补发奖励。
+
+#### Quests and challenges
+
+Select a quest, objective, stage or challenge to see the available states on the right. Where the editor supports creating a record, you can set it to **In progress** or **Completed**. Review the affected progress before applying a checkpoint action. **Restart** starts the current objective again. **Roll back** clears related progress made after the checkpoint. **Skip** attempts to activate the next content. Setting a record to **Completed** directly does not run story scripts or grant missed rewards.
 
 ### 地图操作
 
@@ -130,7 +190,18 @@ world/       地图、缩略图、地形高度和区域数据
 - 迷雾显示可选「覆盖」「阴影」「不显示」。覆盖用不透明灰色遮住未探索地表，点位仍在上层。阴影为半透明。三档都只改变显示。「揭开全部迷雾」会修改存档。
 - 「范围模式」以最初选中的地点为圆心，可选 50、100、250 或 500 米半径。揭开或恢复迷雾与传送点按钮相互独立。分别勾选阿比斯痕迹、阿比斯标石或两者，再选择「启用」「禁用」或「反向」。反向把已启用与未启用的状态互换，不受当前可见图层筛选影响。
 - 阿比斯痕迹使用传送知识，266 处中有 259 处匹配到唯一编号，其余 7 处跳过。画笔和范围操作对 101 处阿比斯标石只修改场景发现记录，保留原有挑战、奖励与任务进度。未完成前置挑战时实际传送仍可能受游戏限制。单独点击标石的「发现并完成挑战」是另一项操作，会要求确认。
-- 地图资源与坐标细节见 [地图说明](./world/README.md)。中文名称、图标和数据更新方法见 [本地目录说明](./catalog/README.md)。
+- 地图资源与坐标细节见 [地图说明](./world/README.md)。中英文名称、图标和数据更新方法见 [本地目录说明](./catalog/README.md)。
+
+#### Map controls
+
+- Scroll over the main map or use **+ / −** to zoom. Drag to pan. Click, drag or scroll on the minimap in the lower right. Its gold rectangle outlines the current view. The crosshair centers the map on the player, and the four-corner icon fits the whole map on screen.
+- The red arrow shows the saved player position. The flag marks the in-game destination. A green check means a location was discovered or its knowledge was learned. Click a numbered cluster to see overlapping markers. Search spans all layers and honors the **Discovered** and **Undiscovered** filters.
+- Click a marker or an empty spot to edit coordinates and set a navigation target. Right-click or choose **Add pin** to place a pin visible only in Pywel. Pins stay in the local WebView2 data directory, keyed by the original save path. Exporting a copy does not transfer them. Press **Esc** to leave selection mode.
+- **Player position** shows the saved coordinates. Pick a point or change X or Z to calculate Y from the [terrain height table](./world/ground.md). Click **Preview position** to check the location, then choose **Move player here** or **Apply position**. Movement requires valid land coordinates in the base game’s main world. Water and areas without height data are unavailable. The terrain model excludes bridges, building floors, caves and floating platforms. Choose level ground away from steep slopes. Manual Y values work only for navigation and pins. Setting a destination leaves the player in place.
+- **Cover** hides unexplored terrain under opaque gray while keeping markers visible. **Shadow** uses translucent shading. **Off** hides the overlay. These modes only affect the display. **Clear all fog** changes the save.
+- **Area controls** use the originally selected point as the center. Choose a radius of 50, 100, 250 or 500 meters. The fog and waypoint controls work independently. Select **Abyss Nexuses**, **Abyss Cressets** or both, then **Enable**, **Disable** or **Invert**. Inverting switches enabled points off and disabled points on, even on hidden layers.
+- Abyss Nexuses use fast travel knowledge. Of 266 sites, 259 have a unique match and 7 are skipped. For the 101 Abyss Cressets, brush and area edits change only discovery records. They preserve challenge, reward and quest progress. The game may still require a prerequisite challenge before allowing travel. Selecting **Discover and complete challenge** on an individual Cresset is a separate action that requires confirmation.
+- See the [map notes](./world/README.md) for resources and coordinates and the [local catalog guide](./catalog/README.md) for names, icons and data updates.
 
 ### 画笔和矢量蒙版
 
@@ -142,11 +213,27 @@ world/       地图、缩略图、地形高度和区域数据
 6. 蒙版叠在笔迹上方。点「合并到画布」固定效果，便可在其上继续绘制。预览期间可从「绘制记录」单独取消或恢复笔迹、移动、缩放、旋转和合并操作。
 7. 点「应用修改」会合并剩余蒙版，返回编辑器。每笔和每次产生改动的蒙版合并各记一条会话记录，包含合并时的最终位置和尺寸。存档只保存结果，不保存矢量图层。导出、写入或恢复备份前请先应用或退出迷雾预览。
 
+#### Brush and vector masks
+
+1. Open **Map** and click **Edit fog** in the lower left. **Remove** reveals the selected area, **Add** restores fog, and **Invert** toggles each selected cell. Each cell measures 10 × 10 meters. Use **Original** to compare with the saved map and **Highlight** to toggle the change overlay.
+2. Choose a brush radius from 10 to 1,000 meters. Hold the left mouse button to paint and release it to finish one stroke. A stroke affects each cell only once, even if you pass over it repeatedly. Use **[** and **]** to resize the brush. Hold **Space** and drag, or drag with the middle mouse button, to pan. Scroll to zoom.
+3. To activate waypoints along a route, turn on **Activate waypoints along strokes** and choose the waypoint types before painting. Only points swept by the brush count. Turning the option off affects future strokes. **Clear list** clears only the queued waypoints.
+4. In **Vector masks**, click **Import monochrome SVG** or drag files onto the map. Each file becomes a separate layer. You can also start with a circle, square or diamond. Check the [SVG compatibility requirements](#矢量图兼容要求) before importing.
+5. Drag a shape to move it. Drag a corner or hold **Ctrl** and scroll to resize it. Drag the top handle to rotate. Uncheck **Lock ratio** to set width and height independently from 10 to 48,000 meters. Press **Delete** to remove the selected layer. The lowest visible layer is the base. Layers above it combine in order using **Union**, **Subtract**, **Intersect** or **Exclude overlap**. **Invert** toggles each cell in the combined selection once.
+6. Masks sit above brush strokes. Click **Merge layers** to apply their effect to the canvas and paint over it. While previewing, open **Edit history** to disable or restore individual strokes, moves, resizes, rotations and merges.
+7. **Apply changes** merges any remaining masks and returns to the main editor. Each stroke and each merge that changes the map gets its own session history entry. A merge uses the masks’ final positions and sizes. The save stores only the resulting changes. Apply or exit the fog preview before exporting, saving or restoring a backup.
+
 ### 背包与个人仓库
 
 - **随身背包** 在右上角调整总格数，基础 50 格，最高 240 格。最低可选值还要容纳已有物品的占用格数和最靠后的物品位置。
 - **个人仓库** 单独显示已用格数，空仓时也能选择。仓库可用容量随营地扩建变化，编辑器仅校验 1,000 格上限，请按游戏内实际开放格数添加。若存档尚无仓库记录，请先在游戏内启用并存档。
 - **佣兵携带** 的物品不支持修改数量或删除。
+
+#### Inventory and personal storage
+
+- **Inventory** starts with 50 slots and supports up to 240. Click **Adjust capacity** in the upper right. The minimum must cover both the number of occupied slots and the position of the last item.
+- **Personal Storage** has a separate usage count and can be selected even when empty. Camp upgrades determine the capacity available in the game. Pywel checks only the 1,000-slot ceiling, so keep additions within your unlocked capacity. If the save has no storage record yet, unlock storage in the game and save first.
+- **Mercenaries** lists items carried by mercenaries. You cannot change their quantities or delete them.
 
 ### 装备属性
 
@@ -157,6 +244,16 @@ world/       地图、缩略图、地形高度和区域数据
 5. 点击「应用属性」或「添加到随身背包／个人仓库」后，整次提交记为一次操作。取消会放弃面板中的修改。建议使用「保存至新槽位」在游戏内确认效果。
 
 **属性预览** 根据装备型号、强化等级和齿轮的固定加成显示攻击力、防御力、暴击率等级、攻击速度等级和移动速度等级。旁边的差值相对于打开面板时的配置。存档没有可独立填写的攻防数值。被动效果等级单独列在齿轮旁，未计入固定值，实际角色面板还受技能和其他装备影响。预览数据缺失时仍可调整已支持的存档字段。旧版升级可按[本地数据说明](./catalog/README.md)单独生成预览表。
+
+#### Equipment attributes
+
+1. To edit an existing item, open **Inventory** and select a piece of gear in **Inventory**, **Personal Storage** or **Equipped**. Click **Edit equipment** on the right.
+2. To add gear, select the destination and click the add button in the lower left. Choose a weapon, armor or another supported item and click **Customize and add**. The regular **Add** button uses default attributes. When adding multiple copies, each gets the same initial settings, occupies its own slot and can be edited separately.
+3. Adjust the refinement level, durability, sharpness and item lock. Refinement and socket limits are checked independently for each item. Durability and sharpness are raw integers from 0 to 65,535. New items default to 65,535 durability. The range that actually takes effect in the game may vary by item.
+4. For equipment with sockets, search compatible Abyss Gear by name, ID or effect. Select a socket and click a gear to insert or replace it. To close an occupied socket, click **Remove** first, then reduce the open socket count. Editing socket records leaves loose Abyss Gear in your inventory unchanged.
+5. **Apply changes**, **Add to Inventory** and **Add to Personal Storage** each create one history entry per submission. **Cancel** discards the changes in the panel. Use **Save to New Slot** to check the result in the game.
+
+**Stat preview** shows Attack, Defense, Critical Rate Lv., Attack Speed Lv. and Movement Speed Lv. based on the item, its refinement level and fixed gear bonuses. The number beside each stat shows the change since you opened the panel. Attack and defense have no independent fields in the save. Passive effect levels appear beside each gear and are excluded from the fixed totals. Skills and other equipment also affect the character’s stats in the game. You can still edit supported fields if preview data is missing. When upgrading, you can [regenerate just the preview table](./catalog/README.md).
 
 ### 知识和角色技能
 
@@ -174,6 +271,22 @@ world/       地图、缩略图、地形高度和区域数据
 
 批量修改前会显示分类路径或角色、操作范围和实际改动数量。确认后每批只记一次操作，可用 **Ctrl+Z** 和 **Ctrl+Y** 整批撤销、重做，也可在「操作记录」中单独取消或恢复。取消确认或没有实际变化时不添加记录。
 
+#### Knowledge and character skills
+
+**Knowledge** organizes 4,007 entries using the [game’s category structure](./catalog/knowledge-groups.md). Select a category on the left, then a subcategory above the list. Use the breadcrumb trail to go back up or select **All knowledge** to search across categories. Extra map records appear separately and do not count toward collection progress.
+
+Selecting a category or subcategory opens the bulk action bar. Every action covers the selected branch and all its descendants across every page. Search and status filters change only what you see. Choose **All knowledge** to edit the full collection. **Map records** are excluded from bulk actions.
+
+- **Learn all** sets unlearned entries to level 1 and preserves existing levels.
+- **Max all** raises every unlearned or partially learned entry to its own maximum.
+- **Forget all** clears learned levels and learning sources. Story events and rewards already triggered remain in place.
+
+In **Skills**, drag to pan, scroll to zoom and click a node to see its effects and available ranks. Use the list in the upper right to find linked skills outside the tree. The editor covers [278 skill records across three characters](./catalog/skills.md). Kliff’s Axiom Force is a read-only connector. Raising a rank also grants the corresponding linked skills. Lowering it may remove skills granted solely by those ranks. The details panel flags records shared by characters. Editing skills consumes no Abyss Artifacts or materials. It does not advance the story, unlock characters or complete prerequisite quests.
+
+Select a character and choose **Max all** to maximize their unique and linked skills. **Reset skills** clears invested ranks while keeping default skills, base ranks gained through observation or the story, and their required linked abilities. Resetting does not refund materials. Both actions preserve other characters’ skills and the shared skills Meditate and Item Fishing.
+
+Before confirming a batch, review the category path or character, the scope and the number of changes. Each confirmed batch counts as one action. Use **Ctrl+Z** and **Ctrl+Y** to undo or redo the batch, or disable and restore it in **History**. Canceling the confirmation or making no changes adds no history entry.
+
 ### 高级编辑
 
 「全部字段」直接显示存档里的字段名。可从背包和任务详情跳转到相关字段。根目录搜索会匹配区块标题和内部字段名，进入列表后可进一步按编号筛选。没有本地化名称的条目显示内部名称或编号。
@@ -181,6 +294,14 @@ world/       地图、缩略图、地形高度和区域数据
 打开区块、对象或对象列表后，可选择「编辑 JSON」。先验证原始内容能逐字节重建，再接受修改。请保留 `$type`、`$id`、`$hex` 以及数值和向量周围的双引号，避免丢失 64 位精度。选择的 JSON 超过 8 MiB 时，请进入较小的子项。普通列表可参考同类现有记录增删行，带索引的列表保留原始编号、顺序和条数。编辑器会重算偏移、长度和存档签名。配套文件中的物品流水号不会降到原计数和现有物品所需的安全范围以下。
 
 **直接改任务状态不会执行剧情脚本、发放奖励或自动重建所有关联进度。** 错误的编号、重复物品、角色位置或任务依赖可能造成异常。二进制结构和回读校验无法保证游戏逻辑有效。建议一次只改一组相关数据，保留原始备份，确认可正常载入并再次保存后再继续。
+
+#### Advanced editing
+
+**All Fields** displays field names as stored in the save. You can jump to related fields from item and quest details. Search at the root to match block titles and internal field names. Inside a list, filter by ID. Entries without a localized label show an internal name or ID.
+
+Choose **Edit JSON** after opening a block, object or list of objects. Pywel first verifies that it can reconstruct the original bytes exactly. Keep `$type`, `$id`, `$hex` and the double quotes around numbers and vectors to preserve 64-bit precision. If the selection exceeds 8 MiB, open a smaller child entry. For ordinary lists, use existing rows as a model when adding or deleting entries. Indexed lists must retain their original IDs, order and row count. Pywel recalculates offsets, lengths and the save signature. The item serial counter in the companion file cannot drop below the original counter or the minimum needed for existing items.
+
+**Changing a quest status directly does not run story scripts, grant rewards or reconstruct every related record.** Invalid IDs, duplicate items, unsafe coordinates or unmet quest dependencies can cause problems even when the file passes structural and read-back checks. Keep the original backup, edit one related group at a time and verify that the game can load and save again before continuing.
 
 ## 矢量图兼容要求
 
@@ -212,6 +333,14 @@ world/       地图、缩略图、地形高度和区域数据
 | 效果与资源 | 移除或展开滤镜、模糊和阴影。移除脚本、事件属性、动画、`foreignObject`、外部资源、实体声明和 CSS `@import`。复杂样式建议改为内联属性。 |
 | 复杂度 | 最多 30,000 个元素，根节点深度为 0，最大深度 64。内部引用计数上限为 60,000。引用展开过深或过多也会拒绝导入，可展开重复对象、简化路径或拆分文件。 |
 
+### SVG masks
+
+Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome paths. Files can be up to **6 MiB**. Try the [compass](./examples/fog/01-罗盘.svg), [mountains](./examples/fog/02-雪山.svg) or [ring](./examples/fog/03-月环.svg).
+
+- Pick opaque, dark or light areas to select the affected cells. Then choose whether to reveal, restore or invert fog. Thin strokes can disappear on the 1,200 × 1,200 grid. Each cell spans 10 meters, so preview the result before applying.
+- Convert text and bitmap images to paths. Keep all references inside the file. Remove scripts, animations, external resources, CSS imports, filters and embedded images. The importer supports basic shapes, groups, transforms, strokes, fills, gradients and internal masks.
+- Keep the aspect ratio between 1∶4096 and 4096∶1. The importer accepts at most 30,000 elements, 64 levels of nesting and 60,000 internal references.
+
 ### 最小可用示例
 
 将下列内容以 UTF-8 保存为 `ring.svg`，导入后选择「不透明区域」和「删除」。预览应只揭开圆环覆盖的区域，中心和四角保持原状。
@@ -231,6 +360,13 @@ world/       地图、缩略图、地形高度和区域数据
 - 若游戏存档已损坏到无法打开，退出游戏并保留故障文件，找到对应时间的备份，将该次备份内的 `save.save` 与 `lobby.save` 一起复制回原槽。请勿混用不同存档的配套文件。
 - 程序支持从独立主文件导出。单独打开缺少配套文件的主档时，导出只包含主文件。
 
+### Backups and recovery
+
+- Before saving or restoring, Pywel copies the current files on disk to `backups\<slot-and-path-hash>\<timestamp>\` under the editor directory. If a companion file exists, Pywel backs up both files together. It verifies the backup and replacement files before replacing each one. If replacing the main file fails, Pywel attempts to roll back the companion file.
+- Open the original slot, click **Backups** in the lower right, select a timestamp and confirm. Restoring replaces the slot’s current files and discards pending edits. Pywel first saves a backup of the current version.
+- If the save is too damaged to open, close the game and keep a copy of the damaged files. Find the backup by timestamp and copy both `save.save` and `lobby.save` from that backup to the original slot. Never mix files from different saves.
+- You can open and export a standalone main save. Without a companion file, the export contains only the main file.
+
 ## 测试与验证
 
 下列命令均在项目根目录运行。使用编辑器或编译桌面程序不需要 Node.js。
@@ -239,6 +375,7 @@ world/       地图、缩略图、地形高度和区域数据
 | --- | --- | --- |
 | `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试时退出游戏 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
+| `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |
 | `node .\Tests\mask-svg.mjs` | SVG 解析、选区推荐、内部引用及不兼容内容拦截 | Node.js、Microsoft Edge 浏览器及测试环境中可加载的 `playwright-core` |
 
 [存档集成测试](./Tests/Program.cs) 将发现的存档复制到临时目录，所有修改都在副本上执行。每个存档槽都应有配套的 `save.save` 和 `lobby.save`，并使用可写的 `SAVE v2`。测试还需要 `world/ground.bin` 和至少一份可移动角色的主世界存档，其中背包有 1 个空位、个人仓库有 2 个空位，且具备可拆分的堆叠物品及已装备的可强化物品。部分用例依赖游戏进度。

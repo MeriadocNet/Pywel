@@ -1,10 +1,11 @@
 import icons from './icons.js'
+import { t, english, locale, setLocale, englishView } from './i18n.js'
 import {atlas, resetMap} from './atlas.js'
 import {bag} from './bag.js'
 import {journal} from './journal.js'
 import {skills} from './skills.js'
 import {fields, knowledge, pathTo} from './records.js'
-import {pickSlot, slotName} from './slots.js'
+import {pickSlot, slotName, slotTitle} from './slots.js'
 
 export const $ = (sel,parent=document)=>parent.querySelector(sel)
 export const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -12,14 +13,14 @@ export function icon(name,size=18){
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icons[name]||icons.circle}</svg>`
 }
 export const state={doc:null,tab:'atlas',config:null}
-const modes={atlas:['地图探索','map',atlas],journal:['任务','scroll-text',journal],bag:['背包','backpack',bag],knowledge:['知识','book-open',knowledge],skills:['技能树','network',skills],fields:['全部字段','database',fields]}
+const modes={atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],bag:['背包','backpack',bag,'Inventory'],knowledge:['知识','book-open',knowledge,'Knowledge'],skills:['技能树','network',skills,'Skills'],fields:['全部字段','database',fields,'All Fields']}
 const requests=new Map(), cache=new Map()
 let next=0, timeout, switching=false
 export function api(op,args={}){
   return new Promise((resolve,reject)=>{
     const id=++next
     requests.set(id,{resolve,reject})
-    window.chrome.webview.postMessage({...args,op,id})
+    window.chrome.webview.postMessage({...args,op,id,language:locale()})
   })
 }
 window.chrome.webview.addEventListener('message',({data:{id,reply,error}})=>{
@@ -28,8 +29,18 @@ window.chrome.webview.addEventListener('message',({data:{id,reply,error}})=>{
   if(request) error?request.reject(new Error(error)):request.resolve(reply)
 })
 export function json(name,source='catalog'){
-  const url=`https://${source}.pywel.local/${name}.json`
-  if(!cache.has(url))cache.set(url,fetch(url).then(r=>{if(!r.ok)throw Error("无法读取本地资源 "+name);return r.json()}))
+  const en=english() && source==='catalog'
+  const file=en && ['stages','knowledge'].includes(name)?name+'-en':name
+  const url=`https://${source}.pywel.local/${file}.json`
+  if(!cache.has(url))cache.set(url,fetch(url).then(r=>{
+    if(!r.ok)throw Error(t('无法读取本地资源 ','Could not load local data for ')+name)
+    return r.json()
+  }).catch(error=>{cache.delete(url);throw error}))
+  if(en && file===name){
+    const key='en:'+url
+    if(!cache.has(key))cache.set(key,cache.get(url).then(data=>englishView(name,data)).catch(error=>{cache.delete(key);throw error}))
+    return cache.get(key)
+  }
   return cache.get(url)
 }
 export function toast(text){
@@ -39,7 +50,7 @@ export function toast(text){
   timeout=setTimeout(()=>$('#toast').hidden=true,3500)
 }
 const modal=$('#modal')
-export function dialog(title,body,actions=[['ok','确定']],image='info'){
+export function dialog(title,body,actions=[['ok',t('确定','OK')]],image='info'){
   if(modal.open)modal.close('')
   modal.innerHTML=`<h2>${icon(image,21)}${esc(title)}</h2>${body}<div class="buttons">${actions.map(([id,label,cls])=>`<button class="${cls||''}" data-close="${id}">${esc(label)}</button>`).join('')}</div>`
   modal.returnValue=''
@@ -47,36 +58,57 @@ export function dialog(title,body,actions=[['ok','确定']],image='info'){
   modal.showModal()
   return new Promise(resolve=>modal.onclose=()=>resolve(modal.returnValue))
 }
-export const confirmBox=async(title,body,yes='确认修改')=>(await dialog(title,`<p>${esc(body)}</p>`,[['','取消'],['yes',yes,'primary']],'triangle-alert'))==='yes'
+export const confirmBox=async(title,body,yes=t('确认修改','Apply changes'))=>(await dialog(title,`<p>${esc(body)}</p>`,[['',t('取消','Cancel')],['yes',yes,'primary']],'triangle-alert'))==='yes'
 function fail(error){
   console.error(error)
   if(modal.open)modal.close('')
-  dialog('无法完成操作',`<p>${esc(error?.message||error)}</p>`,[['ok','知道了']],'triangle-alert')
+  dialog(t('无法完成操作','Could not complete the action'),`<p>${esc(error?.message||error)}</p>`,[['ok',t('知道了','OK')]],'triangle-alert')
 }
 window.addEventListener('unhandledrejection',event=>{event.preventDefault();fail(event.reason)})
 window.addEventListener('error',event=>{if(event.error)fail(event.error)})
 function busy(b){ $('#busy').hidden=!b; switching=b }
 function wire(id,fn){const e=$(id);if(e)e.onclick=fn}
+const fogWarning = () => toast(t('请先应用或退出迷雾预览。','Apply or exit the fog preview first.'))
+async function switchLanguage(){
+  if(switching || modal.open || $('#slot-picker').open)return
+  if(state.fogEdit)return fogWarning()
+  const value=english()?'zh-CN':'en-US'
+  busy(true)
+  try{
+    if(globalThis.pywelLanguage)await api('setLanguage',{value})
+    setLocale(value)
+    $('#toast').hidden=true
+    await render()
+  }finally{busy(false)}
+}
+function brand(){
+  document.title=t('红色沙漠存档编辑器','Crimson Desert Save Editor')
+  $('#brand>div').innerHTML=t('红色沙漠<small>CRIMSON DESERT</small>','Crimson Desert<small>SAVE EDITOR</small>')
+  $('#slot-picker').setAttribute('aria-label',t('游戏存档','Game saves'))
+}
 function chromeUI(){
   const s=state.doc
-  $('#tabs').innerHTML=Object.entries(modes).map(([k,[name,img]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${!s?'disabled':''}>${icon(img,19)}${name}</button>`).join('')
+  brand()
+  $('#tabs').innerHTML=Object.entries(modes).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${!s?'disabled':''}>${icon(img,19)}${t(name,en)}</button>`).join('')
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
-  $('#tools').innerHTML=`<button id="undo" class="ghost" title="撤销  Ctrl+Z" ${!s?.canUndo?'disabled':''}>${icon('undo-2')}</button>
-   <button id="redo" class="ghost" title="重做  Ctrl+Y" ${!s?.canRedo?'disabled':''}>${icon('redo-2')}</button><i class="sep"></i>
-   <button id="export" class="out" title="导出到新文件夹" ${!s?'disabled':''}>${icon('file-output',17)}<span>导出副本</span></button>
-   <button id="save-new" class="out" aria-label="保存至新槽位" title="保存至新槽位  Ctrl+Shift+S" ${!s?'disabled':''}>${icon('files',17)}<span>保存至新槽位</span></button>
-   <button id="commit" class="primary" title="保存并备份  Ctrl+S" ${!s?.dirty?'disabled':''}>${icon('save',17)}写入存档</button>`
-  wire('#undo',()=>change('undo',{},'已撤销'))
-  wire('#redo',()=>change('redo',{},'已重做'))
+  $('#tools').innerHTML=`<button id="language" title="${t('Switch to English','切换至简体中文')}" aria-label="${t('Switch to English','切换至简体中文')}">${icon('languages',16)}${t('EN','中文')}</button>
+   <button id="undo" class="ghost" title="${t('撤销','Undo')}  Ctrl+Z" ${!s?.canUndo?'disabled':''}>${icon('undo-2')}</button>
+   <button id="redo" class="ghost" title="${t('重做','Redo')}  Ctrl+Y" ${!s?.canRedo?'disabled':''}>${icon('redo-2')}</button><i class="sep"></i>
+   <button id="export" class="out" title="${t('导出到新文件夹','Export to a new folder')}" ${!s?'disabled':''}>${icon('file-output',17)}<span>${t('导出副本','Export')}</span></button>
+   <button id="save-new" class="out" aria-label="${t('保存至新槽位','Save to New Slot')}" title="${t('保存至新槽位','Save to New Slot')}  Ctrl+Shift+S" ${!s?'disabled':''}>${icon('files',17)}<span>${t('保存至新槽位','Save to New Slot')}</span></button>
+   <button id="commit" class="primary" title="${t('保存并备份','Save and back up')}  Ctrl+S" ${!s?.dirty?'disabled':''}>${icon('save',17)}${t('写入存档','Save')}</button>`
+  wire('#language',switchLanguage)
+  wire('#undo',()=>change('undo',{},t('已撤销','Undone')))
+  wire('#redo',()=>change('redo',{},t('已重做','Redone')))
   wire('#export',()=>save('export'))
   wire('#save-new',()=>slots(true))
   wire('#commit',()=>save('commit'))
-  $('#foot').innerHTML=`<button class="slot ghost" title="${esc(s?.file.path||'选择主存档')}  Ctrl+O">${icon('folder-open',17)}${s?esc(slotName(s.file)):'打开存档'}${icon('chevrons-up-down',14)}</button>`+(s?`
-  <button class="game-date ghost" title="主文件修改　${esc(s.file.date)}${s.canStamp?'&#10;点击更新游戏读档时间':''}" data-pending="${s.file.gameDate!==s.gameDate}" ${s.canStamp?'':'disabled'}>${s.gameDate?'读档　'+esc(s.gameDate):'文件　'+esc(s.file.date)}${s.canStamp?icon('pencil',13):''}</button>
-  <i class="sep"></i><span>${icon('clock-3',15)}第 ${s.days+1} 天 · ${s.time}</span>
-  <span title="背包格数">${icon('backpack',15)}${s.used} / ${s.capacity}</span>
-  <i class="spacer"></i><button id="history" class="ghost ${s.dirty?'modified':'pristine'}">${icon('history',15)}操作记录 ${s.history?.length||0}${s.dirty?' · 待写入':''}</button>
-  <button id="backups" class="ghost">${icon('history',16)}备份与恢复</button><i class="sep"></i><span id="version-label">v${s.version}</span>`:'')
+  $('#foot').innerHTML=`<button class="slot ghost" title="${esc(s?.file.path||t('选择主存档','Select a save'))}  Ctrl+O">${icon('folder-open',17)}${s?esc(slotName(s.file)):t('打开存档','Open save')}${icon('chevrons-up-down',14)}</button>`+(s?`
+  <button class="game-date ghost" title="${t('主文件修改　','File modified  ')}${esc(s.file.date)}${s.canStamp?t('&#10;点击更新游戏读档时间','&#10;Click to update the in-game save date'):''}" data-pending="${s.file.gameDate!==s.gameDate}" ${s.canStamp?'':'disabled'}>${s.gameDate?t('读档　','Saved ')+esc(s.gameDate):t('文件　','File ')+esc(s.file.date)}${s.canStamp?icon('pencil',13):''}</button>
+  <i class="sep"></i><span>${icon('clock-3',15)}${t(`第 ${s.days+1} 天`,`Day ${s.days+1}`)} · ${s.time}</span>
+  <span title="${t('背包格数','Inventory slots')}">${icon('backpack',15)}${s.used} / ${s.capacity}</span>
+  <i class="spacer"></i><button id="history" class="ghost ${s.dirty?'modified':'pristine'}">${icon('history',15)}${t('操作记录','History')} ${s.history?.length||0}${s.dirty?t(' · 待写入',' · Unsaved'):''}</button>
+  <button id="backups" class="ghost">${icon('history',16)}${t('备份与恢复','Backups')}</button><i class="sep"></i><span id="version-label">v${s.version}</span>`:'')
   wire('#foot .slot',()=>slots())
   wire('#foot .game-date',stampSlot)
   wire('#backups',backups)
@@ -96,41 +128,42 @@ async function render(){
   const root=document.createElement('div')
   root.style.height='100%'
   work.replaceChildren(root)
-  const loading=setTimeout(()=>{if(!root.childElementCount)root.innerHTML='<div class="empty" data-loading>正在读取存档数据…</div>'},200)
+  const loading=setTimeout(()=>{if(!root.childElementCount)root.innerHTML=`<div class="empty" data-loading>${t('正在读取存档数据…','Loading save data…')}</div>`},200)
   try{
     if(!state.doc){
-      root.innerHTML=`<div class="empty">${icon('folder-open',47)}<h2>打开红色沙漠存档</h2>选择存档槽内的 save.save 文件，编辑器会自动读取同目录的 lobby.save。<button class="primary" id="load">选择本地存档</button></div>`
+      root.innerHTML=`<div class="empty">${icon('folder-open',47)}<h2>${t('打开红色沙漠存档','Open a Crimson Desert save')}</h2>${t('选择存档槽内的 save.save 文件，编辑器会自动读取同目录的 lobby.save。','Select save.save in a slot folder. The editor will also load lobby.save from that folder.')}<button class="primary" id="load">${t('选择本地存档','Choose save file')}</button></div>`
       wire('#load',()=>slots())
     }else await modes[state.tab][2](root)
   }catch(e){
-    root.innerHTML=`<div class="empty">${icon('triangle-alert',40)}<p>${esc(e.message)}</p><button id="retry">重新加载</button></div>`
+    root.innerHTML=`<div class="empty">${icon('triangle-alert',40)}<p>${esc(e.message)}</p><button id="retry">${t('重新加载','Retry')}</button></div>`
     wire('#retry',render)
   }finally{clearTimeout(loading);busy(false)}
 }
-export async function change(command,data={},label='修改记录'){
+export async function change(command,data={},label=t('修改记录','Edit')){
   if(switching)return
   if(state.fogEdit&&command!=='fogBatch'){
     if(command==='undo'||command==='redo')return state.fogEdit.history(command==='undo')
-    return toast('请先应用或退出迷雾预览。')
+    return fogWarning()
   }
   busy(true)
   const old=state.doc
   try{
     state.doc=await api('change',{command,label,revision:old.revision,...data})
     await render()
-    toast(['undo','redo','historyToggle'].includes(command)?label:state.doc.labels.length===old.labels.length?'数值未变化':'已暂存 · '+label)
+    toast(['undo','redo','historyToggle'].includes(command)?label:state.doc.labels.length===old.labels.length?t('数值未变化','No changes'):t('已暂存 · ','Pending · ')+label)
     return true
   }catch(e){fail(e)}
   finally{busy(false)}
 }
 async function stampSlot(){
   if(switching||!state.doc?.canStamp)return
-  if(state.fogEdit)return toast('请先应用或退出迷雾预览。')
+  if(state.fogEdit)return fogWarning()
   const s=state.doc
   const {path,value,gameDate}=await api('slotStamp')
   if(state.doc!==s)return
-  if(await confirmBox('更新读档时间',`${slotName(s.file)}\n${s.gameDate}  →  ${gameDate}\n\n只调整游戏读档列表中的日期和时间，不推进世界时间。该修改可撤销，点击「写入存档」后生效。`,'暂存修改'))
-    await change('setField',{lobby:true,path,value},'更新读档时间 · '+gameDate)
+  const message=t('只调整游戏读档列表中的日期和时间，不推进世界时间。该修改可撤销，点击「写入存档」后生效。','This updates the date in the Load menu without advancing game time. You can undo the change before clicking Save.')
+  if(await confirmBox(t('更新读档时间','Update save date'),`${slotName(s.file)}\n${s.gameDate}  →  ${gameDate}\n\n${message}`,t('暂存修改','Apply')))
+    await change('setField',{lobby:true,path,value},t('更新读档时间 · ','Updated save date · ')+gameDate)
 }
 async function slots(saveMode=false){
   if(switching||$('#slot-picker').open)return
@@ -141,7 +174,7 @@ async function slots(saveMode=false){
   if(!choice)return
   if(choice==='stamp')return stampSlot()
   if(choice.startsWith('new:'))return save('saveToNewSlot',undefined,Number(choice.slice(4)))
-  if(state.doc?.dirty&&!await confirmBox('放弃当前修改？','切换存档后，尚未写入的更改将丢失。','继续切换'))return
+  if(state.doc?.dirty&&!await confirmBox(t('放弃当前修改？','Discard unsaved changes?'),t('切换存档后，尚未写入的更改将丢失。','Opening another save will discard your unsaved changes.'),t('继续切换','Switch saves')))return
   busy(true)
   try{
     const s=choice==='choose'?await api('choose'):await api('open',{index:+choice})
@@ -153,30 +186,30 @@ async function history(){
   let offset=0
   while(true){
     const s=state.doc,rows=s.history||[]
-    const answer=dialog('本次会话 · 操作记录',`<p class="history-meta">${esc(slotName(s.file))}　已启用 ${s.labels.length} / ${rows.length}　${s.dirty?'有待写入的修改':'已与磁盘一致'}</p>
+    const answer=dialog(t('本次会话 · 操作记录','Session history'),`<p class="history-meta">${esc(slotName(s.file))}　${t('启用','Active')} ${s.labels.length} / ${rows.length}　${s.dirty?t('有待写入的修改','Unsaved changes'):t('已与磁盘一致','Saved')}</p>
       <div class="history-rows">${rows.slice().reverse().map(r=>`<div class="history-entry ${r.enabled?'':'off'}">
-        <small>${r.index+1}</small><div>${esc(r.label)}<small>${r.enabled?'已启用':r.undone?'已撤销':'已取消'}${r.enabled!==r.savedEnabled?' · 待写入':''}</small></div>
-        <button data-index="${r.index}">${r.enabled?'取消':'恢复'}</button></div>`).join('')||'<p>暂无修改</p>'}</div>
-      <p class="hint">按原顺序重放已启用的操作。若后续修改依赖已取消的物品，请先取消相关修改。重新打开存档或恢复备份会清空列表。</p>
-      <details><summary>存档信息</summary><p>${esc(s.file.path)}\n${s.lobby?'已读取配套的 lobby.save':'当前仅有主存档'} · ${s.blocks} 个区块 · ${s.types} 类数据</p></details>`,[['','完成','primary']],'history')
+        <small>${r.index+1}</small><div>${esc(r.label)}<small>${r.enabled?t('已启用','Active'):r.undone?t('已撤销','Undone'):t('已取消','Disabled')}${r.enabled!==r.savedEnabled?t(' · 待写入',' · Unsaved'):''}</small></div>
+        <button data-index="${r.index}">${r.enabled?t('取消','Disable'):t('恢复','Restore')}</button></div>`).join('')||`<p>${t('暂无修改','No changes yet')}</p>`}</div>
+      <p class="hint">${t('按原顺序重放已启用的操作。若后续修改依赖已取消的物品，请先取消相关修改。重新打开存档或恢复备份会清空列表。','Active actions replay in their original order. Disable dependent changes before removing an earlier action. Reopening the save or restoring a backup clears this list.')}</p>
+      <details><summary>${t('存档信息','Save details')}</summary><p>${esc(s.file.path)}\n${s.lobby?t('已读取配套的 lobby.save','Companion lobby.save loaded'):t('当前仅有主存档','Main save only')} · ${s.blocks} ${t('个区块','blocks')} · ${s.types} ${t('类数据','data types')}</p></details>`,[['',t('完成','Done'),'primary']],'history')
     const list=$('.history-rows')
     list.scrollTop=offset
     list.onclick=e=>{const b=e.target.closest('button');if(b){offset=list.scrollTop;modal.close(b.dataset.index)}}
     const key=await answer
     if(!key)return
     const item=rows[Number(key)]
-    if(!item||!await change('historyToggle',{index:item.index,enabled:!item.enabled},item.enabled?'已取消操作':'已恢复操作'))return
+    if(!item||!await change('historyToggle',{index:item.index,enabled:!item.enabled},item.enabled?t('已取消操作','Action disabled'):t('已恢复操作','Action restored')))return
   }
 }
 async function backups(){
-  if(state.fogEdit)return toast('请先应用或退出迷雾预览。')
+  if(state.fogEdit)return fogWarning()
   const list=await api('backups')
-  const choice=await dialog('备份与恢复',`<p>${list.length?'选择写入前的备份，可恢复该次修改前的完整存档。':'当前存档还没有备份。每次写入前，编辑器会将原文件保存在程序目录的 backups 文件夹中。'}</p>${list.map((path,i)=>`<button class="choice" title="${esc(path)}" data-close="${i}">${icon('file-clock')}${esc(path.split('\\').pop().slice(0,19).replace('_',' '))}<span>恢复</span></button>`).join('')}`,[['','关闭']],'history')
+  const choice=await dialog(t('备份与恢复','Backups and restore'),`<p>${list.length?t('选择写入前的备份，可恢复该次修改前的完整存档。','Select a backup to restore the entire save as it was before that write.'):t('当前存档还没有备份。每次写入前，编辑器会将原文件保存在程序目录的 backups 文件夹中。','No backups yet. Before writing, the editor copies the original files to the backups folder in the editor directory.')}</p>${list.map((path,i)=>`<button class="choice" title="${esc(path)}" data-close="${i}">${icon('file-clock')}${esc(path.split('\\').pop().slice(0,19).replace('_',' '))}<span>${t('恢复','Restore')}</span></button>`).join('')}`,[['',t('关闭','Close')]],'history')
   if(choice)await save('restore',list[+choice])
 }
 async function save(op,backup,slot){
   if(switching||!state.doc)return
-  if(state.fogEdit)return toast('请先应用或退出迷雾预览。')
+  if(state.fogEdit)return fogWarning()
   busy(true)
   try{
     const result=await api(op,{revision:state.doc.revision,backup,slot})
@@ -185,10 +218,11 @@ async function save(op,backup,slot){
     if(created){resetMap();pathTo('')}
     if(result.data){state.doc=result.data;await render()}
     const copy=op==='export'
-    const s=state.doc,heading=created?'已保存并切换到新槽位':copy?'已导出副本':op==='restore'?'已恢复存档':'已写入并校验'
-    const target=copy?'':`<div class="bulk-scope">${esc(slotName(s.file))}${s.title?' · '+esc(s.title):''}<br>${s.gameDate?'游戏读档时间　'+esc(s.gameDate):'无法读取游戏列表时间'}</div>`
-    const message=created?'原槽位保持不变。请在游戏中按上方时间读取新档。':copy?'原存档未改动，当前修改仍保留在编辑器中。副本已保存到':'请按上方槽位和时间读取游戏。写入前的文件已备份到'
-    const click=await dialog(heading,`${target}<p>${message}\n${esc(result.folder||result)}</p>`,[['folder','打开文件夹'],['','完成','primary']],'shield-check')
+    const s=state.doc,heading=created?t('已保存并切换到新槽位','Saved to a new slot and opened it'):copy?t('已导出副本','Copy exported'):op==='restore'?t('已恢复存档','Backup restored'):t('已写入并校验','Saved and verified')
+    const title=!copy && s.title ? slotTitle(s,...await Promise.all(['missions','quests'].map(key=>json(key).catch(()=>({}))))) : ''
+    const target=copy?'':`<div class="bulk-scope">${esc(slotName(s.file))}${title?' · '+esc(title):''}<br>${s.gameDate?t('游戏读档时间　','In-game save date  ')+esc(s.gameDate):t('无法读取游戏列表时间','In-game save date unavailable')}</div>`
+    const message=created?t('原槽位保持不变。请在游戏中按上方时间读取新档。','The original slot is unchanged. Look for the date above in the game’s Load menu.'):copy?t('原存档未改动，当前修改仍保留在编辑器中。副本已保存到','The original save is unchanged. Your edits are still in the editor. The exported copy is in'):t('请按上方槽位和时间读取游戏。写入前的文件已备份到','Load the slot and date shown above. The previous files were backed up to')
+    const click=await dialog(heading,`${target}<p>${message}\n${esc(result.folder||result)}</p>`,[['folder',t('打开文件夹','Open folder')],['',t('完成','Done'),'primary']],'shield-check')
     if(click==='folder')await api('showFolder')
   }finally{busy(false)}
 }
@@ -205,6 +239,8 @@ async function start(){
   emblem.alt=''
   emblem.onload=()=>$('#brand>svg')?.replaceWith(emblem)
   emblem.src='CrimsonDesert.ico'
+  brand()
+  $('#work .empty').textContent=t('正在读取本地存档…','Reading local saves…')
   busy(true)
   try{
     state.config=await api('config')

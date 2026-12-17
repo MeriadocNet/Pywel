@@ -25,13 +25,13 @@ internal sealed partial class Slot
         source = SaveContainer.ReadFile(path);
         Main = new(path, source, SaveContainer.Decode(source).Blob);
         if (!Main.Layout.Blocks.Any(b => b.Name == "InventorySaveData"))
-            throw new InvalidDataException("请选择存档槽内的 save.save 主文件，配套的 lobby.save 会自动读取。");
+            throw new InvalidDataException(Lang.Pick("请选择存档槽内的 save.save 主文件，配套的 lobby.save 会自动读取。", "Select save.save in a slot folder. The companion lobby.save file will load automatically."));
         if (Path.GetFileName(path).Equals("save.save", StringComparison.OrdinalIgnoreCase) && File.Exists(LobbyName))
         {
             lobbySource = SaveContainer.ReadFile(LobbyName);
             Lobby = new(LobbyName, lobbySource, SaveContainer.Decode(lobbySource).Blob);
             if (Lobby.Layout.Blocks is not [{ Name: "LobbySaveData" }] || Main.GeneratedNumber() == null)
-                throw new InvalidDataException("配套的 lobby.save 无法识别。");
+                throw new InvalidDataException(Lang.Pick("配套的 lobby.save 无法识别。", "Unrecognized companion lobby.save file."));
         }
         FileInfoAtOpen = DescribeFile(path, SlotMetadata.Read(Lobby));
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..12];
@@ -56,7 +56,7 @@ internal sealed partial class Slot
         if (lobbySource != null)
         {
             Lobby = SaveDocument.ForReplay(baseline.LobbyName, lobbySource, rewind ? openedLobby! : lobbySource);
-            if (Main.GeneratedNumber() == null) throw new IOException("无法读取配套存档的流水号。");
+            if (Main.GeneratedNumber() == null) throw new IOException(Lang.Pick("无法读取配套存档的流水号。", "Cannot read the serial number in the companion save."));
         }
         CheckDisk();
     }
@@ -108,7 +108,7 @@ internal sealed partial class Slot
             (Path.GetFileName(FileName).Equals("save.save", StringComparison.OrdinalIgnoreCase) &&
             ((lobbySource != null) != File.Exists(LobbyName) || lobbySource != null &&
                 !SaveBackups.Hash(LobbyName).AsSpan().SequenceEqual(SHA256.HashData(lobbySource)))))
-            throw new IOException("磁盘上的存档已经变化。请先导出副本保留修改，然后重新打开存档。");
+            throw new IOException(Lang.Pick("磁盘上的存档已经变化。请先导出副本保留修改，然后重新打开存档。", "The save has changed on disk. Export a copy of your edits first, then reopen the save."));
     }
 
     public string[] Backups() => !Directory.Exists(backupRoot) ? [] :
@@ -129,9 +129,9 @@ internal sealed partial class Slot
         byte[] raw = Lobby.blob.ToArray();
         var f = SaveRecords.Read(raw, Lobby.Layout, "LobbySaveData").Fields.Named("_generateNo");
         ulong current = f.Scalar(raw, "int64", 8);
-        if (current >= long.MaxValue) throw new InvalidDataException("物品流水号超出范围。");
+        if (current >= long.MaxValue) throw new InvalidDataException(Lang.Pick("物品流水号超出范围。", "Item serial number out of range."));
         ulong safe = Math.Max(current, Main.GeneratedNumber()!.Value);
-        if (safe >= long.MaxValue) throw new InvalidDataException("物品流水号超出范围。");
+        if (safe >= long.MaxValue) throw new InvalidDataException(Lang.Pick("物品流水号超出范围。", "Item serial number out of range."));
         BitConverter.GetBytes(safe).CopyTo(raw, f.StartOffset);
         return raw;
     }
@@ -149,10 +149,10 @@ internal sealed partial class Slot
     static void VerifyPair(string dir)
     {
         var main = SaveDocument.Open(Path.Combine(dir, "save.save"));
-        if (!main.Layout.Blocks.Any(b => b.Name == "InventorySaveData")) throw new InvalidDataException("无效的主存档。");
+        if (!main.Layout.Blocks.Any(b => b.Name == "InventorySaveData")) throw new InvalidDataException(Lang.Pick("无效的主存档。", "Invalid main save."));
         string lobby = Path.Combine(dir, "lobby.save");
         if (File.Exists(lobby) && (ParcLayout.Parse(SaveContainer.Check(lobby).Blob).Blocks is not [{ Name: "LobbySaveData" }] ||
-            main.GeneratedNumber() == null)) throw new InvalidDataException("无效的配套存档。");
+            main.GeneratedNumber() == null)) throw new InvalidDataException(Lang.Pick("无效的配套存档。", "Invalid companion save."));
     }
 
     static void WriteNew(string path, byte[] bytes)
@@ -162,13 +162,13 @@ internal sealed partial class Slot
             f.Write(bytes);
             f.Flush(true);
         }
-        if (!SaveBackups.Hash(path).AsSpan().SequenceEqual(SHA256.HashData(bytes))) throw new IOException("写入后文件校验失败。");
+        if (!SaveBackups.Hash(path).AsSpan().SequenceEqual(SHA256.HashData(bytes))) throw new IOException(Lang.Pick("写入后文件校验失败。", "The file failed verification after writing."));
     }
 
     public string Commit(string? restore, out Slot next)
     {
         if (System.Diagnostics.Process.GetProcessesByName("CrimsonDesert").Length > 0)
-            throw new IOException("请先退出游戏再写入。也可以先导出副本。");
+            throw new IOException(Lang.Pick("请先退出游戏再写入。也可以先导出副本。", "Close the game before saving, or export a copy."));
         CheckDisk();
         byte[] main;
         byte[]? lobby;
@@ -180,11 +180,11 @@ internal sealed partial class Slot
                 ? lobbySource : SaveContainer.Encode(lobbySource!, raw);
             if (!SaveContainer.Decode(main).Blob.AsSpan().SequenceEqual(Main.blob) ||
                 (lobby != null && !SaveContainer.Decode(lobby).Blob.AsSpan().SequenceEqual(raw)))
-                throw new IOException("封装存档时校验失败。");
+                throw new IOException(Lang.Pick("封装存档时校验失败。", "The encoded save failed verification."));
         }
         else
         {
-            if (!Backups().Contains(restore)) throw new IOException("该备份不属于当前存档。");
+            if (!Backups().Contains(restore)) throw new IOException(Lang.Pick("该备份不属于当前存档。", "This backup does not belong to the current save."));
             VerifyPair(restore);
             main = SaveContainer.ReadFile(Path.Combine(restore, "save.save"));
             lobby = Lobby == null ? null : SaveContainer.ReadFile(Path.Combine(restore, "lobby.save"));
@@ -223,7 +223,7 @@ internal sealed partial class Slot
                 }
                 catch (Exception problem)
                 {
-                    throw new IOException($"写入中断，配套文件未能回滚。请使用完整备份 {backup}。{problem.Message}", e);
+                    throw new IOException(Lang.Pick($"写入中断，配套文件未能回滚。请使用完整备份 {backup}。{problem.Message}", $"Writing was interrupted and the companion save could not be rolled back. Restore the complete backup at {backup}. {problem.Message}"), e);
                 }
                 throw;
             }

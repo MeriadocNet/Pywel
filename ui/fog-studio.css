@@ -88,3 +88,14 @@
 #modal summary{cursor:pointer}
 @media(max-width:1150px){.fog-visibility{right:194px;bottom:24px}.fog-visibility span,.fog-visibility>svg{display:none}.map-bottom{left:16px;bottom:24px;padding:9px;gap:10px}.map-bottom:has(#coords:not(:empty)) #scale{display:none}}
 @media(max-height:720px){.fs-head{padding-block:8px}.fs-scroll{padding-block:11px}.fs-tabs button{height:34px}.fs-bottom{padding-block:5px 9px}.fs-stats{margin:4px 0 9px}.fs-help{display:none}}
+html:lang(en) .fog-panel{width:clamp(320px,25vw,356px)}
+html:lang(en) .fs-head h2,html:lang(en) .fs-label{letter-spacing:.25px}
+html:lang(en) .fs-kinds,html:lang(en) .fs-stats{flex-wrap:wrap}
+html:lang(en) .fs-kinds{row-gap:10px}
+html:lang(en) .fs-actions button,html:lang(en) .fs-presets button{padding-inline:3px;gap:4px}
+html:lang(en) .fs-travel{flex-wrap:wrap}
+html:lang(en) .fs-bottom .fs-line button{padding-inline:8px}
+@media(max-width:1070px){
+  html:lang(en) .fog-visibility{right:191px}
+  html:lang(en) .fog-visibility button{padding-inline:7px}
+}

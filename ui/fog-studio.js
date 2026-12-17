@@ -1,19 +1,12 @@
 import { $, esc, icon, api, change, dialog, confirmBox, state, toast } from './app.js'
 import { WORLD,blank,clamp,originalGrid,paint,stroke,maskRenderer,composite,previewCanvas,offsetX,offsetY } from './fog-grid.js'
 import { loadMaskSvg } from './mask-svg.js'
+import { t, locale } from './i18n.js'
 
-const actions=[['remove','删除','sun'],['add','添加','cloud-fog'],['invert','反相','contrast']]
-const presets=[
-  ['圆形','circle','<circle cx="50" cy="50" r="50"/>'],
-  ['方形','square','<rect width="100" height="100"/>'],
-  ['菱形','diamond','<path d="M50 0 100 50 50 100 0 50Z"/>']
-]
-const blendNames={union:'并集',subtract:'减去',intersect:'交集',xor:'排除重叠'}
-const fmt=n=>n.toLocaleString('zh-CN')
+const fmt=n=>n.toLocaleString(locale())
 const angle=d=>d*Math.PI/180
 const rotated=(x,y,r)=>({x:x*Math.cos(r)-y*Math.sin(r),y:x*Math.sin(r)+y*Math.cos(r)})
 const coord=(v,base,scale)=>clamp((v-base)/scale,0,WORLD)
-const verb=op=>actions.find(a=>a[0]===op)[1]+'迷雾'
 async function pack(bytes){
   const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))
   const data=new Uint8Array(await new Response(stream).arrayBuffer())
@@ -22,72 +15,80 @@ async function pack(bytes){
   return btoa(s)
 }
 const btn=(id,image,title,text='')=>`<button id="${id}" class="ghost" title="${title}" aria-label="${title}">${icon(image,16)}${text}</button>`
-function contents(){
-  return `<div class="fs-head"><h2>迷雾编辑</h2>${btn('fs-exit','x','退出迷雾编辑')}</div>
-    <div class="fs-tabs">${[['brush','brush','画笔'],['mask','shapes','矢量蒙版']].map(([id,s,text])=>`<button data-tool="${id}">${icon(s,16)}${text}</button>`).join('')}</div>
+function contents(actions,presets,blendNames){
+  return `<div class="fs-head"><h2>${t('迷雾编辑','Fog Editor')}</h2>${btn('fs-exit','x',t('退出迷雾编辑','Exit fog editor'))}</div>
+    <div class="fs-tabs">${[['brush','brush',t('画笔','Brush')],['mask','shapes',t('矢量蒙版','Vector masks')]].map(([id,s,text])=>`<button data-tool="${id}">${icon(s,16)}${text}</button>`).join('')}</div>
     <div class="fs-scroll">
-      <div class="fs-label">迷雾操作</div>
-      <div class="fs-actions">${actions.map(([id,label,s])=>`<button data-action="${id}" title="${label}迷雾">${icon(s,15)}${label}</button>`).join('')}</div>
+      <div class="fs-label">${t('迷雾操作','Fog action')}</div>
+      <div class="fs-actions">${actions.map(([id,label,s])=>`<button data-action="${id}" title="${label}${t('迷雾',' fog')}">${icon(s,15)}${label}</button>`).join('')}</div>
       <section id="fs-brush">
-        <div class="fs-line"><label for="fs-range">画笔半径</label><output id="fs-value"></output></div>
+        <div class="fs-line"><label for="fs-range">${t('画笔半径','Brush radius')}</label><output id="fs-value"></output></div>
         <input id="fs-range" type="range" min="10" max="1000" step="10" value="100">
         <div class="fs-presets">${[20,50,100,250,500].map(v=>`<button data-radius="${v}">${v}</button>`).join('')}</div>
-        <div class="fs-section"><label class="fs-check"><input type="checkbox" id="fs-nexus">${icon('waypoints',17)}激活沿途传送点</label>
-          <div class="fs-kinds"><label class="fs-check"><input type="checkbox" id="fs-traces" checked>阿比斯痕迹 <b></b></label>
-            <label class="fs-check"><input type="checkbox" id="fs-stones">阿比斯标石 <b></b></label></div>
-          <p>只影响勾选后的笔迹。痕迹激活传送知识，标石启用发现记录，保留挑战与奖励进度。</p>
-          <div class="fs-line fs-travel"><span id="fs-route"></span><button class="ghost" id="fs-forget">清空列表</button></div>
+        <div class="fs-section"><label class="fs-check"><input type="checkbox" id="fs-nexus">${icon('waypoints',17)}${t('激活沿途传送点','Activate waypoints along strokes')}</label>
+          <div class="fs-kinds"><label class="fs-check"><input type="checkbox" id="fs-traces" checked>${t('阿比斯痕迹','Abyss Nexuses')} <b></b></label>
+            <label class="fs-check"><input type="checkbox" id="fs-stones">${t('阿比斯标石','Abyss Cressets')} <b></b></label></div>
+          <p>${t('只影响勾选后的笔迹。痕迹激活传送知识，标石启用发现记录，保留挑战与奖励进度。','Applies only to new strokes. Nexuses unlock fast travel. Cressets are marked discovered, preserving challenge and reward progress.')}</p>
+          <div class="fs-line fs-travel"><span id="fs-route"></span><button class="ghost" id="fs-forget">${t('清空列表','Clear list')}</button></div>
         </div>
-        <div class="fs-section fs-help"><div class="fs-label">画布操作</div>
-          <p><kbd>左键</kbd> 单击或拖动画笔</p>
-          <p><kbd>空格</kbd> 拖动平移地图</p>
-          <p><kbd>滚轮</kbd> 缩放地图</p>
-          <p><kbd>[</kbd> <kbd>]</kbd> 调整画笔大小</p>
+        <div class="fs-section fs-help"><div class="fs-label">${t('画布操作','Map controls')}</div>
+          <p><kbd>${t('左键','Left button')}</kbd> ${t('单击或拖动画笔','Click or drag to paint')}</p>
+          <p><kbd>${t('空格','Space')}</kbd> ${t('拖动平移地图','Drag to pan')}</p>
+          <p><kbd>${t('滚轮','Wheel')}</kbd> ${t('缩放地图','Zoom the map')}</p>
+          <p><kbd>[</kbd> <kbd>]</kbd> ${t('调整画笔大小','Resize the brush')}</p>
         </div>
-        <p id="fs-under" hidden>当前笔迹位于蒙版下方。可先在矢量蒙版页合并图层，再继续绘制。</p>
+        <p id="fs-under" hidden>${t('当前笔迹位于蒙版下方。可先在矢量蒙版页合并图层，再继续绘制。','Strokes appear below the masks. Merge layers in Vector masks to paint on top of them.')}</p>
       </section>
       <section id="fs-mask" hidden>
         <input id="fs-files" hidden multiple type="file" accept=".svg,image/svg+xml">
-        <button id="fs-import">${icon('upload',17)}导入单色 SVG</button>
+        <button id="fs-import">${icon('upload',17)}${t('导入单色 SVG','Import monochrome SVG')}</button>
         <div class="fs-presets">${presets.map(([name,s],i)=>`<button data-shape="${i}">${icon(s,14)}${name}</button>`).join('')}</div>
         <div class="fs-section">
-          <div class="fs-line"><span class="fs-label" id="fs-count">蒙版图层</span><div class="fs-tools">
-            ${btn('fs-down','arrow-down','下移图层')+btn('fs-up','arrow-up','上移图层')+btn('fs-copy','copy','复制图层')+btn('fs-delete','trash-2','删除图层')}
+          <div class="fs-line"><span class="fs-label" id="fs-count">${t('蒙版图层','Mask layers')}</span><div class="fs-tools">
+            ${btn('fs-down','arrow-down',t('下移图层','Move layer down'))+btn('fs-up','arrow-up',t('上移图层','Move layer up'))+btn('fs-copy','copy',t('复制图层','Duplicate layer'))+btn('fs-delete','trash-2',t('删除图层','Delete layer'))}
           </div></div>
           <div id="fs-list"></div>
-          <div id="fs-empty"><p>可多选 SVG 导入，或先添加一个形状。透明底、白底黑图与黑底白图均可使用。</p></div>
+          <div id="fs-empty"><p>${t('可多选 SVG 导入，或先添加一个形状。透明底、白底黑图与黑底白图均可使用。','Import one or more SVGs, or start with a shape. Use a transparent background, black on white, or white on black.')}</p></div>
         </div>
         <div id="fs-transform" hidden>
-          <div class="fs-pair"><label>图层组合<select id="fs-blend">${Object.entries(blendNames).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-            <label>选取范围<select id="fs-channel"><option value="alpha">不透明区域</option><option value="dark">深色区域</option><option value="light">浅色区域</option></select></label></div>
-          <div class="fs-pair">${[['w','宽度（米）'],['h','高度（米）']].map(([k,v])=>`<label>${v}<input type="number" id="fs-${k}" min="10" max="48000" step="any"></label>`).join('')}</div>
-          <div class="fs-line"><label class="fs-check"><input type="checkbox" id="fs-lock" checked>锁定比例</label>
-            <label>旋转 <input type="number" id="fs-rotation" aria-label="旋转角度" step="1"> °</label></div>
-          <p>拖动图形移动，拖角缩放，拖上方圆点旋转。按住 Ctrl 滚轮缩放图形。自下而上组合图层。</p>
-          <div class="fs-pair"><button id="fs-center">${icon('crosshair',15)}移到视野</button><button id="fs-stamp" title="固定当前蒙版效果，继续绘制或添加其他蒙版">${icon('layers',15)}合并到画布</button></div>
+          <div class="fs-pair"><label>${t('图层组合','Layer blend')}<select id="fs-blend">${Object.entries(blendNames).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+            <label>${t('选取范围','Selection')}<select id="fs-channel"><option value="alpha">${t('不透明区域','Opaque areas')}</option><option value="dark">${t('深色区域','Dark areas')}</option><option value="light">${t('浅色区域','Light areas')}</option></select></label></div>
+          <div class="fs-pair">${[['w',t('宽度（米）','Width (m)')],['h',t('高度（米）','Height (m)')]].map(([k,v])=>`<label>${v}<input type="number" id="fs-${k}" min="10" max="48000" step="any"></label>`).join('')}</div>
+          <div class="fs-line"><label class="fs-check"><input type="checkbox" id="fs-lock" checked>${t('锁定比例','Lock ratio')}</label>
+            <label>${t('旋转','Rotation')} <input type="number" id="fs-rotation" aria-label="${t('旋转角度','Rotation angle')}" step="1"> °</label></div>
+          <p>${t('拖动图形移动，拖角缩放，拖上方圆点旋转。按住 Ctrl 滚轮缩放图形。自下而上组合图层。','Drag the shape to move it, a corner to resize it, or the top handle to rotate it. Ctrl + scroll also resizes the shape. Layers combine from bottom to top.')}</p>
+          <div class="fs-pair"><button id="fs-center">${icon('crosshair',15)}${t('移到视野','Center in view')}</button><button id="fs-stamp" title="${t('固定当前蒙版效果，继续绘制或添加其他蒙版','Merge the current masks into the canvas to keep painting or add new masks')}">${icon('layers',15)}${t('合并到画布','Merge layers')}</button></div>
         </div>
       </section>
     </div>
     <div class="fs-bottom">
-      <button class="ghost" id="fs-log">${icon('history',16)}绘制记录 <span></span>${icon('chevron-right',15)}</button>
-      <div class="fs-stats"><span>删除 <b id="fs-removed">0</b></span><span>添加 <b id="fs-added">0</b></span><span title="即将激活的传送点数">${icon('waypoints',15)} <b id="fs-activated">0</b></span></div>
-      <div class="fs-line"><button id="fs-reset">清空预览</button><button id="fs-apply" class="primary">${icon('check',17)}应用修改</button></div>
+      <button class="ghost" id="fs-log">${icon('history',16)}${t('绘制记录','Edit history')} <span></span>${icon('chevron-right',15)}</button>
+      <div class="fs-stats"><span>${t('删除','Cleared')} <b id="fs-removed">0</b></span><span>${t('添加','Added')} <b id="fs-added">0</b></span><span title="${t('即将激活的传送点数','Waypoints to activate')}">${icon('waypoints',15)} <b id="fs-activated">0</b></span></div>
+      <div class="fs-line"><button id="fs-reset">${t('清空预览','Clear preview')}</button><button id="fs-apply" class="primary">${icon('check',17)}${t('应用修改','Apply changes')}</button></div>
     </div>`
 }
 
 export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,onClose}){
-  const original=originalGrid(save.overlay), raster=maskRenderer(), renderPreview=previewCanvas()
+  const actions=[['remove',t('删除','Remove'),'sun'],['add',t('添加','Add'),'cloud-fog'],['invert',t('反相','Invert'),'contrast']]
+  const presets=[
+    [t('圆形','Circle'),'circle','<circle cx="50" cy="50" r="50"/>'],
+    [t('方形','Square'),'square','<rect width="100" height="100"/>'],
+    [t('菱形','Diamond'),'diamond','<path d="M50 0 100 50 50 100 0 50Z"/>']
+  ]
+  const blendNames={union:t('并集','Union'),subtract:t('减去','Subtract'),intersect:t('交集','Intersect'),xor:t('排除重叠','Exclude overlap')}
+  const verb=op=>actions.find(a=>a[0]===op)[1]+t('迷雾',' fog')
+  const original=originalGrid(save.overlay,t), raster=maskRenderer(), renderPreview=previewCanvas()
   const points=records.filter(p=>(p.group===21||p.group===22)&&p.u>=0&&p.u<1&&p.v>=0&&p.v<1)
     .map(p=>({x:p.u*WORLD,y:p.v*WORLD,key:p.group===22?p.id:p.key,stone:p.group===22,done:p.done,id:p.id}))
   const chosen=p=>el(p.stone?'stones':'traces').checked
   const split=set=>({travel:[...set].filter(k=>typeof k==='number'),stones:[...set].filter(k=>typeof k==='string')})
   const panel=document.createElement('aside'),bar=document.createElement('div')
   panel.className='fog-panel'
-  panel.innerHTML=contents()
+  panel.innerHTML=contents(actions,presets,blendNames)
   bar.className='fs-bar'
-  bar.innerHTML=btn('fs-undo','undo-2','撤销预览  Ctrl+Z')+btn('fs-redo','redo-2','重做预览  Ctrl+Y')+
-    '<i></i>'+btn('fs-pan','hand','平移地图（或按住空格拖动）','平移')+btn('fs-compare','eye','查看原图','原图')+
-    btn('fs-colour','contrast','切换修改区域着色','着色')
+  bar.innerHTML=btn('fs-undo','undo-2',t('撤销预览  Ctrl+Z','Undo preview  Ctrl+Z'))+btn('fs-redo','redo-2',t('重做预览  Ctrl+Y','Redo preview  Ctrl+Y'))+
+    '<i></i>'+btn('fs-pan','hand',t('平移地图（或按住空格拖动）','Pan map (or hold Space and drag)'),t('平移','Pan'))+btn('fs-compare','eye',t('查看原图','Show original fog'),t('原图','Original'))+
+    btn('fs-colour','contrast',t('切换修改区域着色','Toggle highlights for edited areas'),t('着色','Highlight'))
   root.prepend(panel)
   canvas.parentElement.append(bar)
   root.classList.add('fog-editing')
@@ -124,9 +125,9 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     rebuild()
   }
   function log(){
-    if(!past.length)return toast('尚无绘制操作')
+    if(!past.length)return toast(t('尚无绘制操作','No edits yet.'))
     const rows=past.map((s,i)=>`<label class="fs-log-item"><input type="checkbox" data-index="${i}" ${s.enabled?'checked':''}><small>${i+1}</small><span>${esc(s.label)}</span></label>`)
-    dialog('绘制记录',`<p>取消勾选可跳过任一步，重新勾选可恢复。依赖该图层的变换会一起重新计算。</p><div class="fs-log-list">${rows.reverse().join('')}</div>`,[['ok','完成','primary']],'history')
+    dialog(t('绘制记录','Edit history'),`<p>${t('取消勾选可跳过任一步，重新勾选可恢复。依赖该图层的变换会一起重新计算。','Uncheck an edit to skip it. Check it again to restore it. Dependent layer transforms will be recalculated.')}</p><div class="fs-log-list">${rows.reverse().join('')}</div>`,[['ok',t('完成','Done'),'primary']],'history')
     $('.fs-log-list').onchange=e=>{
       const s=past[+e.target.dataset.index]
       s.enabled=e.target.checked
@@ -146,7 +147,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
   function stamp(d,steps){
     const mask=raster(d.layers)
     if(mask?.some(Boolean)){
-      const label=`蒙版 · ${verb(d.maskOp)} · ${d.layers.filter(l=>!l.hidden).length} 层`
+      const label=`${t('蒙版','Mask')} · ${verb(d.maskOp)} · ${d.layers.filter(l=>!l.hidden).length}${t(' 层',' layers')}`
       steps?.push({mask,mode:d.maskOp,travel:[],label})
       for(let i=0;i<mask.length;i++)paint(d.bits,i,mask[i],d.maskOp)
     }
@@ -176,15 +177,15 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     const layers=draft.layers,l=active(),index=layers.indexOf(l)
     el('empty').hidden=!!layers.length
     el('transform').hidden=!l
-    el('count').textContent='蒙版图层 · '+layers.length
+    el('count').textContent=t('蒙版图层 · ','Mask layers · ')+layers.length
     el('up').disabled=!l||index===layers.length-1
     el('down').disabled=!l||index===0
     el('copy').disabled=el('delete').disabled=!l
     const scroll=el('list').scrollTop
     const first=layers.find(x=>!x.hidden)
     el('list').innerHTML=layers.slice().reverse().map(row=>`<div class="fs-layer ${row===l?'on':''} ${row.hidden?'off':''}">
-      <button class="ghost" data-visible="${row.id}" title="显示或隐藏图层">${icon(row.hidden?'eye-off':'eye',15)}</button>
-      <button class="ghost" data-layer="${row.id}" title="${esc(row.name)}"><span>${esc(row.name)}</span><small>${row===first?'底图':blendNames[row.blend]}</small></button></div>`).join('')
+      <button class="ghost" data-visible="${row.id}" title="${t('显示或隐藏图层','Show or hide layer')}">${icon(row.hidden?'eye-off':'eye',15)}</button>
+      <button class="ghost" data-layer="${row.id}" title="${esc(row.name)}"><span>${esc(row.name)}</span><small>${row===first?t('底图','Base'):blendNames[row.blend]}</small></button></div>`).join('')
     el('list').scrollTop=scroll
     if(!l)return
     el('blend').disabled=l===first||l.hidden
@@ -208,7 +209,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     for(const [k,n] of [['traces',types.travel.length],['stones',types.stones.length]]){
       $('b',el(k).parentElement).textContent=n
     }
-    el('route').textContent=`待激活 ${draft.travel.size} 处`+(draft.unknown.size?` · 跳过 ${draft.unknown.size} 处`:'')
+    el('route').textContent=t(`待激活 ${draft.travel.size} 处`,`Queued · ${draft.travel.size}`)+(draft.unknown.size?t(` · 跳过 ${draft.unknown.size} 处`,` · Skipped ${draft.unknown.size}`):'')
     el('forget').disabled=!draft.travel.size&&!draft.unknown.size
     el('stamp').disabled=!footprint
     el('undo').disabled=$('#undo').disabled=!past.some(s=>s.enabled)
@@ -226,7 +227,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
   async function leave(){
     if(!panel.isConnected||loading)return false
     refresh()
-    if(changed()&&!await confirmBox('放弃迷雾预览？','尚未应用的笔迹、蒙版与待激活传送点会被丢弃。','放弃预览'))return false
+    if(changed()&&!await confirmBox(t('放弃迷雾预览？','Discard fog preview?'),t('尚未应用的笔迹、蒙版与待激活传送点会被丢弃。','Unapplied strokes, masks and queued waypoints will be discarded.'),t('放弃预览','Discard preview')))return false
     dispose();onClose();return true
   }
   function dispose(){
@@ -246,19 +247,21 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
   on('pan',()=>{pan=!pan;sync()})
   on('colour',()=>{colours=!colours;invalidate();sync()})
   on('compare',()=>{compare=!compare;el('compare').classList.toggle('on',compare);redraw()})
-  on('reset',()=>record('清空预览',(d,steps)=>{Object.assign(d,initial());if(steps)steps.length=0}))
-  on('forget',()=>record('清空待激活传送点',(d,steps)=>{
+  on('reset',()=>record(t('清空预览','Clear preview'),(d,steps)=>{Object.assign(d,initial());if(steps)steps.length=0}))
+  on('forget',()=>record(t('清空待激活传送点','Clear queued waypoints'),(d,steps)=>{
     d.travel.clear();d.unknown.clear()
     if(steps)for(const s of steps){s.travel=[];s.stones=[]}
   }))
-  on('stamp',()=>record('合并蒙版 · '+verb(draft.maskOp),stamp))
+  on('stamp',()=>record(t('合并蒙版 · ','Merge masks · ')+verb(draft.maskOp),stamp))
   on('apply',async()=>{
     if(drag||loading)return
     refresh()
     const {added,removed}=composition,{travel,stones}=split(draft.travel)
     if(!added&&!removed&&!travel.length&&!stones.length)return
-    const summary=`删除迷雾 ${fmt(removed)} 格，添加 ${fmt(added)} 格`+(travel.length?`，激活阿比斯痕迹 ${travel.length} 处`:'')+(stones.length?`，发现阿比斯标石 ${stones.length} 处（不改挑战）`:'')
-    if(!await confirmBox('应用迷雾修改',summary+'。\n每笔画和每次合并的蒙版会分别暂存。应用后可在操作记录中单独取消或恢复。','应用修改'))return
+    const summary=t(`删除迷雾 ${fmt(removed)} 格，添加 ${fmt(added)} 格`,`Clear fog from ${fmt(removed)} cells and add fog to ${fmt(added)} cells`)
+      +(travel.length?t(`，激活阿比斯痕迹 ${travel.length} 处`,`. Activate ${travel.length} Abyss Nexus sites`):'')
+      +(stones.length?t(`，发现阿比斯标石 ${stones.length} 处（不改挑战）`,`. Discover ${stones.length} Abyss Cresset sites (challenges unchanged)`):'')
+    if(!await confirmBox(t('应用迷雾修改','Apply fog changes'),summary+t('。\n每笔画和每次合并的蒙版会分别暂存。应用后可在操作记录中单独取消或恢复。','.\nEach stroke and merged mask will be staged as a separate edit. Use History to disable or restore them individually.'),t('应用修改','Apply changes')))return
     loading=true;panel.inert=true;bar.inert=true;el('apply').disabled=true
     try{
       const steps=batch()
@@ -271,7 +274,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     if(tool==='brush')op=b.dataset.action
     else if(draft.maskOp!==b.dataset.action){
       const next=b.dataset.action
-      record('蒙版 · '+verb(next),d=>d.maskOp=next)
+      record(t('蒙版 · ','Mask · ')+verb(next),d=>d.maskOp=next)
     }
     sync()
   })
@@ -303,8 +306,8 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
       for(const file of files){
         if(!panel.isConnected)return
         try{
-          if(file.size>6*1024*1024)throw Error('单个 SVG 不得超过 6 MiB。')
-          const source=await loadMaskSvg(await file.text())
+          if(file.size>6*1024*1024)throw Error(t('单个 SVG 不得超过 6 MiB。','Each SVG must be 6 MiB or smaller.'))
+          const source=await loadMaskSvg(await file.text(),t)
           const g=geometry(),span=clamp(Math.min(g.width,g.height)*.42/g.scale,30,WORLD)
           const w=Math.max(10,span*Math.min(source.aspect,1)),h=Math.max(10,span/Math.max(source.aspect,1))
           const {x,y}=centre(),shift=layers.length%6*span*.12
@@ -314,8 +317,8 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
       }
       if(!panel.isConnected)return
       tool='mask';pan=false
-      if(layers.length)addLayers(layers,'添加蒙版 · '+layers.map(l=>l.name).join('、'))
-      if(errors.length)await dialog('部分图形无法导入','<p>'+esc(errors.join('\n'))+'</p>',undefined,'triangle-alert')
+      if(layers.length)addLayers(layers,t('添加蒙版 · ','Add mask · ')+layers.map(l=>l.name).join(t('、',', ')))
+      if(errors.length)await dialog(t('部分图形无法导入','Some shapes could not be imported'),'<p>'+esc(errors.join('\n'))+'</p>',undefined,'triangle-alert')
     }finally{loading=false;el('import').disabled=false;invalidate()}
   }
   on('import',()=>el('files').click())
@@ -332,13 +335,13 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     if(!b)return
     const key=Number(b.dataset.layer||b.dataset.visible),l=draft.layers.find(r=>r.id===key)
     if(!l)return
-    if(b.dataset.visible)layerChange((l.hidden?'显示':'隐藏')+'蒙版 · '+l.name,{hidden:!l.hidden},key)
+    if(b.dataset.visible)layerChange((l.hidden?t('显示蒙版','Show mask'):t('隐藏蒙版','Hide mask'))+' · '+l.name,{hidden:!l.hidden},key)
     else {draft.active=key;syncLayers();redraw()}
   }
   function reorder(step){
     const l=active()
     if(!l)return
-    record((step>0?'上移':'下移')+'图层 · '+l.name,d=>{
+    record((step>0?t('上移图层','Move layer up'):t('下移图层','Move layer down'))+' · '+l.name,d=>{
       const i=d.layers.findIndex(r=>r.id===l.id),j=i+step
       if(i<0||!d.layers[j])return
       const a=d.layers.slice()
@@ -350,7 +353,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
   on('delete',()=>{
     const l=active()
     if(!l)return
-    record('删除蒙版 · '+l.name,d=>{
+    record(t('删除蒙版 · ','Delete mask · ')+l.name,d=>{
       d.layers=d.layers.filter(r=>r.id!==l.id)
       d.active=d.layers.at(-1)?.id||0
     })
@@ -359,9 +362,9 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     const l=active()
     if(!l)return
     const offset=20/geometry().scale
-    addLayers([{...l,id:++id,x:Math.min(l.x+offset,WORLD),y:Math.min(l.y+offset,WORLD),hidden:false,name:l.name+' 副本'}],'复制蒙版 · '+l.name)
+    addLayers([{...l,id:++id,x:Math.min(l.x+offset,WORLD),y:Math.min(l.y+offset,WORLD),hidden:false,name:l.name+t(' 副本',' copy')}],t('复制蒙版 · ','Duplicate mask · ')+l.name)
   })
-  on('center',()=>layerChange('居中蒙版 · '+active().name,centre()))
+  on('center',()=>layerChange(t('居中蒙版 · ','Center mask · ')+active().name,centre()))
   function resize(l,w,h,lock,k='w'){
     if(lock){
       const factor=clamp(k==='w'?w/l.w:h/l.h,10/Math.min(l.w,l.h),48000/Math.max(l.w,l.h))
@@ -373,10 +376,10 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     const l=active()
     if(!l)return
     const val=e.target.value,num=e.target.valueAsNumber
-    if(key==='channel'||key==='blend')layerChange((key==='blend'?'图层组合':'选取范围')+' · '+l.name,{[key]:val})
+    if(key==='channel'||key==='blend')layerChange((key==='blend'?t('图层组合','Layer blend'):t('选取范围','Selection'))+' · '+l.name,{[key]:val})
     else if(!Number.isFinite(num)){syncDimensions(l);return}
-    else if(key==='rotation')layerChange('旋转蒙版 · '+l.name,{rotation:num%360})
-    else layerChange('缩放蒙版 · '+l.name,resize(l,key==='w'?num:l.w,key==='h'?num:l.h,el('lock').checked,key))
+    else if(key==='rotation')layerChange(t('旋转蒙版 · ','Rotate mask · ')+l.name,{rotation:num%360})
+    else layerChange(t('缩放蒙版 · ','Scale mask · ')+l.name,resize(l,key==='w'?num:l.w,key==='h'?num:l.h,el('lock').checked,key))
   }
 
   function handles(l,g){
@@ -498,7 +501,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     if(job.kind==='stroke'){
       const {keys,unknown,region,radius,op}=job
       const {travel,stones}=split(keys)
-      const label=`画笔 · ${verb(op)} · ${radius} m`+(travel.length?' · 痕迹 '+travel.length:'')+(stones.length?' · 标石 '+stones.length:'')
+      const label=`${t('画笔','Brush')} · ${verb(op)} · ${radius} m`+(travel.length?t(' · 痕迹 ',' · Nexuses ')+travel.length:'')+(stones.length?t(' · 标石 ',' · Cressets ')+stones.length:'')
       const apply=(d,steps)=>{
         for(let i=0;i<region.length;i++)if(region[i])paint(d.bits,i,region[i],op)
         for(const k of keys)d.travel.add(k)
@@ -508,8 +511,8 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
       // The live stroke is already on the canvas. Replaying it now would invert it twice.
       past.push({label,apply,enabled:true});future.length=0;invalidate()
     }else if(job.kind==='transform'&&job.changes){
-      const text=job.index<0?'移动':job.index===4?'旋转':'缩放'
-      layerChange(text+'蒙版 · '+job.l.name,job.changes,job.l.id)
+      const text=job.index<0?t('移动蒙版','Move mask'):job.index===4?t('旋转蒙版','Rotate mask'):t('缩放蒙版','Scale mask')
+      layerChange(text+' · '+job.l.name,job.changes,job.l.id)
     }
     sync()
   }
@@ -534,7 +537,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     const dims=resize(l,l.w*ratio,l.h*ratio,true)
     const now=performance.now()
     if(now<wheelUntil&&past.at(-1)?.wheel===l.id)past.pop()
-    layerChange('缩放蒙版 · '+l.name,dims)
+    layerChange(t('缩放蒙版 · ','Scale mask · ')+l.name,dims)
     past.at(-1).wheel=l.id;wheelUntil=now+350
   })
   listen(document,'keydown',e=>{

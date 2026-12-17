@@ -88,7 +88,24 @@
 .bag-actions{margin-top:20px;padding-top:12px;border-top:1px solid var(--line)}
 .bag-actions button.ghost{font-size:13px;padding:0 5px;color:var(--muted)}
 .bag-actions button.bag-delete{color:var(--red)}
+:lang(en) .bag-label,:lang(en) .bag-head h2,:lang(en) .bag-hero h3{letter-spacing:0}
+:lang(en) .bag-head h2{flex:none}
+:lang(en) .bag-head span{line-height:1.35}
+:lang(en) .bag-cap{padding-inline:9px}
+:lang(en) .bag-cap>span{justify-content:flex-start;gap:6px;font-size:13px}
+:lang(en) .bag-cap small{font-family:inherit;font-size:12px}
+:lang(en) .bag-rail-bottom button{padding-inline:5px;gap:5px;font-size:13px}
+:lang(en) .bag-tile .bag-title{white-space:normal;line-height:16px;height:44px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding:5px 6px 0;overflow-wrap:anywhere}
+:lang(en) .bag-tile .bag-art{flex-shrink:0}
+:lang(en) .bag-filters select{width:clamp(130px,31%,214px)}
+:lang(en) .bag-empty{text-align:center;line-height:1.5}
 @media(max-width:1180px){
+ :lang(en) .bag-cap>span{font-size:12px;gap:4px}
+ :lang(en) .bag-cap small{font-size:11px}
+ :lang(en) .bag-cap{padding-inline:6px}
+ :lang(en) .bag-rail-bottom{padding-inline:10px}
+ :lang(en) .bag-places button{gap:8px;font-size:13px}
+ :lang(en) .bag-head h2{font-size:18px}
  .bag-shell{grid-template-columns:208px minmax(0,1fr) 293px}
  .bag-grid{grid-template-columns:repeat(auto-fill,minmax(91px,1fr));gap:9px}
  .bag-details{padding:22px 15px}
@@ -97,6 +114,8 @@
  .bag-hero h3{font-size:18px}
 }
 @media(max-width:1020px){
+ :lang(en) .bag-shell{grid-template-columns:196px minmax(0,1fr) 270px}
+ :lang(en) .bag-rail-bottom button{font-size:12px}
  .bag-shell{grid-template-columns:184px minmax(0,1fr) 270px}
  .bag-main-places{padding-inline:9px}
  .bag-cap{padding-inline:8px;font-size:13px}
