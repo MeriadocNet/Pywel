@@ -159,6 +159,12 @@ internal static class Journal
 
     public static void Set(SaveDocument doc, string kind, uint key, byte state)
     {
+        if (DlcContent.Hidden)
+        {
+            var dlc = DlcContent.Shared;
+            DlcContent.Refuse(kind == "quest" && dlc.Quests.Contains(key) || kind == "mission" &&
+                (dlc.Missions.Contains(key) || QuestCatalog.Shared.Missions.TryGetValue(key, out var m) && dlc.Quests.Contains(m.Quest)));
+        }
         if (state > 5) throw new ArgumentOutOfRangeException(nameof(state), Lang.Pick("状态值应在 0 到 5 之间。", "Status must be between 0 and 5."));
         if (doc.DamagedRows > 0) throw new InvalidDataException(Lang.Pick("存档中有损坏的任务记录，请先修复后再修改任务。", "Repair the damaged quest records before editing quests."));
         var table = Select(kind);

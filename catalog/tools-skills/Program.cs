@@ -23,8 +23,14 @@ static void Check(bool condition, string error)
 }
 Dictionary<uint, ClientRecord> Rows(string table) =>
     ClientTables.Records(game.Tables(table), table == "stringinfo");
-Dictionary<string, string> Texts(string table, bool english = false) =>
-    ClientTables.Strings(game.Read(english ? "0020" : "0032", $"gamedata/stringtable/binary__/{(english ? "eng" : "zho-cn")}/{table}.paloc"));
+Dictionary<string, string> Texts(string table, bool english = false)
+{
+    var result = new Dictionary<string, string>();
+    foreach (var (_, layer) in game.ReadLayers(english ? "0020" : "0032",
+        $"gamedata/stringtable/binary__/{(english ? "eng" : "zho-cn")}/{table}.paloc"))
+        foreach (var pair in ClientTables.Strings(layer)) result[pair.Key] = pair.Value;
+    return result;
+}
 static string Label(uint key, uint member) => (((ulong)key << 32) | member).ToString();
 static uint Value(ClientRecord row, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(row.Bytes.Span[(row.Prefix + offset)..]);
 var names = JsonSerializer.Deserialize<Dictionary<uint, string>>(File.ReadAllBytes(Path.Combine(output, "knowledge.json")))!;
@@ -34,6 +40,8 @@ using var skillData = JsonDocument.Parse(embeddedSkills);
 var metadata = JsonSerializer.Deserialize<Dictionary<uint, Definition>>(
     skillData.RootElement.GetProperty("skills"), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 var knowledge = Rows("knowledgeinfo");
+var expansion = game.Dlcs.Length == 0 ? new HashSet<uint>() :
+    knowledge.Keys.Except(ClientTables.Records(game.Tables("knowledgeinfo").Take(1)).Keys).ToHashSet();
 var groups = Rows("knowledgegroupinfo");
 var texts = Texts("knowledge");
 var playerNames = Texts("character");
@@ -123,6 +131,7 @@ while (pending.TryDequeue(out uint current))
 Check(reachable.SetEquals(definitions.Keys), "Inconsistent skill coverage");
 
 int levelCount = 0;
+var shared = new Dictionary<uint, HashSet<uint>>();
 foreach (var (key, def) in definitions)
 {
     var row = knowledge[key];
@@ -167,16 +176,29 @@ foreach (var (key, def) in definitions)
     Check(r.U32() == 0, "Unexpected skill tail");
     uint[][] extra = Pairs(r);
     Check(r.Remaining == 12, "Unexpected skill tail length");
+    // Ascend grants ten skills per character. Each one also references a
+    // separate single-rank knowledge requirement common to all three trees.
+    uint[] gates = expansion.Contains(key) ? levels.SelectMany(l => l.Routes)
+        .SelectMany(route => route.Requires.Concat(route.Unlocks)).Concat(extra)
+        .Where(pair => pair[1] == 1 && expansion.Contains(pair[0]) && !definitions.ContainsKey(pair[0]))
+        .Select(pair => pair[0]).Distinct().ToArray() : [];
+    foreach (uint gate in gates)
+    {
+        Check(names.ContainsKey(gate) && namesEn.ContainsKey(gate), $"Unnamed skill requirement {gate}");
+        if (!shared.ContainsKey(gate)) shared.Add(gate, []);
+        shared[gate].Add(def.Owner);
+    }
     skills.Add(key, new
     {
         key, skill = def.Skill, owner = def.Owner, name = names[key], en = namesEn[key], group,
         groupEn = englishTexts.GetValueOrDefault(Label(groupId, 146), $"Group {groupId}"), groupId, max, @default = def.Default,
-        observe = def.Observe, icon = icons[key], direct = direct.Contains(key),
+        observe = def.Observe, icon = icons[key], direct = direct.Contains(key), dlc = expansion.Contains(key), gates,
         levels = levels.Select(l => new
         {
             level = l.Number, title = l.Title, description = l.Description, titleEn = l.TitleEn, descriptionEn = l.DescriptionEn,
             grants = l.Grants, items = l.Routes[0].Items,
-            requires = l.Routes[0].Requires.Concat(l.Routes[0].Unlocks).Concat(extra).ToArray(),
+            requires = l.Routes[0].Requires.Concat(l.Routes[0].Unlocks).Concat(extra)
+                .DistinctBy(p => (p[0], p[1])).ToArray(),
             routes = l.Routes.Select(route => new
             {
                 mode = route.Mode, conditions = route.Conditions, items = route.Items,
@@ -185,9 +207,10 @@ foreach (var (key, def) in definitions)
         })
     });
 }
+Check(shared.Values.All(owners => owners.SetEquals([0, 1, 2])), "Unexpected shared Ascend requirements.");
 var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 string path = Path.Combine(output, "skill-tree.json");
-File.WriteAllBytes(path + ".tmp", JsonSerializer.SerializeToUtf8Bytes(new { characters, skills }, options));
+File.WriteAllBytes(path + ".tmp", JsonSerializer.SerializeToUtf8Bytes(new { characters, skills, ascend = shared.Keys.Order() }, options));
 File.Move(path + ".tmp", path, true);
 Console.WriteLine($"{characters.Count} characters, {direct.Count} direct, {skills.Count} skills, {levelCount} levels.");
 

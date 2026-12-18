@@ -1,6 +1,7 @@
 import { $, esc, icon, api, json, change, dialog, confirmBox, state, toast } from './app.js'
 import { fogImage } from './fog.js'
-import { openFogStudio } from './fog-studio.js'
+import { openFogStudio, packFog } from './fog-studio.js'
+import { setMapExtent, originalGrid, SIDE, WORLD, WEST, NORTH, blank } from './fog-grid.js'
 import { placeNames } from './records.js'
 import { editOccupation, occupationLabel } from './realm.js'
 import { t, english, locale } from './i18n.js'
@@ -18,12 +19,12 @@ const categoryList=()=>[
 ]
 
 const specialList=()=>[[t('角色位置','Player Position'),'navigation','#fff5da'],[t('游戏目的地','Destination'),'flag','#ff8063'],[t('地图选点','Selected Point'),'map-pin','#f6d584']]
-const cities=[1000016,1002220,1000258,1002172,1002247,1002376,1002461,1002433]
+const cities=[1000016,1002220,1000258,1002172,1002247,1002376,1002461,1002433,1006809,1006924,1005571,1006927,1005585]
 const activeDefault=()=>new Set([0,1,2,3,4,5,13])
-const init=()=>({active:activeDefault(),filter:'all',zoom:4.4,fogMode:'shadow',search:'',focus:null,center:null,scroll:0,radius:250,traces:true,stones:false})
+const init=()=>({active:activeDefault(),filter:'all',dlcOnly:false,zoom:4.4,fogMode:'shadow',search:'',focus:null,center:null,scroll:0,radius:250,traces:true,stones:false})
 let view=init(),release=()=>{},source,base,baseLocale
 export function resetMap(){release();view=init()}
-const px=(x,z)=>[(x+13550)/12000,(4300-z)/12000]
+const px=(x,z)=>[(x-WEST)/WORLD,(NORTH-z)/WORLD]
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max))
 const n=x=>Math.round(x).toLocaleString(locale())
 function image(url){const img=new Image(); img.src=url;return img.decode().then(()=>img)}
@@ -35,12 +36,14 @@ async function load(categories,special){
   const records=[]
   const groups=state.config.actions
   const travel=new Set(groups[21].keys)
+  const dlcScenes=new Set(state.config.dlcScenes),dlcKnowledge=new Set(state.config.dlcKnowledge)
   function add(p){
     p.cat=groupToCat.get(p.group)
     if(p.cat===undefined)return
     const [x,y,z]=p.xyz
     ;[p.u,p.v]=px(x,z)
-    p.search=[p.name,p.code,p.id,p.key,categories[p.cat][0]].join(' ').toLowerCase()
+    p.dlc=dlcScenes.has(p.scene)||dlcKnowledge.has(p.key)
+    p.search=[p.name,p.code,p.id,p.key,categories[p.cat][0],p.dlc?'DLC':''].join(' ').toLowerCase()
     records.push(p)
   }
   const bellNames={Hernand:'埃尔南德',Pailune:'佩伦',Calphade:'卡尔佩德',Demeniss:'德梅尼斯',Delesyia:'德雷西亚',Varnia:'巴尔尼亚',Tashkalp:'塔什卡尔普',ScholastoneInstitute:'斯科拉斯敦研究院'}
@@ -65,20 +68,25 @@ async function load(categories,special){
     const svg=icon(symbol,28).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('currentColor',color).replace('1.75','2.1')
     return image('data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg))
   }))
-  const labels=cities.filter(key=>nodes[key]&&names[key]).map(key=>({name:names[key],uv:px(nodes[key][0],nodes[key][2])}))
+  const labels=cities.filter(key=>nodes[key]&&names[key]).map(key=>({name:names[key],dlc:dlcKnowledge.has(key),uv:px(nodes[key][0],nodes[key][2])}))
   return {map,mini,records,symbols,heights,labels}
 }
 export async function atlas(root){
   release()
+  const dlc=state.config.dlc
+  setMapExtent(dlc)
   if(source!==state.doc.file.path){source=state.doc.file.path;view=init()}
   const categories=categoryList(),special=specialList()
-  if(baseLocale!==locale()){
-    baseLocale=locale()
+  const cacheKey=locale()+'-'+dlc
+  if(baseLocale!==cacheKey){
+    baseLocale=cacheKey
     base=load(categories,special)
     if(view.focus?.cat===16)view.focus={...view.focus,name:special[2][0]}
   }
   const [data,save]=await Promise.all([base,api('map')])
   const fog=fogImage(save.overlay)
+  const baseFog=!dlc&&!!fog
+  const clear=save.fog||baseFog&&originalGrid(save.overlay,t).every(b=>b===255)
   let cover=null,studio=null
   const all=[...categories,...special]
   const seen=new Set(save.seen),taken=new Set(save.taken)
@@ -91,6 +99,7 @@ export async function atlas(root){
   state.siteToShow=null
   const requested=target&&records.find(p=>p.key===target)
   if(requested){
+    if(!requested.dlc)view.dlcOnly=false
     view.active.add(requested.cat)
     view.search=''
     view.filter='all'
@@ -116,11 +125,12 @@ export async function atlas(root){
   if(!view.center)view.center=player?[player.u,player.v]:[.5,.5]
   root.className='atlas'
   root.innerHTML=`<aside class="map-rail"><div class="map-hd">
-    <div class="map-title"><h2>${t('地图探索','World Map')}</h2><span>${t('帕卫尔大陆','Pywel')}</span></div>
+    <div class="map-title"><h2>${t('地图探索','World Map')}</h2><span>${dlc?t('帕卫尔与海域','Pywel & Seas'):t('帕卫尔大陆','Pywel')}</span></div>
     <label class="map-query">${icon('search',17)}<input type="search" placeholder="${t('搜索地点、资源或编号','Search places, resources or IDs')}" value="${esc(view.search)}"></label>
+    ${dlc?`<div class="map-expansion"><label title="${t('只筛选显示的标记，范围与画笔仍按覆盖位置生效。','Filters markers only. Area and brush actions still affect all covered waypoints.')}"><input type="checkbox" id="dlc-only" ${view.dlcOnly?'checked':''}>${t('仅 DLC 标记','DLC markers only')}</label><button id="ocean-view" class="ghost">${icon('waves',15)}${t('海域总览','Ocean view')}</button></div>`:''}
     <div class="map-switch">${[['all',t('全部','All')],['seen',t('已发现','Discovered')],['missing',t('未发现','Undiscovered')]].map(([k,l])=>`<button data-mode="${k}">${l}</button>`).join('')}</div></div>
     <div class="map-stats"></div><div class="map-cats"></div>
-    <div class="map-ops"><button id="fog-edit" ${fog?'':'disabled'} title="${fog?t('使用画笔或矢量蒙版编辑迷雾','Edit fog with a brush or vector mask'):t('当前迷雾格式不支持局部编辑','This fog format does not support partial edits.')}">${icon('brush',16)}${t('迷雾编辑','Edit fog')}</button><button id="reveal" ${save.fog?'disabled':''}>${icon('sun',16)}${save.fog?t('迷雾已清除','Fog cleared'):t('揭开全部迷雾','Clear all fog')}</button></div></aside>
+    <div class="map-ops"><button id="fog-edit" ${fog?'':'disabled'} title="${fog?t('使用画笔或矢量蒙版编辑迷雾','Edit fog with a brush or vector mask'):t('当前迷雾格式不支持局部编辑','This fog format does not support partial edits.')}">${icon('brush',16)}${t('迷雾编辑','Edit fog')}</button><button id="reveal" ${clear?'disabled':''}>${icon('sun',16)}${clear?t('迷雾已清除','Fog cleared'):baseFog?t('揭开本体迷雾','Clear base fog'):t('揭开全部迷雾','Clear all fog')}</button></div></aside>
     <div class="viewport">
     <canvas id="terrain" tabindex="0" aria-label="${t('帕卫尔地图，滚轮缩放，拖动平移，单击选择标记，右键添加标注','Map of Pywel. Scroll to zoom, drag to pan, click a marker to select it, or right-click to add a pin.')}"></canvas>
     <div class="map-top"><div class="map-legend">${icon('compass',18)}${t('<b>帕卫尔</b><span></span>PYWEL','<b>PYWEL</b>')}</div>
@@ -146,10 +156,10 @@ export async function atlas(root){
   let width,height,size,x0,y0,visible=[],local=[],hits=[],frame=0,over=null,choosing=false,drag=null
   let preview=null,groundTimer
   const selected=()=>view.focus
-  const allPoints=()=>records.concat(local)
+  const allPoints=()=>view.dlcOnly?records.filter(p=>p.dlc):records.concat(local)
   const matches=p=>view.filter==='all'||p.cat>=13||(view.filter==='seen')===p.done
   function updateList(){
-    local=pins.map(p=>pos(p.xyz,13,p.id,p.name))
+    local=pins.map(p=>pos(p.xyz,13,p.id,p.name)).filter(p=>p.u>=0&&p.u<1&&p.v>=0&&p.v<1)
     const total=allPoints()
     const counts=categories.map(()=>[0,0])
     for(const p of total){counts[p.cat][1]++;if(p.done)counts[p.cat][0]++}
@@ -166,14 +176,17 @@ export async function atlas(root){
       stats.innerHTML=`<span>${t('标记图层','Marker layers')}</span><button class="ghost">${view.active.size===categories.length?t('全部隐藏','Hide all'):t('全部显示','Show all')}</button>`
       $('button',stats).onclick=()=>{view.active=view.active.size===categories.length?new Set():new Set(categories.keys());updateList();redraw()}
       rail.innerHTML=categories.map(([label,sym,color],i)=>`<button class="map-cat ${view.active.has(i)?'active':''}" aria-pressed="${view.active.has(i)}" style="--cat:${color}" title="${label} · ${n(counts[i][1])} ${t('个标记','markers')}"><span class="cat-ic">${icon(sym,18)}</span><span>${label}</span><small>${i===13?counts[i][1]:n(counts[i][0])+' / '+n(counts[i][1])}</small><i>${icon('check',12)}</i></button>`).join('')
-      rail.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(view.active.has(i))view.active.delete(i);else view.active.add(i);updateList();redraw()})
+      rail.querySelectorAll('button').forEach((b,i)=>{
+        b.hidden=view.dlcOnly&&!counts[i][1]
+        b.onclick=()=>{if(view.active.has(i))view.active.delete(i);else view.active.add(i);updateList();redraw()}
+      })
     }
     updateFog()
   }
   function updateFog(){
     for(const b of root.querySelectorAll('[data-fog-view]'))b.setAttribute('aria-pressed',String(b.dataset.fogView===view.fogMode))
   }
-  const geometry=()=>({x0,y0,width,height,scale:size/12000,center:[...view.center],zoom:view.zoom})
+  const geometry=()=>({x0,y0,width,height,scale:size/WORLD,center:[...view.center],zoom:view.zoom})
   function refreshGeometry(){
     const r=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1
     width=r.width;height=r.height
@@ -198,14 +211,14 @@ export async function atlas(root){
       if(view.fogMode==='cover'){
         cover??=fogImage(save.overlay,true)
         ctx.imageSmoothingEnabled=false
-        ctx.drawImage(cover,11.4,11.6,1200,1200,x0,y0,size,size)
+        ctx.drawImage(cover,11.4,11.6,SIDE,SIDE,x0,y0,size,size)
       }else{ctx.globalAlpha=.69;ctx.drawImage(fog,x0,y0,size,size)}
       ctx.restore()
     }
     ctx.textAlign='center';ctx.textBaseline='middle'
     const selection=selected()
     if(selection){
-      const x=x0+selection.u*size,y=y0+selection.v*size,r=view.radius*size/12000
+      const x=x0+selection.u*size,y=y0+selection.v*size,r=view.radius*size/WORLD
       ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.setLineDash([5,5]);ctx.lineWidth=1.3;ctx.strokeStyle='#f5dab0';ctx.stroke();ctx.fillStyle='#ffcc7822';ctx.fill();ctx.restore()
     }
     hits=[]
@@ -229,8 +242,8 @@ export async function atlas(root){
     for(const hit of hits)paintMark(hit)
     studio?.drawTools(ctx,geometry())
     el('.map-bar output').textContent=Number(view.zoom.toFixed(1))+'×'
-    const meters=[2000,1000,500,250,100,50,25].find(v=>v*size/12000<=120)||25
-    el('#scale').style.width=meters*size/12000+'px'
+    const meters=[2000,1000,500,250,100,50,25].find(v=>v*size/WORLD<=120)||25
+    el('#scale').style.width=meters*size/WORLD+'px'
     el('#scale').textContent=meters>=1000?meters/1000+' km':meters+' m'
     const k=mini.width
     mc.drawImage(data.mini,0,0,k,k)
@@ -256,14 +269,15 @@ export async function atlas(root){
     ctx.letterSpacing=t('2px','0.5px');ctx.strokeStyle='#142220b0';ctx.lineWidth=3;ctx.lineJoin='round'
     ctx.shadowColor='#000';ctx.shadowBlur=4;ctx.fillStyle='#fff2ce'
     const placed=[]
-    for(const {uv:[u,v],name} of data.labels){
+    for(const {uv:[u,v],name,dlc} of data.labels){
+      if(view.dlcOnly&&!dlc)continue
       const cx=x0+u*size,cy=y0+v*size
       if(cx<0||cy<0||cx>width||cy>height)continue
       const half=ctx.measureText(name).width/2+3
       for(const [dx,dy] of [[0,-32],[0,35],[half+25,0],[-half-25,0],[0,-57],[0,62],[half+12,-35],[-half-12,-35]]){
         const x=cx+dx,y=cy+dy
         if(x-half<0||x+half>width||y<15||y>height-15)continue
-        if(y<73&&x-half<465||y>height-195&&x+half>width-195)continue
+        if(y<73&&x-half<465||y>height-195&&x+half>width-195||y<112&&x+half>width-110)continue
         if(hits.some(h=>Math.abs(h.x-x)<half+16&&Math.abs(h.y-y)<29))continue
         if(placed.some(b=>Math.abs(b.x-x)<half+b.half+12&&Math.abs(b.y-y)<32))continue
         ctx.strokeText(name,x,y);ctx.fillText(name,x,y);placed.push({x,y,half});break
@@ -303,7 +317,7 @@ export async function atlas(root){
     const u=(x-x0)/size,v=(y-y0)/size
     if(u<0||v<0||u>=1||v>=1)return null
     const h=data.heights[Math.floor(v*1024)*1024+Math.floor(u*1024)]
-    const p=pos([u*12000-13550,h===-32768?null:h,4300-v*12000],16,'point',t('地图选点','Selected Point'))
+    const p=pos([u*WORLD+WEST,h===-32768?null:h,NORTH-v*WORLD],16,'point',t('地图选点','Selected Point'))
     return p
   }
   function hitAt(x,y){return hits.findLast(h=>(x-h.x)**2+(y-h.y)**2<=17**2)}
@@ -319,7 +333,7 @@ export async function atlas(root){
     const [x,y,z]=p.xyz
     const travel=p.group===21,unknown=travel&&!p.key,plain=p.cat>=13
     const status=taken.has(p.id)?t('已完成','Completed'):p.done?t('已发现','Discovered'):t('未发现','Undiscovered')
-    const subtitle=plain?(p.cat===13?t('仅保存在本机','Saved locally'):p.cat===14?t('当前存档 · 玩家坐标','Current save · Player coordinates'):t('世界坐标','World coordinates')):label+'　·　'+status
+    const subtitle=plain?(p.cat===13?t('仅保存在本机','Saved locally'):p.cat===14?t('当前存档 · 玩家坐标','Current save · Player coordinates'):t('世界坐标','World coordinates')):label+' · '+status+(p.dlc?' · DLC':'')
     const canForget=p.key||p.group!==22&&!taken.has(p.id)
     const activeLabel=travel?t('激活传送知识','Unlock fast travel'):p.group===22?t('发现并完成挑战','Discover and complete challenge'):p.key?t('习得地点知识','Learn location knowledge'):t('标记为已发现','Mark as discovered')
     box.innerHTML=`<div class="point-head" style="--poi:${color}"><span>${icon(symbol,22)}</span><div><h3>${esc(p.name)}</h3><small>${subtitle}</small></div><button class="ghost close-detail">${icon('x',16)}</button></div>
@@ -383,7 +397,7 @@ export async function atlas(root){
       const seq=++request,{x,z}=horizontal()
       clearTimeout(groundTimer)
       const edited=east.value!==original[0]||north.value!==original[1]
-      const inside=x>=-13550&&x<-1550&&z<=4300&&z>-7700
+      const inside=x>=WEST&&x<WEST+WORLD&&z<=NORTH&&z>NORTH-WORLD
       locate.disabled=!inside
       preview=edited&&inside?px(x,z):null
       redraw()
@@ -452,7 +466,7 @@ export async function atlas(root){
         $('small',el('#range-'+key).parentElement).textContent=rows.filter(r=>r.done).length+' / '+rows.length+t(' 已启用',' enabled')
       }
       const skipped=covered.filter(r=>r.group===21&&!r.key).length
-      el('#travel-hint').textContent=t('以所选标记为中心，独立于迷雾。','Centered on the selected marker. Fog is unaffected.')+(skipped&&view.traces?t(`跳过 ${skipped} 处未匹配的痕迹。`,` Skipped ${skipped} unmatched Nexus markers.`):'')+(view.stones?t('标石仅修改发现记录，保留挑战进度。',' For Cressets, only discovery changes. Challenge progress is preserved.'):'')
+      el('#travel-hint').textContent=t('包含范围内隐藏的点位，不改变迷雾。','All covered waypoints count, including hidden markers. Fog is unaffected.')+(skipped&&view.traces?t(`跳过 ${skipped} 处未匹配的痕迹。`,` Skipped ${skipped} unmatched Nexus markers.`):'')+(view.stones?t('标石仅修改发现记录，保留挑战进度。',' For Cressets, only discovery changes. Challenge progress is preserved.'):'')
       for(const b of box.querySelectorAll('[data-travel]')){
         const action=b.dataset.travel
         const affected=relevant.filter(r=>action==='invert'||r.done===(action==='disable'))
@@ -557,6 +571,16 @@ export async function atlas(root){
   el('#me').onclick=()=>{close();moveTo(player.u,player.v,Math.max(view.zoom,5))}
   el('#player-tool').onclick=()=>{choose(false);focus(player);el('.xyz input').select()}
   el('#fit').onclick=()=>{close();moveTo(.5,.5,1)}
+  if(dlc){
+    el('#dlc-only').onchange=e=>{view.dlcOnly=e.target.checked;close();updateList();redraw()}
+    el('#ocean-view').onclick=()=>{
+      close()
+      view.active.add(10)
+      view.search=search.value=''
+      updateList()
+      moveTo(...px(-4400,-11100),Math.min(1.85,1.08*width/Math.min(width,height)))
+    }
+  }
   el('#zoomIn').onclick=()=>moveTo(...view.center,view.zoom*1.4)
   el('#zoomOut').onclick=()=>moveTo(...view.center,view.zoom/1.4)
   el('#pin-tool').onclick=()=>choose(!choosing)
@@ -568,7 +592,12 @@ export async function atlas(root){
     refreshGeometry()
   }
   el('#reveal').onclick=async()=>{
-    if(await confirmBox(t('揭开全部迷雾','Clear all fog'),t('将整个存档的迷雾网格设为可见。地点、宝箱和传送点的发现记录会保持原样。','Reveal the entire map. Location, chest and waypoint discoveries will stay unchanged.'),t('全部揭开','Clear all')))await change('reveal',{},t('揭开全部迷雾','Clear all fog'))
+    const title=el('#reveal').textContent
+    const scope=baseFog?t('仅揭开本体地图范围，保留范围外的迷雾。','Clear fog inside the base map only. Fog beyond its boundaries will be preserved.'):
+      t('将揭开存档中的整个共用迷雾网格，包括 DLC 海域。','Clear the entire shared fog grid in this save, including the DLC seas.')
+    if(!await confirmBox(title,scope+t('地点、宝箱和传送点的发现记录会保持原样。',' Location, chest and waypoint discoveries will stay unchanged.'),t('揭开','Clear')))return
+    if(baseFog)await change('fogEdit',{mask:await packFog(blank().fill(255)),mode:'remove',travel:[]},title)
+    else await change('reveal',{},title)
   }
   root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{view.filter=b.dataset.mode;updateList();redraw()})
   search.oninput=()=>{view.search=search.value;updateList();redraw()}

@@ -17,7 +17,9 @@ export async function skills(root){
     opened=state.doc.file.path;views={}
     owner=tree.characters.find(c=>c.player===state.doc.character)?.owner??0
   }
-  const roster=tree.characters, defs=tree.skills, ranks=new Map(states.map(s=>[s.key,s]))
+  const defs=tree.skills, ranks=new Map(states.map(s=>[s.key,s]))
+  const roster=tree.characters.map(c=>({...c,nodes:c.nodes.filter(n=>!n.key||ranks.has(n.key))}))
+  const gates=state.config?.dlc?tree.ascend||[]:[]
   const learnt=k=>ranks.get(k)?.level??levels[k]??0
   const parents=new Map()
   for(const s of Object.values(defs))for(const level of s.levels)for(const [key] of level.grants){
@@ -38,6 +40,8 @@ export async function skills(root){
     </header>
     <div class="sk-scene" tabindex="0" aria-label="${t('技能树，滚轮缩放，拖动平移','Skill tree. Scroll to zoom and drag to pan.')}">
       <div class="sk-board"></div><div class="sk-tip" hidden></div>
+      ${gates.length?`<button class="sk-ascend" data-ascend>${icon('sparkles',16)}DLC · ${t('极意','Ascend')}
+        <span>${t('共享条件','Shared requirements')} ${gates.filter(k=>learnt(k)).length}/${gates.length}</span></button>`:''}
       <div class="sk-zoom">
         <button data-zoom="out" title="${t('缩小','Zoom out')}">${icon('minus',16)}</button><output></output>
         <button data-zoom="in" title="${t('放大','Zoom in')}">${icon('plus',16)}</button><button data-zoom="fit" title="${t('显示整棵技能树','Fit skill tree')}">${icon('maximize-2',16)}</button>
@@ -69,7 +73,7 @@ export async function skills(root){
       :t('将所有专属技能提升至各自的等级上限，包括未习得的技能和关联技能。不会消耗材料或完成前置任务。','Raise every unique skill to its own maximum level, including unlearned and linked skills. This will not consume materials or complete prerequisite quests.')
     const answer=await dialog(verb,`<div class="bulk-scope">${esc(target.name)} · ${total} ${t('项专属技能','unique skills')}</div>
       <p>${t(`将调整 <strong>${changed}</strong> 项技能。`,`Skills to change: <strong>${changed}</strong>. `)}${note}</p>
-      <p class="bulk-note">${shared.length?t('共享技能「'+esc(shared.join('」「'))+'」保持原状。','Shared skills stay unchanged ('+esc(shared.join(', '))+'). '):''}${t('其他角色不受影响，整批修改可一次撤销。','Other characters are unaffected. Undo the entire batch in one step.')}</p>`,
+      <p class="bulk-note">${shared.length?t('共享技能「'+esc(shared.join('」「'))+'」保持原状。','Shared skills stay unchanged ('+esc(shared.join(', '))+'). '):''}${gates.length?t('包含本角色的极意技能，保留共享极意条件。','Includes this character’s Ascend skills. Shared requirements stay unchanged. '):''}${t('其他角色不受影响，整批修改可一次撤销。','Other characters are unaffected. Undo the entire batch in one step.')}</p>`,
       [['',t('取消','Cancel')],['apply',reset?t('确认重置','Reset skills'):t('确认满级','Max all'),reset?'bulk-danger':'primary']],'network')
     if(answer==='apply'&&target===char&&root.isConnected)
       await change('skillBatch',{owner:target.owner,action},t(`技能 · ${target.name} · ${verb}（${changed} 项）`,`Skills · ${target.name} · ${verb} (${changed})`))
@@ -80,6 +84,11 @@ export async function skills(root){
     for(const b of root.querySelectorAll('.sk-batch button'))b.title=char.name+' · '+b.textContent
     nodes=char.nodes.filter(n=>n.branch!==20)
     nodeFor=new Map(nodes.map(n=>[n.key,n]))
+    const ascend=nodes.find(n=>defs[n.key]?.dlc)
+    if(el('[data-ascend]')){
+      el('[data-ascend]').hidden=!ascend
+      el('[data-ascend]').onclick=()=>select(ascend.key,true)
+    }
     const keys=new Set([...char.nodes.map(n=>n.key),...states.filter(s=>s.owner===owner).map(s=>s.key)])
     pool=[...keys].filter(k=>k&&defs[k]&&ranks.has(k))
     v=views[owner]??={key:nodes.find(n=>n.branch===7)?.key||pool[0],zoom:1,dx:0,dy:0}
@@ -106,7 +115,7 @@ export async function skills(root){
       </svg>
       ${nodes.map(n=>{
         const r=ranks.get(n.key),large=n.branch>=6,learned=!!r?.level
-        return `<button class="sk-node ${large?'major':''} ${learned?'learned':''}" data-key="${n.key}" aria-label="${esc(n.name)}" style="left:${n.x}px;top:${n.y}px;--hue:${tint(n)}">
+        return `<button class="sk-node ${large?'major':''} ${learned?'learned':''} ${defs[n.key]?.dlc?'dlc-node':''}" data-key="${n.key}" aria-label="${esc(n.name)}" style="left:${n.x}px;top:${n.y}px;--hue:${tint(n)}">
           <span>${art(n.icon)}</span>
           ${r?.max>1?`<b>${r.level}/${r.max}</b>`:learned?`<i>${icon('check',13)}</i>`:''}
           ${n.branch>=7?`<strong>${esc(n.name)}</strong>`:''}</button>`
@@ -170,7 +179,7 @@ export async function skills(root){
   root.querySelectorAll('[data-owner]').forEach(b=>b.onclick=()=>{owner=+b.dataset.owner;search.value='';enter()})
   function showList(){
     const text=search.value.trim().toLowerCase()
-    const list=pool.filter(k=>[defs[k].name,defs[k].group,k,defs[k].skill].join(' ').toLowerCase().includes(text))
+    const list=pool.filter(k=>[defs[k].name,defs[k].group,k,defs[k].skill,defs[k].dlc?'DLC':''].join(' ').toLowerCase().includes(text))
     results.hidden=false
     results.innerHTML=`<div>${esc(char.name)} · ${list.length} ${t('项技能',list.length===1?'skill':'skills')}</div>`+list.map(k=>`<button data-skill="${k}" title="${esc(defs[k].name)}"><span>${art(defs[k].icon)}</span><div>${esc(defs[k].name)}<small>${nodeFor.has(k)?esc(defs[k].group):t('关联技能','Linked skill')} · #${k}</small></div><b>${learnt(k)}/${ranks.get(k).max}</b></button>`).join('')
     results.scrollTop=0
@@ -210,7 +219,7 @@ export async function skills(root){
     const lvl=r.level
     let value=lvl
     const related=(parents.get(key)||[]).filter(([k])=>pool.includes(k))
-    info.innerHTML=`<div class="sk-status"><span>${esc(skill.group||char.name)}</span><small>#${key}</small></div>
+    info.innerHTML=`<div class="sk-status"><span>${skill.dlc?'DLC · ':''}${esc(skill.group||char.name)}</span><small>#${key}</small></div>
       <div class="sk-name"><span>${art(skill.icon,42)}</span><div><h2>${esc(skill.name)}</h2>
         <div>${lvl?t('已习得','Learned'):t('未习得','Not learned')}　<b>${lvl}</b> / ${r.max}</div></div></div>
       ${shared.length>1?`<p>${t('共享记录 · ','Shared by ')}${esc(shared.join(' / '))}</p>`:''}
@@ -225,8 +234,28 @@ export async function skills(root){
           <button class="ghost" id="sk-max">${icon('chevron-up',15)}${t('设为满级','Max level')}</button></div>
         ${r.canObserve?`<button id="sk-observe" ${r.observed?'disabled':''}>${icon('eye',16)}${r.observed?t('已观察习得','Learned by observation'):t('标记为已观察','Mark as observed')}</button>`:''}
       </div>
-      <div class="sk-description"></div><div class="sk-more"></div>
+      <div class="sk-description"></div><div class="sk-conditions"></div><div class="sk-more"></div>
       <p class="sk-note">${t('编辑等级不消耗材料，也不会补全剧情条件。默认技能和其他技能授予的等级会限制重置范围。','Editing levels does not use materials or satisfy story requirements. Default skills and levels granted by other skills limit how far you can reset.')}</p>`
+    if(skill.dlc&&gates.length){
+      const list=direct?gates:gates.filter(k=>skill.gates.includes(k))
+      const panel=el('.sk-conditions')
+      panel.innerHTML=`<h3>${t('共享极意条件','Shared Ascend requirements')} · ${list.filter(k=>learnt(k)).length}/${list.length}</h3>
+        <p>${t('这些知识由三名角色共用。即使已提升技能等级，仍需满足对应条件。','All three characters share these entries. Raising skill levels alone may leave these requirements unmet.')}</p>
+        ${direct?`<div class="sk-line">
+          <button data-gate="0" data-learn ${list.every(k=>learnt(k))?'disabled':''}>${t('全部习得','Learn all')}</button>
+          <button data-gate="0" ${list.some(k=>learnt(k))?'':'disabled'}>${t('全部遗忘','Forget all')}</button></div>`:''}
+        ${list.map(k=>`<button class="sk-gate ${learnt(k)?'met':''}" data-gate="${k}" ${learnt(k)?'':'data-learn'} title="#${k}">
+          ${icon(learnt(k)?'circle-check':'circle',15)}<span>${esc(names[k])}</span>
+          <small>${learnt(k)?t('遗忘','Forget'):t('习得','Learn')}</small></button>`).join('')}`
+      panel.onclick=async e=>{
+        const b=e.target.closest('[data-gate]')
+        if(!b)return
+        const key=+b.dataset.gate,learn=b.hasAttribute('data-learn')
+        const label=(learn?t('习得','Learn'):t('遗忘','Forget'))+' · '+(key?names[key]:t('全部共享极意条件','All shared Ascend requirements'))
+        if(await confirmBox(label,t('此操作会修改三名角色共享的知识，不会改动角色技能等级。','This changes shared knowledge for all three characters. Their skill levels stay unchanged.')))
+          await change('skill',{action:learn?'ascendLearn':'ascendForget',key,total:key?1:gates.length},label)
+      }
+    }
     const input=$('.sk-step input',info),apply=el('#sk-apply'),minus=el('[data-delta="-1"]'),plus=el('[data-delta="1"]')
     const pill=(k,text)=>pool.includes(k)?`<button class="sk-link" data-link="${k}">${esc(text)}${icon('arrow-up-right',13)}</button>`:`<span>${esc(text)}</span>`
     function update(next){
@@ -245,7 +274,7 @@ export async function skills(root){
       }
       const rank=skill.levels[Math.max(value,1)-1]
       const grants=skill.levels.flatMap(s=>s.grants.map(([k])=>[k,s.level])).filter(([k])=>defs[k])
-      const deps=rank?.requires||[],cost=rank?.items||[]
+      const deps=(rank?.requires||[]).filter(([k])=>!gates.includes(k)),cost=rank?.items||[]
       const linked=skill.levels.slice(Math.min(lvl,value),Math.max(lvl,value)).flatMap(s=>s.grants)
       el('.sk-description').innerHTML=`<h3>${t('技能效果 · 等级 ','Skill effect · Level ')}${rank?.level||1}</h3><p>${esc(rank?.description||rank?.title||skill.name)}</p>`
       el('.sk-more').innerHTML=`${linked.length?`<p class="sk-caution">${t(`本次调整涉及 ${linked.length} 项关联技能。`,`Linked skills affected: ${linked.length}`)}</p>`:''}

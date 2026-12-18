@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 
 namespace Pywel;
 
@@ -8,16 +9,67 @@ internal static class LocalAssets
     [
         "catalog/items.json", "catalog/equipment.json", "catalog/knowledge.json", "catalog/knowledge-groups.json",
         "catalog/research.json", "catalog/kuku.json", "catalog/royal.json", "catalog/strongholds.json",
+        "catalog/characters.json", "catalog/dlc-manuals.json",
         "catalog/quests.json", "catalog/missions.json", "catalog/stages.json", "catalog/points.json",
         "catalog/knowledge-en.json", "catalog/stages-en.json", "catalog/nexus.json", "catalog/skill-tree.json", "world/ground.bin", "world/height.bin",
         "world/pywel.webp", "world/pywel-thumb.webp", "world/nodes.json", "world/regions.json"
     ];
 
-    public static bool Ready(string home) =>
+    static bool Complete(string home) =>
         Required.All(path => new FileInfo(Path.Combine(home, path)) is { Exists: true, Length: > 0 });
+
+    // Stored outside the two WebView mappings. A game patch or a DLC install/removal
+    // invalidates the whole set, including overlays which replace existing IDs.
+    internal sealed record Profile(string game, long tables, long expansion, long client)
+    {
+        public bool HasDlc => expansion > 0;
+        public static Profile Inspect(string game)
+        {
+            long Stamp(string file) => File.Exists(Path.Combine(game, file))
+                ? File.GetLastWriteTimeUtc(Path.Combine(game, file)).Ticks : 0;
+            return new(game, Stamp("0008/0.pamt"), Stamp("dlc/dlc_01/0008/0.pamt"), Stamp("bin64/CrimsonDesert.exe"));
+        }
+    }
+    static string Index(string home) => Path.Combine(home, "pywel-assets.json");
+    public static string Root(string home, bool dlc) => dlc ? Path.Combine(home, "expansion") : home;
+    public static Profile? Installed(string home)
+    {
+        try
+        {
+            var previous = JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(Index(home)));
+            if (previous != null && Path.IsPathFullyQualified(previous.game))
+            {
+                var current = Profile.Inspect(previous.game);
+                if (current.tables > 0) return current;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or ArgumentException or UnauthorizedAccessException) { }
+        return null;
+    }
+    public static bool Ready(string home)
+    {
+        var current = Installed(home);
+        return current != null && Complete(home) && (!current.HasDlc || Complete(Root(home, true))) &&
+            JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(Index(home))) == current;
+    }
+
+    public static bool UseDlc(string home, bool available) =>
+        available && (!File.Exists(Path.Combine(home, "pywel-mode.txt")) ||
+            File.ReadAllText(Path.Combine(home, "pywel-mode.txt")).Trim() != "base");
+
+    public static void Select(string home, bool dlc)
+    {
+        if (!Ready(home) || dlc && Installed(home)?.HasDlc != true)
+            throw new InvalidOperationException(Lang.Pick("游戏资源有变化，请重启编辑器。", "Game files changed. Restart the editor."));
+        File.WriteAllText(Path.Combine(home, "pywel-mode.txt"), dlc ? "dlc" : "base");
+    }
 
     public static async Task Build(string home, string game, Action<string> status)
     {
+        var profile = Profile.Inspect(game);
+        if (profile.tables == 0) throw new FileNotFoundException("0008/0.pamt");
+        // A failed refresh must not leave a valid marker on mixed resources.
+        File.Delete(Index(home));
         var steps = new (string Tool, string Label, string Output)[]
         {
             ("Catalog", Lang.Pick("物品、装备属性与任务", "Items, equipment and quests"), "catalog"),
@@ -25,16 +77,22 @@ internal static class LocalAssets
             ("GroundTiles", Lang.Pick("世界地图与地形高度", "World map and terrain"), "world"),
             ("Nodes", Lang.Pick("地图标记与地区", "Map markers and regions"), "world")
         };
+        int count = profile.HasDlc ? 2 : 1;
+        for (int pass = 0; pass < count; pass++)
         for (int i = 0; i < steps.Length; i++)
         {
             var (tool, label, output) = steps[i];
-            status(Lang.Pick($"正在生成{label}　（{i + 1} / {steps.Length}）", $"Building {label} ({i + 1} / {steps.Length})"));
+            var target = Root(home, pass == 1);
+            Directory.CreateDirectory(target);
+            string mode = pass == 0 ? Lang.Pick("本体", "Base") : "DLC";
+            status($"{mode} · {label}  ({pass * steps.Length + i + 1}/{count * steps.Length})");
             var start = new ProcessStartInfo(Path.Combine(home, "tools", tool + ".exe"))
             {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home,
                 RedirectStandardError = true, RedirectStandardOutput = true,
-                ArgumentList = { game, Path.Combine(home, output) }
+                ArgumentList = { game, Path.Combine(target, output) }
             };
+            start.Environment["PYWEL_BASE_ONLY"] = pass == 0 ? "1" : "0";
             using var process = Process.Start(start) ?? throw new IOException(Lang.Pick($"无法启动 {tool}。", $"Could not start {tool}."));
             var errors = process.StandardError.ReadToEndAsync();
             var log = process.StandardOutput.ReadToEndAsync();
@@ -47,6 +105,8 @@ internal static class LocalAssets
                 throw new InvalidDataException($"{label}（{tool}）\n{message[..Math.Min(600, message.Length)]}");
             }
         }
-        if (!Ready(home)) throw new InvalidDataException(Lang.Pick("生成的资源文件不完整。", "The generated resources are incomplete."));
+        if (!Complete(home) || profile.HasDlc && !Complete(Root(home, true)) || profile != Profile.Inspect(game))
+            throw new InvalidDataException(Lang.Pick("生成的资源不完整，或游戏在准备期间更新。", "Generated resources are incomplete or the game updated during setup."));
+        File.WriteAllBytes(Index(home), JsonSerializer.SerializeToUtf8Bytes(profile));
     }
 }

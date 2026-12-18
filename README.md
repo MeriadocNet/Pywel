@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.3.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.3.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -16,10 +16,33 @@ Pywel **1.3.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 | 项目 | 适用范围 |
 | --- | --- |
-| 游戏 | Windows x64，Steam 版《Crimson Desert》本体。本地[双语数据目录](./catalog/README.md)已按 [2.07.02 补丁](https://store.steampowered.com/news/app/3321460/view/697658505892462798)更新，客户端构建号为 `27464221`。 |
+| 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 6 组 2.07.01 存档副本通过读取、重新封装和回读测试。尚未验证由 2.07.02 新建的存档或游戏内实际读档。 |
-| 其他版本 | 其他游戏版本、平台及扩展内容尚未验证。当前目录会过滤扩展包专有条目。游戏更新后，请先用副本检查。 |
+| 验证范围 | 2 组 2.07.01 与 4 组 2.07.02 存档副本通过编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.0 · 未知征途 / Charting the Unknown
+
+**选择模式**　第一次启动 Windows 发行版时，选择游戏根目录。如果检测到 `dlc/dlc_01` 的客户端表，编辑器会先生成本体目录，再生成包含 DLC 的完整目录，默认启用 DLC。未安装扩展时只生成本体目录。点左下角存档槽旁的 **本体 / DLC** 按钮切换。模式按编辑器目录保存，不会自动判断某个存档是否玩过 DLC。
+
+切换前请结束迷雾预览，并保存或撤销待写入的修改。切换会重新打开当前存档并清空会话记录，两种模式共用备份。切换本身不会修改存档、开启游戏内授权或移除已有的扩展记录。安装或卸载 DLC 后，请重启 Windows 发行版。源码用户请重新运行 `prepare.ps1 -GamePath`。建议为没有 DLC 的游戏使用本体存档，仅切换模式无法转换存档。
+
+**Choose a mode**　Select the game folder on first launch. If the expansion tables are installed, Pywel builds separate base and combined catalogs and starts in DLC mode. Without the expansion, only the base catalog is generated. Select **Base / DLC** beside the save slot in the bottom left to switch. The editor remembers your choice for that installation. It does not infer which saves have DLC progress.
+
+Finish the fog preview and save or undo pending edits first. Switching reopens the current save and clears session history. Both modes share backups. Switching does not change the save, grant access to the expansion or remove existing DLC records. Restart the Windows build after installing or uninstalling the expansion. Source users should rerun `prepare.ps1 -GamePath`. Use a base game save for a game without the DLC.
+
+| 功能 / Feature | 中文 | English |
+| --- | --- | --- |
+| 背包 / Inventory | 背包和个人仓库可单独筛选 DLC。新增 1,296 条物品数据，753 种可直接添加，其中 121 种可定制。任务物品与专用收藏品沿用各自的存储规则。 | Filter DLC items in Inventory and Personal Storage. Of 1,296 additional catalog entries, 753 can be added directly and 121 of those support customization. Quest and collection items retain their storage rules. |
+| 任务 / Quests | 单列 54 个任务、659 个目标及 1,509 个阶段。可修改已有记录，补建和检查点操作限有对应规则的项目。修改状态不会代替剧情或发放奖励。 | Browse 54 quests, 659 objectives and 1,509 stages. Edit existing records. New records and checkpoints require a supported rule. Changing status does not run scripts or award rewards. |
+| 技能与研究 / Skills & Research | 三名角色各新增 11 项极意技能，另有 10 项共享条件。研究树新增「DLC 制作手册」，按 8 大类、18 子类组织 210 项知识，含船舶部件、海洋 A.T.A.G. 与传说船只。支持单项和整支编辑。 | Each character gains 11 Ascend skills, with 10 shared requirements managed separately. Research → DLC Manuals covers 210 entries in 8 branches and 18 subgroups, including ship parts, marine A.T.A.G. gear and legendary ships. Edit one entry or a whole branch. |
+| 知识 / Knowledge | 新增 594 项。启用「仅未知征途」后，习得、满级和遗忘仅影响选中分类的 DLC 条目。搜索和习得状态只筛选显示。每批记为一次操作。 | 594 new entries. With **DLC only** on, learn, maximize or forget only DLC entries in the selected category. Text and status filters affect display only. One undo restores a batch. |
+| 地图 / Map | 地表范围从 12,000 × 12,000 扩至 21,600 × 21,600。新增 710 个场景标记、139 个专属地点和 16 片海域，包含 27 个阿比斯痕迹和 29 个阿比斯标石。支持海域总览、仅 DLC 标记、陆地贴地定位、画笔、SVG 蒙版和范围传送点。 | The map expands from 12,000 to 21,600 units per side. It adds 710 scene markers, 139 locations and 16 sea regions, including 27 Abyss Nexuses and 29 Abyss Cressets. Use the ocean overview, DLC marker filter, terrain snapping on land, brush, SVG masks and area travel tools. |
+| 未知征途 / DLC | 可激活 15 处住宅地块、登记 409 款家具、补齐 264 件收藏并选择是否习得关联知识。可修改已有 NPC 友好度和提高已有角色羁绊。已营业店铺的知名度与来客数在「领地」内编辑。 | Activate 15 house plots, register 409 furniture designs and add 264 collectibles with optional linked knowledge. Adjust existing friendships and raise existing character bonds. Use Territory to edit renown and customer counts for operating businesses. |
+
+**地图与住宅**　DLC 模式的「揭开全部迷雾」会影响整个存档的共用迷雾。激活住宅会写入地点知识、建造状态和小型住宅，操作前请先结束相关派遣。建议先导出副本并保留原存档。
+
+**Map and housing**　Reveal all fog in DLC mode affects the entire shared fog grid. Activating a plot adds its location knowledge, construction state and a small house. Finish related dispatches first. Export a copy and keep the original save.
 
 ## 快速开始
 
@@ -27,7 +50,7 @@ Pywel **1.3.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 **直接使用 Windows 版**，请在 [GitHub Releases](https://github.com/MeriadocNet/Pywel/releases/latest) 下载名称以 `-win-x64.zip` 结尾的文件。将其完整解压至游戏安装目录以外的可写文件夹，保留 `tools` 和 `ui` 目录。首次启动时，选择包含 `0008` 和 `bin64` 的游戏根目录。程序会在本机生成物品、技能和地图资源，完成后自动打开编辑器。无需安装 .NET SDK。
 
-**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `prepare.ps1 -GamePath` 以生成双语目录、研究项目树、据点和王室供货数据。
+**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `prepare.ps1 -GamePath` 以生成对应模式的双语目录、技能、世界地图与地形数据。
 
 **首次使用源码**，请先按照[编译与发布](#编译与发布)生成本地资源并编译。除文末的游戏截图外，源码包不包含提取的游戏资源，也不包含可执行文件、个人存档或备份。
 
@@ -47,7 +70,7 @@ Pywel **1.3.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 ### Getting started
 
-Pywel uses **Crimson Desert 2.07.02** client data from Steam build `27464221` on Windows x64. Writing and exporting require SAVE v2. Tests used six backup pairs from 2.07.01. Saves created by 2.07.02 and loading edited saves in game remain unverified.
+Pywel 1.4.0 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used two save pairs from 2.07.01 and four from 2.07.02. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -135,7 +158,9 @@ $game = 'D:\SteamLibrary\steamapps\common\Crimson Desert'
 CrimsonDesertEditor.exe
 ui/          界面、样式、脚本和本机游戏图标
 catalog/     物品与任务名称、装备属性预览、知识分类、技能树、点位和图标
-world/       地图、缩略图、地形高度和区域数据
+world/       本体地图、缩略图、地形高度和区域数据
+expansion/   含 DLC 的独立目录和地图（安装扩展时生成）
+pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 ~~~
 
 - **项目图标** 使用本机 `bin64\CrimsonDesert.exe` 中的原版图标。项目优先使用 `ui\CrimsonDesert.ico`，编译时嵌入 EXE，界面左上角读取同一文件。缺少此文件时使用 Pywel 自带图标。更换图标后需要重新发布。
@@ -190,7 +215,7 @@ Select a quest, objective, stage or challenge to see the available states on the
 - 在主图上滚动滚轮或点右侧 **＋ / −** 缩放。拖动平移。右下角缩略图支持点击、拖动和滚轮，金色矩形代表当前视野。右侧准星返回角色位置，四角图标显示全图。
 - 红色箭头表示存档中的角色位置，旗帜表示游戏目的地。绿色对勾表示对应记录已发现或已习得。点击数字可展开重叠点位。搜索会跨图层查找，仍受已发现或未发现筛选影响。
 - 点空白处或已有标记可编辑坐标并设置游戏导航目的地。右键或「添加标注」只创建编辑器本地标注。标注保存在本机 WebView2 数据目录，按原存档路径区分，不随导出副本转移。按 **Esc** 退出选点。
-- 「玩家位置」显示存档原坐标。在地图上点选位置或修改 X、Z 后，自动用 [地形高度表](./world/ground.md) 计算 Y。点「预览位置」定位，核对后选「设为玩家位置」或「应用玩家位置」。仅支持本体主世界的有效陆地坐标。水域及无高度数据的区域不能移动。地形高度无法识别桥面、楼层、洞穴和空中平台，陡坡附近请另选平地。手动 Y 仅用于导航和标注。设为目的地不会移动角色。
+- 「玩家位置」显示存档原坐标。在地图上点选位置或修改 X、Z 后，自动用 [地形高度表](./world/ground.md) 计算 Y。点「预览位置」定位，核对后选「设为玩家位置」或「应用玩家位置」。仅支持当前模式主世界的有效陆地坐标。水域及无高度数据的区域不能移动。地形高度无法识别桥面、楼层、洞穴和空中平台，陡坡附近请另选平地。手动 Y 仅用于导航和标注。设为目的地不会移动角色。
 - 迷雾显示可选「覆盖」「阴影」「不显示」。覆盖用不透明灰色遮住未探索地表，点位仍在上层。阴影为半透明。三档都只改变显示。「揭开全部迷雾」会修改存档。
 - 「范围模式」以最初选中的地点为圆心，可选 50、100、250 或 500 米半径。揭开或恢复迷雾与传送点按钮相互独立。分别勾选阿比斯痕迹、阿比斯标石或两者，再选择「启用」「禁用」或「反向」。反向把已启用与未启用的状态互换，不受当前可见图层筛选影响。
 - 阿比斯痕迹使用传送知识，266 处中有 259 处匹配到唯一编号，其余 7 处跳过。画笔和范围操作对 101 处阿比斯标石只修改场景发现记录，保留原有挑战、奖励与任务进度。未完成前置挑战时实际传送仍可能受游戏限制。单独点击标石的「发现并完成挑战」是另一项操作，会要求确认。
@@ -201,7 +226,7 @@ Select a quest, objective, stage or challenge to see the available states on the
 - Scroll over the main map or use **+ / −** to zoom. Drag to pan. Click, drag or scroll on the minimap in the lower right. Its gold rectangle outlines the current view. The crosshair centers the map on the player, and the four-corner icon fits the whole map on screen.
 - The red arrow shows the saved player position. The flag marks the in-game destination. A green check means a location was discovered or its knowledge was learned. Click a numbered cluster to see overlapping markers. Search spans all layers and honors the **Discovered** and **Undiscovered** filters.
 - Click a marker or an empty spot to edit coordinates and set a navigation target. Right-click or choose **Add pin** to place a pin visible only in Pywel. Pins stay in the local WebView2 data directory, keyed by the original save path. Exporting a copy does not transfer them. Press **Esc** to leave selection mode.
-- **Player position** shows the saved coordinates. Pick a point or change X or Z to calculate Y from the [terrain height table](./world/ground.md). Click **Preview position** to check the location, then choose **Move player here** or **Apply position**. Movement requires valid land coordinates in the base game’s main world. Water and areas without height data are unavailable. The terrain model excludes bridges, building floors, caves and floating platforms. Choose level ground away from steep slopes. Manual Y values work only for navigation and pins. Setting a destination leaves the player in place.
+- **Player position** shows the saved coordinates. Pick a point or change X or Z to calculate Y from the [terrain height table](./world/ground.md). Click **Preview position** to check the location, then choose **Move player here** or **Apply position**. Movement requires valid land coordinates on the active world map. Water and areas without height data are unavailable. The terrain model excludes bridges, building floors, caves and floating platforms. Choose level ground away from steep slopes. Manual Y values work only for navigation and pins. Setting a destination leaves the player in place.
 - **Cover** hides unexplored terrain under opaque gray while keeping markers visible. **Shadow** uses translucent shading. **Off** hides the overlay. These modes only affect the display. **Clear all fog** changes the save.
 - **Area controls** use the originally selected point as the center. Choose a radius of 50, 100, 250 or 500 meters. The fog and waypoint controls work independently. Select **Abyss Nexuses**, **Abyss Cressets** or both, then **Enable**, **Disable** or **Invert**. Inverting switches enabled points off and disabled points on, even on hidden layers.
 - Abyss Nexuses use fast travel knowledge. Of 266 sites, 259 have a unique match and 7 are skipped. For the 101 Abyss Cressets, brush and area edits change only discovery records. They preserve challenge, reward and quest progress. The game may still require a prerequisite challenge before allowing travel. Selecting **Discover and complete challenge** on an individual Cresset is a separate action that requires confirmation.
@@ -261,15 +286,15 @@ Select a quest, objective, stage or challenge to see the available states on the
 
 ### 知识和角色技能
 
-「知识」按游戏中的 [分类层级](./catalog/knowledge-groups.md) 展示 4,007 项知识。点左侧大类后继续点上方子类，点路径可返回上一级。选择「全部知识」可跨分类搜索。额外的地图记录单列，不计入图鉴进度。
+「知识」按游戏中的 [分类层级](./catalog/knowledge-groups.md) 展示本体 4,007 项知识，启用 DLC 后共 4,601 项。点左侧大类后继续点上方子类，点路径可返回上一级。选择「全部知识」可跨分类搜索。额外的地图记录单列，不计入图鉴进度。
 
-选中大类或任意一级子类后，列表上方会显示批量操作栏。操作覆盖该分类及其全部下级，跨越所有分页，搜索和状态筛选只影响列表显示。选择「全部知识」可一次修改整个图鉴。「其他地图记录」不参与批量操作。
+选中大类或任意一级子类后，列表上方会显示批量操作栏。操作覆盖该分类及其全部下级，跨越所有分页，搜索和状态筛选只影响列表显示。选择「全部知识」可一次修改当前内容范围内的图鉴。「仅未知征途」会同步缩小批量范围。「其他地图记录」不参与批量操作。
 
 - **批量习得** 仅将未习得的条目设为 1 级，保留已有等级。
 - **升至满级** 将未习得及未满级的条目提升至各自的等级上限。
 - **批量遗忘** 清除已习得条目的等级和学习来源，已触发的剧情与奖励不会回退。
 
-「技能树」用鼠标拖动、滚轮缩放，点击节点查看效果和可设等级。右上角的列表可查找树外关联技能。编辑共覆盖 [三名角色的 278 项技能记录](./catalog/skills.md)。克里夫的「法则之力」保留为只读连接点。升级会处理相应授予技能，降低等级可能移除仅由这些等级授予的技能。角色共享记录会在详情中提示。编辑不消耗阿比斯神器或材料，也不会补全剧情、解锁角色或自动完成前置任务。
+「技能树」用鼠标拖动、滚轮缩放，点击节点查看效果和可设等级。右上角的列表可查找树外关联技能。编辑共覆盖 [三名角色的 278 项本体技能记录，含 DLC 共 311 项](./catalog/skills.md)。克里夫的「法则之力」保留为只读连接点。升级会处理相应授予技能，降低等级可能移除仅由这些等级授予的技能。角色共享记录会在详情中提示。编辑不消耗阿比斯神器或材料，也不会补全剧情、解锁角色或自动完成前置任务。
 
 选择角色后，点击「一键满级」可将该角色的专属技能及关联技能升至各自上限。点击「重置技能」会清除投入的等级，保留默认技能、观察或剧情习得的基础等级及其必要的关联能力，不返还材料。两种操作都保留其他角色的技能和共享技能「冥想」「钓取道具」。
 
@@ -277,7 +302,7 @@ Select a quest, objective, stage or challenge to see the available states on the
 
 #### Knowledge and character skills
 
-**Knowledge** organizes 4,007 entries using the [game’s category structure](./catalog/knowledge-groups.md). Select a category on the left, then a subcategory above the list. Use the breadcrumb trail to go back up or select **All knowledge** to search across categories. Extra map records appear separately and do not count toward collection progress.
+**Knowledge** organizes 4,007 base game entries or 4,601 with the DLC using the [game’s category structure](./catalog/knowledge-groups.md). Select a category on the left, then a subcategory above the list. Use the breadcrumb trail to go back up or select **All knowledge** to search across categories. Extra map records appear separately and do not count toward collection progress.
 
 Selecting a category or subcategory opens the bulk action bar. Every action covers the selected branch and all its descendants across every page. Search and status filters change only what you see. Choose **All knowledge** to edit the full collection. **Map records** are excluded from bulk actions.
 
@@ -285,7 +310,7 @@ Selecting a category or subcategory opens the bulk action bar. Every action cove
 - **Max all** raises every unlearned or partially learned entry to its own maximum.
 - **Forget all** clears learned levels and learning sources. Story events and rewards already triggered remain in place.
 
-In **Skills**, drag to pan, scroll to zoom and click a node to see its effects and available ranks. Use the list in the upper right to find linked skills outside the tree. The editor covers [278 skill records across three characters](./catalog/skills.md). Kliff’s Axiom Force is a read-only connector. Raising a rank also grants the corresponding linked skills. Lowering it may remove skills granted solely by those ranks. The details panel flags records shared by characters. Editing skills consumes no Abyss Artifacts or materials. It does not advance the story, unlock characters or complete prerequisite quests.
+In **Skills**, drag to pan, scroll to zoom and click a node to see its effects and available ranks. Use the list in the upper right to find linked skills outside the tree. The editor covers [278 base skill records across three characters, or 311 with the DLC](./catalog/skills.md). Kliff’s Axiom Force is a read-only connector. Raising a rank also grants the corresponding linked skills. Lowering it may remove skills granted solely by those ranks. The details panel flags records shared by characters. Editing skills consumes no Abyss Artifacts or materials. It does not advance the story, unlock characters or complete prerequisite quests.
 
 Select a character and choose **Max all** to maximize their unique and linked skills. **Reset skills** clears invested ranks while keeping default skills, base ranks gained through observation or the story, and their required linked abilities. Resetting does not refund materials. Both actions preserve other characters’ skills and the shared skills Meditate and Item Fishing.
 
@@ -295,7 +320,7 @@ Before confirming a batch, review the category path or character, the scope and 
 
 「研究树」在「技能树」右侧。点击项目可查看说明、前置路径及关联线索。习得项目会同时习得研究所和路径中的前置知识，可取消勾选「一并习得相关线索」。重置分支时清除所选项目及后续研究，保留地点和线索。每次应用只计一条操作。已识别的进行中项目可调整存档进度值和暂停状态。更改知识不会自动发奖、结算计时或补做任务。
 
-**嘟嘟鸟系列** 在「研究树」最右侧，涵盖铁锅、武器、防具、背囊、机械装置和保管箱 6 类共 31 项知识。连线表示制作材料关系。点选铁锅下方的 5 种基础物品可展开对应分支，右侧显示制作地点、材料和用量。例如选择「嘟嘟鸟背囊」再选「嘟嘟鸟火箭背囊」，可以只习得该项，也可以习得从铁锅开始的整条路径。支持单项遗忘、分支和整树习得或重置。重置单个分支会保留铁锅。每次操作均可撤销，不会消耗材料或向背包添加成品。
+**嘟嘟鸟系列** 在「研究树」的独立分页内，涵盖铁锅、武器、防具、背囊、机械装置和保管箱 6 类共 31 项知识。连线表示制作材料关系。点选铁锅下方的 5 种基础物品可展开对应分支，右侧显示制作地点、材料和用量。例如选择「嘟嘟鸟背囊」再选「嘟嘟鸟火箭背囊」，可以只习得该项，也可以习得从铁锅开始的整条路径。支持单项遗忘、分支和整树习得或重置。重置单个分支会保留铁锅。每次操作均可撤销，不会消耗材料或向背包添加成品。
 
 | 领地分页 | 编辑范围 |
 | --- | --- |
@@ -312,7 +337,7 @@ Before confirming a batch, review the category path or character, the scope and 
 
 Select **Research** after **Skills**. Pick a project to see its description and prerequisites. Learning a project includes its institute and prerequisite path. Related clues are optional. Resetting a branch removes that project and its descendants but keeps clues and location knowledge. Each batch is one history entry. For recognized active projects, edit saved progress or pause and resume research. Knowledge edits do not run quest scripts, grant rewards or settle timers.
 
-**Kuku Series** is the last tab in **Research**. It covers 31 knowledge entries across pots, weapons, armor, packs, machinery and storage. The lines show crafting ingredients. Select one of the five base items under the Kuku Pot to expand its branch and see the crafting location and quantities. For example, select **Kuku Pack** and then **Kuku Rocket Pack** to learn just the rocket pack or the entire path from the pot. Learn or forget one entry, or learn and reset a branch or the whole tree. Resetting one branch preserves the pot. Each operation is undoable and leaves inventory and materials unchanged.
+**Kuku Series** has its own tab in **Research**. It covers 31 knowledge entries across pots, weapons, armor, packs, machinery and storage. The lines show crafting ingredients. Select one of the five base items under the Kuku Pot to expand its branch and see the crafting location and quantities. For example, select **Kuku Pack** and then **Kuku Rocket Pack** to learn just the rocket pack or the entire path from the pot. Learn or forget one entry, or learn and reset a branch or the whole tree. Resetting one branch preserves the pot. Each operation is undoable and leaves inventory and materials unchanged.
 
 | Territory page | Supported edits |
 | --- | --- |
@@ -355,7 +380,7 @@ Choose **Edit JSON** after opening a block, object or list of objects. Pywel fir
 | 白底黑图 | 深色区域 | 黑色图形 |
 | 黑底白图 | 浅色区域 | 白色图形 |
 
-选区由图形的不透明度和亮度决定。设二者分别为 `A` 和 `L`，取值均为 0–1。三种模式依次按 `A`、`A × (1 − L)`、`A × L` 计算，达到 0.5 的格子才会选中。渐变和半透明边缘会变成二值选区。迷雾网格为 1,200 × 1,200，每格 10 米。若细线或小孔消失，请放大蒙版或加粗路径，再检查预览。
+选区由图形的不透明度和亮度决定。设二者分别为 `A` 和 `L`，取值均为 0–1。三种模式依次按 `A`、`A × (1 − L)`、`A × L` 计算，达到 0.5 的格子才会选中。渐变和半透明边缘会变成二值选区。本体迷雾选区为 1,200 × 1,200，含 DLC 时为 2,160 × 2,160，每格 10 米。若细线或小孔消失，请放大蒙版或加粗路径，再检查预览。
 
 **选取范围** 决定哪些格子参与修改。**迷雾操作** 决定如何修改这些格子。「删除」揭开迷雾，「添加」恢复迷雾，「反相」逐格翻转当前状态。沿途传送点只随画笔激活。
 
@@ -375,7 +400,7 @@ Choose **Edit JSON** after opening a block, object or list of objects. Pywel fir
 
 Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome paths. Files can be up to **6 MiB**. Try the [compass](./examples/fog/01-罗盘.svg), [mountains](./examples/fog/02-雪山.svg) or [ring](./examples/fog/03-月环.svg).
 
-- Pick opaque, dark or light areas to select the affected cells. Then choose whether to reveal, restore or invert fog. Thin strokes can disappear on the 1,200 × 1,200 grid. Each cell spans 10 meters, so preview the result before applying.
+- Pick opaque, dark or light areas to select the affected cells. Then choose whether to reveal, restore or invert fog. Thin strokes can disappear on the 1,200 × 1,200 base grid or the 2,160 × 2,160 DLC grid. Each cell spans 10 meters, so preview the result before applying.
 - Convert text and bitmap images to paths. Keep all references inside the file. Remove scripts, animations, external resources, CSS imports, filters and embedded images. The importer supports basic shapes, groups, transforms, strokes, fills, gradients and internal masks.
 - Keep the aspect ratio between 1∶4096 and 4096∶1. The importer accepts at most 30,000 elements, 64 levels of nesting and 60,000 internal references.
 
@@ -411,7 +436,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 
 | 命令 | 检查内容 | 前提 |
 | --- | --- | --- |
-| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试时退出游戏 |
+| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |
 | `node .\Tests\mask-svg.mjs` | SVG 解析、选区推荐、内部引用及不兼容内容拦截 | Node.js、Microsoft Edge 浏览器及测试环境中可加载的 `playwright-core` |

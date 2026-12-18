@@ -21,7 +21,7 @@ const place = k => {
 const id = i => i.source ? [location(i),i.number,i.key,i.ownerCharacter,i.slot].join('/') : String(i.key)
 const num = v => BigInt(v).toLocaleString(locale())
 let file, mode, list, pick, pending, leftScroll = 0
-const view = () => ({ place:'2', query:'', category:'', selected:'', scroll:0, detail:0 })
+const view = () => ({ place:'2', query:'', category:'', selected:'', scroll:0, detail:0, dlcOnly:false })
 
 async function editCapacity() {
   const {capacity,used,capacityMin:min,capacityMax:max,capacityBase:base} = state.doc
@@ -63,6 +63,7 @@ async function editCapacity() {
 
 export async function bag(root) {
   const [inventory, catalog] = await Promise.all([api('inventory'), json('items')])
+  const dlc = new Set(state.config.dlcItems)
   if (file !== state.doc.file.path) {
     file = state.doc.file.path
     list = view()
@@ -130,6 +131,7 @@ export async function bag(root) {
       <div class="bag-filters">
         <label>${icon('search',17)}<input type="search" aria-label="${t('搜索物品','Search items')}" placeholder="${t('搜索名称或物品编号','Search by name or item ID')}"></label>
         <select aria-label="${t('按类别筛选','Filter by category')}"></select>
+        ${state.config.dlc?`<button class="content-filter" title="${t('仅看未知征途物品','Show DLC items only')}">${icon('waves',15)}DLC</button>`:''}
       </div>
       <div class="bag-scroll"><div class="bag-grid"></div></div>
     </section>
@@ -151,6 +153,7 @@ export async function bag(root) {
   click('.bag-resize', editCapacity)
   search.addEventListener('input', () => { current.query = search.value; draw(true) })
   category.addEventListener('change', () => { current.category = category.value; draw(true) })
+  if (state.config.dlc) click('.content-filter',()=>{ current.dlcOnly=!current.dlcOnly;draw(true) })
   scroll.addEventListener('scroll', () => {
     current.scroll = scroll.scrollTop
     if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 400) append()
@@ -192,7 +195,9 @@ export async function bag(root) {
   }
   function draw(reset) {
     const query = current.query.trim().toLowerCase()
+    el('.content-filter')?.setAttribute('aria-pressed',String(current.dlcOnly))
     filtered = source.filter(i => {
+      if(current.dlcOnly && !dlc.has(i.key))return false
       const info = catalog[i.key] || {}
       return (!current.category || current.category === categoryId(info)) &&
         (!query || [i.key,info.name,info.zh,info.en,info.code,info.category,i.ownerName].join(' ').toLowerCase().includes(query))
@@ -250,7 +255,7 @@ export async function bag(root) {
     details.innerHTML = `<div class="bag-label">${add ? t('物品预览','Item preview') : t('物品详情','Item details')}<span>#${i.key}</span></div>
       <div class="bag-hero">
         <div class="bag-art">${art(i.key,45)}</div>
-        <div><h3>${esc(title)}</h3><span>${esc(categoryName(info))}</span>
+        <div><h3>${esc(title)}</h3><span>${dlc.has(i.key)?'DLC · ':''}${esc(categoryName(info))}</span>
         ${i.enchantLevel ? `<strong> +${i.enchantLevel}</strong>` : ''}</div>
       </div>
       ${i.customizable ? gearSummary(i,info,art,name) : ''}
@@ -272,6 +277,11 @@ export async function bag(root) {
         <button class="ghost bag-raw">${icon('database',16)}${t('查看字段','View fields')}</button>
         ${i.canEditQuantity ? `<button class="ghost bag-delete">${icon('trash-2',16)}${t('删除','Delete')}</button>` : ''}
       </div>`}`
+    if(!state.config.dlc && dlc.has(i.key)){
+      details.querySelectorAll('button,input').forEach(e=>e.disabled=true)
+      details.insertAdjacentHTML('afterbegin',`<p class="bag-note">${t('该物品属于未知征途，在本体模式下只读。','This DLC item is read-only in base game mode.')}</p>`)
+      return
+    }
     if (i.customizable) click('.gear-open',async () => {
       const available = target === '8' ? storageCapacity - storageUsed : capacity - used
       const settings = await customize({i,info,art,name,catalog,place:place(target)[0],storage:target === '8',

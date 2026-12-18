@@ -6,6 +6,10 @@ const statusLabels = () => t(['未开始','等待中','进行中','已暂停','�
 const categories = () => [
   ['all',t('全部任务','All quests'),'scroll-text'], ['main',t('主线任务','Main quests'),'flag'], ['regional',t('地区与势力','Regional & faction'),'book-open'],
   ['challenge',t('挑战任务','Challenges'),'swords'], ['other',t('其他任务','Other quests'),'list'],
+  ...(state.config.dlc?[
+    ['dlc',t('未知征途','DLC quests'),'waves'],['dlcMissions',t('DLC 目标','DLC objectives'),'flag'],
+    ['dlcStages',t('DLC 阶段','DLC stages'),'database']
+  ]:[]),
   ['mission',t('任务目标','Objectives'),'list-checks'], ['stage',t('阶段记录','Stages'),'database'], ['roots',t('挑战进度','Challenge progress'),'swords']
 ]
 const pageSize = 60
@@ -13,7 +17,7 @@ const initial = () => ({group:'all', key:null, query:'', status:'', saved:false,
 let view = initial(), history = [], source, generation = 0
 const catalogs = new Map()
 const format = n => n.toLocaleString(locale())
-const kindOf = group => group === 'stage' ? 'stage' : ['mission','roots'].includes(group) ? 'mission' : 'quest'
+const kindOf = group => ['stage','dlcStages'].includes(group) ? 'stage' : ['mission','roots','dlcMissions'].includes(group) ? 'mission' : 'quest'
 const empty = text => `<div class="jr-empty">${icon('scroll-text',32)}<span>${text}</span></div>`
 
 function indexCatalog(quests, missions, stages) {
@@ -62,6 +66,11 @@ export async function journal(root) {
   if (generation !== token || language !== locale()) return
   const {details, children, parents, owners, known, challenges, name, groupOf} = db
   const saved = {quest:data.quests, mission:data.missions, stage:data.stages}
+  const dlcIds = {quest:new Set(state.config.dlcQuests), mission:new Set(state.config.dlcMissions), stage:new Set(state.config.dlcStages)}
+  if (!state.config.dlc) {
+    for(const kind of ['quest','mission','stage'])for(const k of Object.keys(saved[kind]))
+      if(dlcIds[kind].has(+k))delete saved[kind][k]
+  }
   const status = (kind,k) => saved[kind][k] ?? 0
   const qs = Object.keys({...details.quest,...saved.quest}).map(Number)
   const tracedQuest = details.mission[data.trace]?.quest
@@ -75,12 +84,17 @@ export async function journal(root) {
     roots:[...challenges]
   }
   for (const k of ['main','regional','challenge','other']) all[k] = qs.filter(key=>groupOf(key)===k)
+  if(state.config.dlc){
+    all.dlc=qs.filter(k=>dlcIds.quest.has(k))
+    all.dlcMissions=all.mission.filter(k=>dlcIds.mission.has(k))
+    all.dlcStages=all.stage.filter(k=>dlcIds.stage.has(k))
+  }
   const wrap = document.createElement('div')
   wrap.className = 'jr'
   root.replaceChildren(wrap)
   const el = sel => $(sel,wrap)
   const groupsHtml = groups.map(([g,title,symbol],i)=>`
-    ${i===5?`<div class="jr-label">${t('关联记录','Related records')}</div>`:''}
+    ${g==='mission'?`<div class="jr-label">${t('关联记录','Related records')}</div>`:g==='dlc'?`<div class="jr-label">${t('扩展内容','Expansion')}</div>`:''}
     <button data-group="${g}">${icon(symbol,17)}<span>${title}</span><small>${format(all[g].length)}</small></button>`).join('')
   function shortcut(kind,key,title) {
     return key && key in saved[kind] ? `<button class="jr-shortcut" data-go="${kind}" data-id="${key}">
@@ -139,7 +153,7 @@ export async function journal(root) {
     detail.innerHTML = `<div class="jr-meta">${back || `<span>${typeName(kind)}${t('详情',' details')}</span>`}
       ${inSave?`<button data-cmd="raw" title="${t('查看此记录的全部字段','View all fields for this record')}">${icon('database',14)}${t('全部字段','All fields')}</button>`:''}</div>
       <div class="jr-head"><h3>${esc(title)}</h3>
-        <div class="jr-id">${tag(s)}<span>${typeName(kind)} #${k}</span>${inSave?'':`<span>${t('目录记录','Catalog only')}</span>`}</div>
+        <div class="jr-id">${tag(s)}<span>${dlcIds[kind].has(k)?'DLC · ':''}${typeName(kind)} #${k}</span>${inSave?'':`<span>${t('目录记录','Catalog only')}</span>`}</div>
         ${item?.code && item.code!==title ? `<div class="jr-code">${esc(item.code)}</div>` : ''}
       </div>
       <div class="jr-section"><h4>${inSave?t('修改状态','Change status'):t('新增记录','Add record')}</h4>

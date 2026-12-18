@@ -6,9 +6,9 @@ public sealed class GameFiles(string game, CancellationToken cancel = default)
 {
     private readonly Dictionary<string, GameArchive?> archives = new(StringComparer.Ordinal);
     public string Game { get; } = Path.GetFullPath(game);
-    public string[] Dlcs { get; } = Directory.Exists(Path.Combine(game, "dlc"))
-        ? Directory.GetDirectories(Path.Combine(game, "dlc")).Select(d => Path.GetFileName(d)).Order(StringComparer.Ordinal).ToArray()
-        : [];
+    // Pywel builds two complete catalogs. Never merge unrecognized expansions into either one.
+    public string[] Dlcs { get; } = Environment.GetEnvironmentVariable("PYWEL_BASE_ONLY") != "1" &&
+        File.Exists(Path.Combine(game, "dlc", "dlc_01", "0008", "0.pamt")) ? ["dlc_01"] : [];
 
     public static string GroupDirectory(string game, string? dlc, string group) => dlc is null ? Path.Combine(game, group) : Path.Combine(game, "dlc", dlc, group);
     public GameArchive Archive(string group) => Layer(null, group) ?? throw new FileNotFoundException("Missing game archive group.", group);

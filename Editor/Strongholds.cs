@@ -69,7 +69,7 @@ internal static class Strongholds
         Matches(raw, row, key, Number(raw, row, "_isBlock", "bool", 1) == 1 ? ev : null);
 
     static bool Supported(Place place) => place is not null && KnowledgeCatalog.Shared.LevelCounts.ContainsKey(place.knowledge) &&
-        !DlcContent.Shared.Knowledge.Contains(place.knowledge);
+        !(DlcContent.Hidden && DlcContent.Shared.Knowledge.Contains(place.knowledge));
 
     public static View Read(SaveDocument d, string home)
     {
@@ -102,7 +102,7 @@ internal static class Strongholds
         if (kind.GetString() == "discover" && value <= 1)
         {
             // Some places are hidden from the journal tree but do have native
-            // knowledge and level records. Only accept verified base-game places.
+            // knowledge and level records. Only accept places in the current catalog.
             if ((d.ReadKnowledge().GetValueOrDefault(place.knowledge) > 0) == (value == 1)) return;
             d.EditKnowledgeKeys([place.knowledge], value == 1 ? KnowledgeAction.Learn : KnowledgeAction.Unlearn, 1);
             return;

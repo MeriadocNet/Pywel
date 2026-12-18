@@ -10,13 +10,10 @@ internal static class KnowledgeGroups
     public static void Export(GameFiles game, Dictionary<string, string> texts, Dictionary<string, string> english,
         Dictionary<uint, string> names, string output, JsonSerializerOptions json)
     {
-        // The editor exposes base-game journal entries only, irrespective of
-        // which expansion files are installed or which keys a save has learned.
-        Dictionary<uint, ClientRecord> Base(string name) =>
-            ClientTables.Records(game.Tables(name).Where(layer => layer.Tag == ""));
-        var records = Base("knowledgeinfo");
+        // DLC groups can replace an existing parent as well as add new leaves.
+        var records = ClientTables.Records(game.Tables("knowledgeinfo"));
         var nodes = new Dictionary<uint, Node>();
-        foreach (var (id, row) in Base("knowledgegroupinfo"))
+        foreach (var (id, row) in ClientTables.Records(game.Tables("knowledgegroupinfo")))
         {
             var r = new ClientReader(row.Bytes, row.Prefix);
             var flags = r.Take(4);

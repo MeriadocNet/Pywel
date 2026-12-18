@@ -95,12 +95,14 @@ Save("knowledge", knowledge);
 Save("knowledge-en", knowledgeEn);
 KnowledgeGroups.Export(game, knowledgeText, knowledgeTextEn, knowledge, output, json);
 if (onlyKnowledge) return 0;
+Save("characters", NpcCatalog.Read(game, Texts("character"), Texts("character", true), Clean));
 
 var factionNodes = Records("factionnode");
 Save("royal", RoyalCatalog.Read(game));
 Save("strongholds", StrongholdCatalog.Build(game));
 Save("research", ResearchCatalog.Read(factionNodes, knowledge, Texts("faction"), Texts("faction", true), Clean));
 Save("kuku", KukuCatalog.Read(game));
+Save("dlc-manuals", KukuCatalog.Manuals(game));
 
 // Match only unique, literal field names and island identifiers. Housing
 // and HyperSpace entries use different identifiers and stay unlinked.
@@ -132,7 +134,7 @@ foreach (var (_, layer) in game.Misc("levelgimmicksceneobjectinfo_misc"))
             r.Take(29);
             for (int p = r.Count(); p > 0; p--) r.SkipText();
             string? code = null;
-            if (type == 1000001 && name.StartsWith("AbyssRuins_", StringComparison.Ordinal))
+            if ((type is 1000001 or 1000254) && name.StartsWith("AbyssRuins_", StringComparison.Ordinal))
                 code = "Knowledge_" + name;
             else if (type is 1000008 or 1000114)
             {

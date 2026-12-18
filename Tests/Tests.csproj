@@ -10,6 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../vendor/src/CDSE.Core/CDSE.Core.csproj" />
-    <Compile Include="../Editor/*.cs" Exclude="../Editor/Program.cs" />
+    <Compile Include="../Editor/*.cs" Exclude="../Editor/Program.cs;../Editor/GameGuard.cs" />
   </ItemGroup>
 </Project>

@@ -40,6 +40,7 @@ internal static class RangeTravel
             throw new InvalidDataException(Lang.Pick("地图标记目录格式无效。", "Invalid map marker catalog format."));
         foreach (var entry in points.RootElement.EnumerateObject())
         {
+            if (DlcContent.Hidden && DlcContent.Shared.Scenes.Contains(entry.Name)) continue;
             var row = entry.Value;
             if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 4 ||
                 row[0].ValueKind != JsonValueKind.Number || !row[0].TryGetInt32(out int group))
@@ -144,9 +145,10 @@ internal static class RangeTravel
 
     public static void Apply(SaveDocument d, JsonElement a, string home)
     {
+        var extent = new MapExtent(!DlcContent.Hidden);
         if (a.ValueKind != JsonValueKind.Object ||
-            !a.TryGetProperty("x", out var vx) || !Coordinate(vx, out double x) || x is < -13550 or > -1550 ||
-            !a.TryGetProperty("z", out var vz) || !Coordinate(vz, out double z) || z is < -7700 or > 4300)
+            !a.TryGetProperty("x", out var vx) || !Coordinate(vx, out double x) || x < extent.West || x > extent.East ||
+            !a.TryGetProperty("z", out var vz) || !Coordinate(vz, out double z) || z < extent.South || z > extent.North)
             throw new InvalidDataException(Lang.Pick("请选择地图范围内的位置。", "Select a location within the map."));
         if (!a.TryGetProperty("radius", out var size) || size.ValueKind != JsonValueKind.Number ||
             !size.TryGetInt32(out int radius) || radius is not (50 or 100 or 250 or 500))

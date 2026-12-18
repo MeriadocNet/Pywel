@@ -61,7 +61,7 @@ try {
     $temp = Join-Path $staging 'binary.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $temp, [IO.Compression.CompressionLevel]::Optimal, $false)
     Copy-Item -LiteralPath $temp -Destination $archive -Force
-    Get-FileHash -LiteralPath $archive,$source -Algorithm SHA256 |
+    Get-FileHash -LiteralPath $archive,$source,(Join-Path $dist 'README.md') -Algorithm SHA256 |
         ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
         Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
     Get-Item -LiteralPath $archive | Select-Object FullName,Length

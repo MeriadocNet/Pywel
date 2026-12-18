@@ -8,6 +8,10 @@
 .map-query input{background:transparent;border:0;flex:1;font-size:13px;height:38px}
 .map-query input:focus{box-shadow:none}
 .map-query:focus-within{border-color:#947b50}
+.map-expansion{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#d5c6aa;margin:9px 0 -4px}
+.map-expansion label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.map-expansion input{margin:0;accent-color:var(--gold)}
+.map-expansion button{height:25px;padding:0 2px;gap:5px;font-size:12px;color:#92cfdc}
 .map-switch{margin-top:13px;padding:3px;display:flex;border:1px solid #333537;background:#151719;border-radius:6px}
 .map-switch button{flex:1;min-width:0;font-size:13px;border:0;height:29px;color:#a8a9a9;background:transparent}
 .map-switch .active{background:#393732;color:#f2d698;box-shadow:0 1px 3px #0003}

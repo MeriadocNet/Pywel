@@ -18,3 +18,7 @@ node_modules/
 /world/*.json
 /vendor/resources/data/*.json
 /CrimsonDesertEditor.exe
+/CrimsonDesertEditor-*.exe
+/expansion/
+/pywel-assets.json
+/pywel-mode.txt

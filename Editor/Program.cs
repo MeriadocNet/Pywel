@@ -19,8 +19,18 @@ internal static class Program
             while (root != null && !File.Exists(Path.Combine(root.FullName, "ui", "index.html"))) root = root.Parent;
             if (root == null) throw new FileNotFoundException(Lang.Pick("找不到 ui 文件夹。请将程序与界面和数据文件放在一起。", "The ui folder is missing. Keep the executable, interface and data folders together."));
             if (!LocalAssets.Ready(root.FullName) && !PrepareLocalFiles(root.FullName)) return;
-            DlcContent.Hidden = true;
-            Application.Run(new EditorWindow(root.FullName,args.FirstOrDefault()));
+            var home = root.FullName;
+            bool available = LocalAssets.Installed(home)!.HasDlc;
+            string? path = args.FirstOrDefault();
+            while (true)
+            {
+                bool dlc = LocalAssets.UseDlc(home, available);
+                DlcContent.Hidden = !dlc;
+                using var window = new EditorWindow(home, path, dlc, available);
+                Application.Run(window);
+                if (!window.Restart) break;
+                path = window.Reopen;
+            }
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, Lang.Pick("红色沙漠 · 存档编辑器", "Crimson Desert · Save Editor"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
@@ -34,7 +44,9 @@ internal static class Program
             Description = Lang.Pick("初次使用，请选择红色沙漠游戏安装目录（含 0008 和 bin64 的文件夹）。仅在本机读取游戏资源。", "Select the Crimson Desert folder containing 0008 and bin64. Game data is processed locally."),
             UseDescriptionForTitle = true, ShowNewFolderButton = false
         };
-        while (true)
+        var existing = LocalAssets.Installed(home);
+        if (existing != null) picker.SelectedPath = existing.game;
+        while (existing == null)
         {
             if (picker.ShowDialog() != DialogResult.OK) return false;
             if (File.Exists(Path.Combine(picker.SelectedPath, "0008", "0.pamt"))) break;
@@ -94,17 +106,21 @@ internal sealed class EditorWindow : Form
     readonly Session session;
     readonly WebView2 view;
     readonly string home;
+    readonly string assets;
+    public bool Restart { get; private set; }
+    public string? Reopen { get; private set; }
     readonly string? initialPath;
     readonly SemaphoreSlim gate = new(1);
     string[] paths = [];
     bool hasFogPreview;
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public EditorWindow(string home,string? initialPath)
+    public EditorWindow(string home,string? initialPath, bool dlc, bool available)
     {
         this.home = home;
         this.initialPath=initialPath;
-        session = new(home);
+        assets = LocalAssets.Root(home, dlc);
+        session = new(assets, backupHome: home, dlcAvailable: available);
         Text = Language.Title;
         MinimumSize = new Size(980, 650);
         StartPosition = FormStartPosition.CenterScreen;
@@ -143,7 +159,7 @@ internal sealed class EditorWindow : Form
             core.Settings.AreHostObjectsAllowed=false;
             core.SetVirtualHostNameToFolderMapping("pywel.local",Path.Combine(home,"ui"),CoreWebView2HostResourceAccessKind.DenyCors);
             foreach (var part in new[] { "catalog","world" })
-                core.SetVirtualHostNameToFolderMapping(part+".pywel.local",Path.Combine(home,part),CoreWebView2HostResourceAccessKind.Allow);
+                core.SetVirtualHostNameToFolderMapping(part+".pywel.local",Path.Combine(assets,part),CoreWebView2HostResourceAccessKind.Allow);
             core.NavigationStarting += (_,a)=>a.Cancel=a.Uri!=AppUrl;
             core.NewWindowRequested += (_,a)=>a.Handled=true;
             core.WebMessageReceived += Receive;
@@ -179,7 +195,11 @@ internal sealed class EditorWindow : Form
         {
             if (!IsDisposed) view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new {id,error=Explain(error)}));
         }
-        finally { gate.Release(); }
+        finally
+        {
+            gate.Release();
+            if (Restart && !IsDisposed) BeginInvoke(Close);
+        }
     }
 
     static string Explain(Exception ex) => ex.Message switch
@@ -189,6 +209,7 @@ internal sealed class EditorWindow : Form
         "Personal storage is unavailable." => Lang.Pick("此存档尚无可用的个人仓库，请先在游戏中启用仓库并存档。", "Unlock Personal Storage in the game and save before adding items here."),
         "Quantity must be 1–999,999,999." => Lang.Pick("物品总数须在 1 到 999,999,999 之间。", "Quantity must be between 1 and 999,999,999."),
         "This item cannot be added." => Lang.Pick("这个物品不支持直接添加。", "This item cannot be added directly."),
+        "DLC content cannot be added to a game without the DLC installed." => Lang.Pick("请先切换到「未知征途」模式。", "Switch to Charting the Unknown mode first."),
         "SAVE HMAC verification failed." => Lang.Pick("存档签名不匹配，可能已损坏或不是受支持的版本。", "Save signature mismatch. The file may be damaged or unsupported."),
         "This item cannot be more than one here." => Lang.Pick("此位置的物品数量不能超过 1。", "The quantity here cannot exceed one."),
         "Remove Abyss Gear before locking its socket." => Lang.Pick("请先移除对应孔位的阿比斯齿轮。", "Remove the Abyss Gear before closing the socket."),
@@ -201,6 +222,13 @@ internal sealed class EditorWindow : Form
     {
         switch (op)
         {
+            case "setContentMode":
+                if (hasFogPreview || session.Active?.Dirty == true)
+                    throw new InvalidOperationException(Lang.Pick("请先退出迷雾预览并保存当前修改。", "Finish the fog preview and save your changes before switching."));
+                LocalAssets.Select(home, arg.GetProperty("dlc").GetBoolean());
+                Reopen = session.Active?.FileName;
+                Restart = true;
+                return true;
             case "setLanguage":
                 Language.Select(arg.Str("value"));
                 Text = Language.Title;

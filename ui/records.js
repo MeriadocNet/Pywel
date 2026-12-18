@@ -96,16 +96,21 @@ export async function fields(root){
 }
 
 const groupIcons={2:'user-round',8:'shield',6:'map',4:'bird',11:'skull',15:'horse',19:'compass',5:'sprout',9:'boxes',14:'hammer',7:'scroll-text',77:'sparkles',98:'book-open'}
-const library=()=>({group:'all',filter:'all',query:'',page:0,scroll:0,rail:0})
+const library=()=>({group:'all',filter:'all',query:'',page:0,scroll:0,rail:0,dlcOnly:false})
 let kb=library(),opened
 export async function knowledge(root){
   const [levels,names,tree]=await Promise.all([api('knowledge'),json('knowledge'),json('knowledge-groups')])
   if(opened!==state.doc.file.path){kb=library();opened=state.doc.file.path}
-  const {groups,roots,paths}=tree,limits=state.config.levels
+  const dlc=new Set(state.config.dlcKnowledge),limits=state.config.levels
+  const include=k=>!!limits[k]&&(!kb.dlcOnly||dlc.has(k))
+  const groups=Object.fromEntries(Object.entries(tree.groups)
+    .filter(([,g])=>g.members.some(include))
+    .map(([id,g])=>[id,{...g,members:g.members.filter(include),children:g.children.filter(c=>tree.groups[c].members.some(include))}]))
+  const roots=tree.roots.filter(k=>groups[k]),paths=tree.paths
   const all=roots.flatMap(k=>groups[k].members).filter(key=>limits[key])
   const extra=new Map()
   for(const g of state.config.actions)if(placeNames[g.n])for(const k of g.keys)if(!limits[k]&&!extra.has(k))extra.set(k,g.n)
-  const auxiliary=[...extra.keys()]
+  const auxiliary=[...extra.keys()].filter(k=>!kb.dlcOnly||dlc.has(k))
   const count=keys=>keys.reduce((sum,k)=>sum+Number(!!levels[k]),0)
   const totals=keys=>count(keys).toLocaleString(locale())+' / '+keys.length.toLocaleString(locale())
   const title=id=>id==='all'?t('全部知识','All knowledge'):id==='map'?t('其他地图记录','Map records'):groups[id]?.name||t('知识','Knowledge')
@@ -114,6 +119,7 @@ export async function knowledge(root){
   const activeRoot=()=>groups[kb.group]?paths[groups[kb.group].members[0]]?.[0]:kb.group
   root.className='pane knowledge-page'
   root.innerHTML=`<aside><h2>${t('知识图鉴','Knowledge')}</h2><p>${t(`已习得 ${totals(all)} 项`,`Learned ${totals(all)}`)}</p>
+    ${state.config.dlc?`<button class="content-filter" aria-pressed="${kb.dlcOnly}">${icon('waves',16)}${t('仅未知征途','DLC only')}</button>`:''}
     ${entry('all','book-open')}<hr>
     ${roots.map(id=>entry(id,groupIcons[id]||'book-open')).join('')}
     <hr>${entry('map','map-pin')}
@@ -130,6 +136,8 @@ export async function knowledge(root){
     <div class="rows"></div><div class="pages"></div></section>`
   const rows=$('.rows',root),query=$('input',root),sel=$('select',root),rail=$('aside',root)
   const bulk=$('.kb-batch',root)
+  const toggle=$('.content-filter',rail)
+  if(toggle)toggle.onclick=()=>{kb={...library(),dlcOnly:!kb.dlcOnly};return knowledge(root)}
   const operations={
     learn:[t('批量习得','Learn all'),t('仅将未习得的知识设为 1 级，保留已习得的等级。','Set unlearned entries to level 1. Existing levels stay unchanged.')],
     max:[t('升至满级','Max all'),t('包含尚未习得的条目，每项知识分别提升到自己的等级上限。','Raise each entry to its own maximum level, including unlearned entries.')],
@@ -139,11 +147,11 @@ export async function knowledge(root){
     bulk.hidden=id==='map'
     if(bulk.hidden)return
     const members=listFor(id),total=members.length,known=count(members)
-    const scope=chain.length?chain.map(title).join(' › '):title(id)
+    const scope=(kb.dlcOnly?'DLC · ':'')+(chain.length?chain.map(title).join(' › '):title(id))
     const number=n=>n.toLocaleString(locale())
     const counts={learn:total-known,forget:known,max:members.filter(k=>(levels[k]||0)<limits[k]).length}
     const label=$('strong',bulk)
-    label.textContent=title(id)+' · '+number(total)+t(' 项',total===1?' entry':' entries')
+    label.textContent=(kb.dlcOnly?'DLC · ':'')+title(id)+' · '+number(total)+t(' 项',total===1?' entry':' entries')
     label.title=scope
     $('small',bulk).textContent=filtered?t('批量范围不受筛选影响','Filters do not limit this batch'):id==='all'?t('涵盖全部知识大类','All knowledge categories'):groups[id].children.length?t('包含全部下级分类','Includes all subcategories'):t('当前子类的全部条目','All entries in this subcategory')
     for(const b of bulk.querySelectorAll('[data-batch]')){
@@ -156,7 +164,7 @@ export async function knowledge(root){
           <p>${t(`共 ${number(total)} 项知识，将修改 <strong>${number(changed)}</strong> 项。`,`Entries to change: <strong>${number(changed)}</strong> of ${number(total)}. `)}${help}</p>
           <p class="bulk-note">${note}${t('整批修改可一次撤销。','You can undo the entire batch in one step.')}</p>`,
           [['',t('取消','Cancel')],['apply',name,action==='forget'?'bulk-danger':'primary']],'book-open')
-        if(answer==='apply')await change('knowledgeBatch',{group:id,action,total},t(`知识 · ${scope} · ${name}（${number(changed)} 项）`,`Knowledge · ${scope} · ${name} (${number(changed)})`))
+        if(answer==='apply')await change('knowledgeBatch',{group:id,action,total,dlcOnly:kb.dlcOnly},t(`知识 · ${scope} · ${name}（${number(changed)} 项）`,`Knowledge · ${scope} · ${name} (${number(changed)})`))
       }
     }
   }

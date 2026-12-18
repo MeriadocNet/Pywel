@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Editor/MapExtent.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Binary/*.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Archives/*.cs" />
     <PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />

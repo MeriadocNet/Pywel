@@ -1,8 +1,8 @@
 # 帕卫尔本地数据目录
 
-此目录由本机 Steam 版《红色沙漠》构建号 27464221 生成。工具只读取游戏资源，生成目录时不需要任何存档。名称、说明和图标来自本地安装的游戏，相关权利归 Pearl Abyss 所有。请保留在个人电脑上使用。若分享编辑器代码，请排除生成的游戏数据和图标，使用者可以在自己的安装目录中重新提取。
+此目录由本机 Steam 版《红色沙漠》构建号 27471360 生成。工具只读取游戏资源，生成目录时不需要任何存档。名称、说明和图标来自本地安装的游戏，相关权利归 Pearl Abyss 所有。请保留在个人电脑上使用。若分享编辑器代码，请排除生成的游戏数据和图标，使用者可以在自己的安装目录中重新提取。
 
-| 文件 | 本机条数 | 内容 |
+| 文件 | 本体条数 | 内容 |
 | --- | ---: | --- |
 | items.json | 7,073 | 中英文物品名称、说明、分类、堆叠上限、强化上限、插槽数和图标路径 |
 | equipment.json | 1,453 | 按强化等级索引的装备数值、齿轮固定加成和可确认的被动效果等级 |
@@ -18,26 +18,26 @@
 | points.json | 11,219 | 按场景编号和 UUID 索引的地图图层、X、Y、Z 坐标与内部名称 |
 | nexus.json | 259 | 可通过唯一内部标识配对的阿比斯痕迹场景与知识编号 |
 
+## 未知征途 / Charting the Unknown
+
+安装 `dlc_01` 时，`expansion/catalog` 中另存完整合并目录。本体表与 DLC 同编号的记录按 DLC 数据覆盖。两套目录的图标、配方、任务、技能和知识索引分别生成。客户端静态条目多于可直接写入的记录，实际编辑范围由本地目录、CDSE 规则和当前存档共同决定。
+
+| 内容 | 含 DLC 总数 |
+| --- | ---: |
+| 物品 / 装备预览 / 图标 | 8,369 / 1,558 / 6,027 |
+| 任务 / 目标 / 阶段 | 1,227 / 7,531 / 54,830 |
+| 知识名称 / 图鉴条目 | 7,639 / 4,601 |
+| DLC 制作手册 / 有材料信息 | 210 / 108 |
+| 场景 / 痕迹配对 / 据点 | 11,929 / 286 / 1,260 |
+
+`characters.json` 提供 NPC 名称。`dlc-manuals.json` 在本体目录中为空对象。含 DLC 时，研究树使用该文件展示新增制作知识，不创建研究计时器。
+
 ## 重新生成
 
-在包含 Editor、catalog 和 vendor 的项目根目录执行以下 PowerShell 命令。需要 Windows x64 和 .NET 10 SDK。首次还原依赖可能需要联网。将第一行改为本机游戏根目录。脚本先生成到临时目录，仅在成功后更新上述文件。建议先关闭编辑器。
+在项目根目录执行以下命令。需要 Windows x64、.NET 10 SDK 和 PowerShell 7。先关闭编辑器，将游戏路径改为本机安装目录。
 
 ~~~powershell
-$game = 'D:\SteamLibrary\steamapps\common\Crimson Desert'
-.\prepare.ps1 -CoreOnly
-$stage = Join-Path $env:TEMP ("PywelCatalog-" + [Guid]::NewGuid().ToString('N'))
-dotnet run --project .\catalog\tools\Catalog.csproj -c Release -- $game $stage
-if ($LASTEXITCODE -eq 0) {
-    Copy-Item -Path "$stage\*.json" -Destination .\catalog -Force
-    New-Item -Path .\catalog\icons -ItemType Directory -Force | Out-Null
-    Copy-Item -Path "$stage\icons\*.webp" -Destination .\catalog\icons -Force
-}
-~~~
-
-从 1.0.0 升级且已生成其他目录时，可在项目根目录单独更新 `catalog/equipment.json`。将 `$game` 设为本机游戏路径。
-
-~~~powershell
-dotnet run --project .\catalog\tools\Catalog.csproj -c Release -- $game .\catalog --equipment-only
+.\prepare.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\Crimson Desert'
 ~~~
 
 预览表使用物品、状态和增益效果数据。每个物品的数组从强化 +0 开始，空对象表示该等级没有可展示的数值。当前版本的 190 种阿比斯齿轮中，有 107 种可显示固定数值或效果等级，其余使用物品说明或编号。效果等级不能直接换算为百分比。

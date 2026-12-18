@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blank, combine, composite, encodeDelta, originalGrid, stroke } from '../ui/fog-grid.js'
+import { blank, combine, composite, encodeDelta, originalGrid, stroke, setMapExtent, WEST, NORTH, WORLD } from '../ui/fog-grid.js'
 
 const size = 1200 * 1200
 function bitmap(...indices) {
@@ -144,4 +144,27 @@ test('encoded delta matches the save writer across row, chunk and map boundaries
   const delta = Buffer.from(encodeDelta(before, after), 'base64')
   sameBits(delta, bitmap(0, 7, 8, 1200, 95999, 192007, size - 1))
   sameBits(Buffer.from(encodeDelta(before, before), 'base64'), bitmap())
+})
+
+test('DLC crop aligns with the main grid and preserves the last partial encoding chunk', () => {
+  setMapExtent(true)
+  try {
+    assert.deepEqual([WEST, NORTH, WORLD], [-14830, 4940, 21600])
+    const overlay = Buffer.alloc(2184 * 273)
+    const first = 12 * 2184 + 11, last = first + 2159 * 2184 + 2159
+    for (const bit of [first - 1, first, last, last + 1]) overlay[bit >> 3] |= 1 << (bit & 7)
+    const cells = originalGrid(overlay.toString('base64'))
+    assert.equal(cells.length, 583200)
+    assert.equal(cells[0], 1)
+    assert.equal(cells.at(-1), 128)
+    assert.equal(cells.filter(Boolean).length, 2)
+    const painted = blank()
+    stroke(painted, 'remove', 2, {x: 21591, y: 21599})
+    assert.equal(painted.at(-1), 128)
+    const delta = Buffer.from(encodeDelta(painted, cells), 'base64')
+    assert.equal(delta.length, 583200)
+    assert.equal(delta[0], 1)
+    assert.equal(delta.at(-1), 0)
+  } finally { setMapExtent(false) }
+  assert.equal(blank().length, 180000)
 })

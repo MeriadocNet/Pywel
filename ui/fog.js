@@ -1,8 +1,9 @@
-// Fog.Overlay returns a 1,224² bitmap beginning at column 992, row 1200.
+import { SIDE } from './fog-grid.js'
+// Fog.Overlay returns the current map and a halo for the blur.
 // Each bit is a 10-unit square. A set bit means the area is already visible.
 export function fogImage(base64, cover=false) {
   if (!base64) return null
-  const side = 1224
+  const side = SIDE + 24
   const bytes = atob(base64)
   if (bytes.length !== side * side / 8) return null
   function canvas(size) {
@@ -36,10 +37,10 @@ export function fogImage(base64, cover=false) {
   }
   ctx.putImageData(image, 0, 0)
   if(cover)return source
-  const result = canvas(1200)
+  const result = canvas(SIDE)
   const out = result.getContext('2d')
   out.filter = 'blur(1.8px)'
-  // The map's northwest corner lies at grid coordinates (1003.4, 1211.6).
+  // Both crops share this fractional offset within the halo.
   out.drawImage(source, -11.4, -11.6)
   return result
 }

@@ -1,17 +1,30 @@
 // Coordinates in this module are metres east and south of the map's northwest corner.
 // The map edges run through grid cells. The first in-bounds cell centre is (1, 9).
-export const SIDE=1200, CELL=10, WORLD=SIDE*CELL, BYTES=SIDE*SIDE/8
+export const CELL=10
+export let SIDE, WORLD, BYTES, WEST, NORTH
+let pitch
+// Match Editor/MapExtent.cs. Both crops begin at the same offset within a byte.
+export function setMapExtent(dlc){
+  WEST=dlc?-14830:-13550
+  NORTH=dlc?4940:4300
+  SIDE=dlc?2160:1200
+  WORLD=SIDE*CELL
+  pitch=SIDE/8
+  BYTES=SIDE*pitch
+}
+setMapExtent(false)
 export const blank=()=>new Uint8Array(BYTES)
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 export const offsetX=-4, offsetY=4
 
 export function originalGrid(overlay,t=zh=>zh){
   const source=atob(overlay), result=blank()
-  if(source.length!==1224*153)throw Error(t('迷雾数据尺寸不匹配。','The fog data has the wrong dimensions.'))
+  const sourcePitch=pitch+3
+  if(source.length!==(SIDE+24)*sourcePitch)throw Error(t('迷雾数据尺寸不匹配。','The fog data has the wrong dimensions.'))
   for(let row=0,at=0;row<SIDE;row++){
-    // Source begins at (992, 1200). Our first cell is (1003, 1212).
-    let from=(row+12)*153+1
-    for(let j=0;j<150;j++,from++)
+    // Skip 12 rows and 11 bits of halo.
+    let from=(row+12)*sourcePitch+1
+    for(let j=0;j<pitch;j++,from++)
       result[at++]=source.charCodeAt(from)>>>3 | source.charCodeAt(from+1)<<5
   }
   return result
@@ -21,8 +34,9 @@ export function encodeDelta(before,after){
   let s=''
   const chunk=new Uint8Array(12000)
   for(let o=0;o<BYTES;o+=chunk.length){
-    for(let i=0;i<chunk.length;i++)chunk[i]=before[o+i]^after[o+i]
-    s+=String.fromCharCode(...chunk)
+    const count=Math.min(chunk.length,BYTES-o)
+    for(let i=0;i<count;i++)chunk[i]=before[o+i]^after[o+i]
+    s+=String.fromCharCode(...chunk.subarray(0,count))
   }
   return btoa(s)
 }
@@ -47,7 +61,7 @@ export function segment(a,b,radius,visit,points,travel,unknown){
   const y0=Math.max(0,Math.ceil((Math.min(a.y,b.y)-radius-9)/CELL))
   const y1=Math.min(SIDE-1,Math.floor((Math.max(a.y,b.y)+radius-9)/CELL))
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    if(inside(x*CELL+1,y*CELL+9))visit(y*150+(x>>3),1<<(x&7))
+    if(inside(x*CELL+1,y*CELL+9))visit(y*pitch+(x>>3),1<<(x&7))
   }
   if(points)for(const p of points){
     if(!p.done&&inside(p.x,p.y)){
@@ -109,7 +123,7 @@ export function maskRenderer(){
       if(!alpha)continue
       const lum=(pixels[p]*.2126+pixels[p+1]*.7152+pixels[p+2]*.0722)/255
       const ink=l.channel==='alpha'?alpha:alpha*(l.channel==='dark'?1-lum:lum)
-      if(ink>=127.5)bits[y*150+(x>>3)]|=1<<(x&7)
+      if(ink>=127.5)bits[y*pitch+(x>>3)]|=1<<(x&7)
     }
     return bits
   }

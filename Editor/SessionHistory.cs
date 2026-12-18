@@ -69,7 +69,7 @@ internal sealed partial class Session
             using (var writer = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true)) writer.Write(bytes);
             if (packed.Length < size) bytes = packed.ToArray();
         }
-        var counter = op is "add" or "quantity" or "editRegion" ? doc.GeneratedNumber() : null;
+        var counter = op is "add" or "quantity" or "editRegion" or "editDlcProgress" ? doc.GeneratedNumber() : null;
         return new(op, label, lobby, bytes, size, item == null ? null : ItemIdentity.Of(item), target, counter,
             checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
     }

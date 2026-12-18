@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using CDSE.Core.Saves;
 
 namespace Pywel;
@@ -29,11 +28,9 @@ internal sealed partial class Slot
             .Where(id => !Path.Exists(Path.Combine(parent, $"slot{id}"))).ToArray();
     }
 
-    static void RequireGameClosedForNewSlot()
+    void RequireGameClosedForNewSlot()
     {
-        var processes = Process.GetProcessesByName("CrimsonDesert");
-        foreach (var process in processes) process.Dispose();
-        if (processes.Length != 0)
+        if (GameGuard.Running(FileName))
             throw new IOException(Lang.Pick("请先退出游戏再保存至新槽位。也可以先导出副本。", "Close the game before saving to a new slot, or export a copy."));
     }
 

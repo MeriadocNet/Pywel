@@ -1,13 +1,13 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using CDSE.Core.Saves;
 
 namespace Pywel;
 
 /// <summary>Local surface height tiles, in world coordinates. See world/ground.md.</summary>
 internal sealed class Ground(string path)
 {
-    const int Tiles = 24, Edge = 256, TileBytes = Edge * Edge * 2;
-    const int Count = Tiles * Tiles, Header = 8 + (Count + 1) * 4;
+    const int Edge = 256, TileBytes = Edge * Edge * 2;
     internal readonly record struct Point(float X, float Y, float Z, float Relief)
     {
         public float[] Xyz => [X, Y, Z];
@@ -15,27 +15,30 @@ internal sealed class Ground(string path)
 
     public Point Sample(float x, float z)
     {
-        if (!float.IsFinite(x) || !float.IsFinite(z) || x < -13550 || x >= -1550 || z > 4300 || z <= -7700)
+        var extent = new MapExtent(!DlcContent.Hidden);
+        int tilesAcross = extent.GroundTiles, count = tilesAcross * tilesAcross, headerSize = 8 + (count + 1) * 4;
+        if (!extent.Contains(x, z))
             throw new InvalidDataException(Lang.Pick("坐标超出帕卫尔地表范围，请重新选点。", "These coordinates are outside Pywel. Choose another point."));
         if (!File.Exists(path)) throw new InvalidDataException(Lang.Pick("找不到 world/ground.bin，无法自动贴地。", "Cannot snap to ground because world/ground.bin is missing."));
         using var file = File.OpenRead(path);
-        var header = new byte[Header];
+        var header = new byte[headerSize];
         static InvalidDataException Damaged() => new(Lang.Pick("地形高度数据不完整，请检查 world/ground.bin。", "Incomplete terrain data. Check world/ground.bin."));
-        if (file.Length < Header) throw Damaged();
+        if (file.Length < headerSize) throw Damaged();
         file.ReadExactly(header);
         uint Offset(int i) => BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8 + i * 4));
-        if (!header.AsSpan(0, 8).SequenceEqual("PYWELHT1"u8) || Offset(0) != Header || Offset(Count) != file.Length)
+        if (!header.AsSpan(0, 8).SequenceEqual(extent.Dlc ? "PYWELHT2"u8 : "PYWELHT1"u8) ||
+            Offset(0) != headerSize || Offset(count) != file.Length)
             throw Damaged();
 
         // A query needs one tile normally, at most four when the cell crosses tile boundaries.
         Dictionary<int, byte[]> tiles = [];
         double Height(int col, int row)
         {
-            int tile = row / Edge * Tiles + col / Edge;
+            int tile = row / Edge * tilesAcross + col / Edge;
             if (!tiles.TryGetValue(tile, out var raw))
             {
                 uint start = Offset(tile), end = Offset(tile + 1);
-                if (start < Header || end <= start || end > file.Length || end - start > TileBytes + 1024) throw Damaged();
+                if (start < headerSize || end <= start || end > file.Length || end - start > TileBytes + 1024) throw Damaged();
                 var compressed = new byte[end - start];
                 file.Position = start;
                 file.ReadExactly(compressed);
@@ -53,10 +56,10 @@ internal sealed class Ground(string path)
             int at = ((row % Edge) * Edge + col % Edge) * 2;
             short value = BinaryPrimitives.ReadInt16LittleEndian(raw.AsSpan(at));
             if (value == short.MinValue) throw new InvalidDataException(Lang.Pick("这里是水域或缺少地表数据，请选择附近的陆地。", "This point is over water or has no terrain data. Select nearby land."));
-            return value / 20.0;
+            return value / (double)extent.HeightScale;
         }
 
-        double u = ((double)x + 13551) / 2, v = (4301 - (double)z) / 2;
+        double u = ((double)x - extent.West + 1) / 2, v = (extent.North + 1 - (double)z) / 2;
         int i = (int)u, j = (int)v;
         double fx = u - i, fz = v - j;
         int nextX = fx == 0 ? i : i + 1, nextZ = fz == 0 ? j : j + 1;

@@ -7,24 +7,28 @@ using CDSE.Core.Catalogs;
 internal static class KukuCatalog
 {
     internal sealed record Blueprint(uint parent, uint item, uint group, string description, string descriptionEn);
-    private sealed record Recipe(uint item, uint group, string zh, string en, (uint item, ulong count)[] inputs);
-    private const uint Kuku = 145;
+    private sealed record Recipe(uint item, uint group, string zh, string en, Ingredient[] inputs);
+    private sealed record Ingredient(uint key, ulong quantity, bool group);
+    private const uint Kuku = 145, Crafting = 14;
 
-    // The journal category includes entries such as Abyssal Fusion and A.T.A.G.
-    // that do not mention Kuku in their names. Preserve the game's six groups.
-    private static IEnumerable<(uint group, uint key)> Members(Dictionary<uint, ClientRecord> groups)
+    // A crafting manual has a chapter and a subgroup. Both must be visible in the journal.
+    private static IEnumerable<(uint chapter, uint group, uint key)> Members(Dictionary<uint, ClientRecord> groups)
     {
+        var chapters = groups.Where(p => p.Value.Bytes.Span[p.Value.Prefix + 1] == 1 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(p.Value.Bytes.Span[(p.Value.Prefix + 12)..]) == Crafting)
+            .Select(p => p.Key).ToHashSet();
         foreach (var (id, row) in groups)
         {
             var r = new ClientReader(row.Bytes, row.Prefix);
             var flags = r.Take(4);
             r.Take(8);
-            if (r.U32() != Kuku || flags[1] != 1) continue;
+            uint parent = r.U32();
+            if (!chapters.Contains(parent) || flags[1] != 1) continue;
             r.Take(8);
             r.Reference(9, 0x92, id);
             r.Reference(9, 0x94, id, true);
             r.Reference(9, 0x93, id, true);
-            foreach (uint key in r.Array32()) yield return (id, key);
+            foreach (uint key in r.Array32()) yield return (parent, id, key);
         }
     }
 
@@ -33,90 +37,123 @@ internal static class KukuCatalog
         // The localized owner is a hash, not the knowledge key.
         ReadOnlySpan<byte> member = [9, 0x91, 4, 0, 0];
         int i = row.Bytes.Span.IndexOf(member);
-        if (i < row.Prefix || i + 13 > row.Bytes.Length) throw new InvalidDataException("Missing Kuku manual.");
+        if (i < row.Prefix || i + 13 > row.Bytes.Length) throw new InvalidDataException("Missing crafting manual.");
         uint owner = BinaryPrimitives.ReadUInt32LittleEndian(row.Bytes.Span[(i + 5)..]);
         return new ClientReader(row.Bytes, i).Reference(9, 0x491, owner);
     }
 
-    private static (uint item, ulong count)[] Ingredients(ClientRecord recipe, uint key)
+    private static Ingredient[] Ingredients(ClientRecord recipe, uint key, bool kuku)
     {
         var r = new ClientReader(recipe.Bytes, recipe.Prefix);
         r.Take(22);
-        if (r.U32() != key || r.U16() != 205) throw new InvalidDataException("Unexpected Kuku crafting key or tool.");
-        r.Take(4);
+        if (r.U32() != key || (r.U16() == 205) != kuku) throw new InvalidDataException("Unexpected crafting key or tool.");
+        r.SkipText(); // Optional cooking tag.
         // The two pilotable machines have an additional condition and label.
-        int conditions = r.Count(1);
-        if (conditions == 1)
+        if (r.Count(1) == 1)
         {
             r.Take(16);
             r.Reference(0x0d, 0x400d0, BinaryPrimitives.ReadUInt32LittleEndian(recipe.Bytes.Span));
         }
-        var ingredients = new (uint item, ulong count)[r.Count(100)];
-        for (int i = 0; i < ingredients.Length; i++)
+        List<Ingredient> inputs = [];
+        for (int i = r.Count(100); i > 0; i--)
         {
             uint item = r.U32();
             r.Take(8);
-            ulong quantity = r.U64();
+            inputs.Add(new(item, r.U64(), false));
             r.Take(10);
-            if (item == 0 || quantity == 0) throw new InvalidDataException("Invalid Kuku ingredient.");
-            ingredients[i] = (item, quantity);
         }
-        return ingredients;
+        // Some DLC recipes accept any item from a group (grain, shells, etc.).
+        for (int i = r.Count(100); i > 0; i--)
+        {
+            inputs.Add(new(r.U16(), r.U64(), true));
+            r.Take(2);
+        }
+        if (inputs.Count == 0 || inputs.Any(i => i.key == 0 || i.quantity == 0))
+            throw new InvalidDataException($"Invalid ingredient in manual {key}.");
+        return inputs.ToArray();
     }
 
-    public static Dictionary<uint, Blueprint> Read(GameFiles game)
+    private static Dictionary<uint, Recipe> Recipes(GameFiles game, bool kuku)
     {
-        Dictionary<uint, ClientRecord> Table(string name) => ClientTables.Records(game.Tables(name).Take(1));
-        Dictionary<string, string> Labels(string name, bool english) => ClientTables.Strings(game.Read(
-            english ? "0020" : "0032", $"gamedata/stringtable/binary__/{(english ? "eng" : "zho-cn")}/{name}.paloc"));
+        Dictionary<uint, ClientRecord> Table(string name) =>
+            ClientTables.Records(kuku ? game.Tables(name).Take(1) : game.Tables(name));
+        Dictionary<string, string> Labels(string name, bool english)
+        {
+            var result = new Dictionary<string, string>();
+            var layers = game.ReadLayers(english ? "0020" : "0032",
+                $"gamedata/stringtable/binary__/{(english ? "eng" : "zho-cn")}/{name}.paloc");
+            foreach (var (_, layer) in kuku ? layers.Take(1) : layers)
+                foreach (var pair in ClientTables.Strings(layer)) result[pair.Key] = pair.Value;
+            return result;
+        }
         var groups = Table("knowledgegroupinfo");
-        if (groups[Kuku].Name != "KnowledgeGroup_CraftingRecipe_Kuku")
-            throw new InvalidDataException("Unknown Kuku journal group.");
+        if (groups[Kuku].Name != "KnowledgeGroup_CraftingRecipe_Kuku" || groups[Crafting].Name != "KnowledgeGroup_CraftingRecipe")
+            throw new InvalidDataException("Unknown crafting journal group.");
         var knowledge = Table("knowledgeinfo");
+        // A DLC chapter may contain many base manuals. Only take newly introduced keys.
+        var baseKeys = kuku ? null : ClientTables.Records(game.Tables("knowledgeinfo").Take(1)).Keys.ToHashSet();
         var recipes = Table("multichangeinfo").Values.ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
         var items = Table("iteminfo").ToDictionary(p => p.Value.Name, p => p.Key, StringComparer.OrdinalIgnoreCase);
         var zh = Labels("knowledge", false);
         var en = Labels("knowledge", true);
         var itemZh = Labels("item", false);
         var itemEn = Labels("item", true);
-        var references = new Regex(@"\{StaticInfo:MultiChange:([A-Za-z0-9_]+)(?::1)?\}");
+        var groupZh = Labels("itemgroup", false);
+        var groupEn = Labels("itemgroup", true);
+        var references = new Regex(@"\{StaticInfo:MultiChange:([A-Za-z0-9_]+)(?::1)?\}", RegexOptions.IgnoreCase);
         var rows = new Dictionary<uint, Recipe>();
-        foreach (var (group, key) in Members(groups))
+        foreach (var (chapter, group, key) in Members(groups))
         {
+            if (kuku ? chapter != Kuku : baseKeys!.Contains(key)) continue;
             var row = knowledge[key];
             if (row.Bytes.Span[row.Prefix] != 1) continue;
             string label = DescriptionId(row);
             string code = references.Match(zh[label]).Groups[1].Value;
-            if (code == "" || references.Match(en[label]).Groups[1].Value != code)
-                throw new InvalidDataException($"Missing or mismatched Kuku recipe {key}.");
-            var recipe = recipes.GetValueOrDefault(code + "_0") ?? recipes[code];
-            var inputs = Ingredients(recipe, key);
-            string Describe(string text, Dictionary<string, string> names, string separator)
+            if ((kuku && code == "") || references.Match(en[label]).Groups[1].Value != code)
+                throw new InvalidDataException($"Missing or mismatched crafting reference {key}.");
+            // Building guides and quest blueprints can have prose but no crafting recipe.
+            Ingredient[] inputs = code == "" ? [] : Ingredients(recipes.GetValueOrDefault(code + "_0") ?? recipes[code], key, kuku);
+            string Describe(string text, Dictionary<string, string> names, Dictionary<string, string> categories, string separator)
             {
-                string Name(uint item) => names[(((ulong)item << 32) | 0x70).ToString(CultureInfo.InvariantCulture)];
-                string materials = string.Join(separator, inputs.Select(i => $"{Name(i.item)} × {i.count}"));
+                static string Id(uint key, uint field) => (((ulong)key << 32) | field).ToString(CultureInfo.InvariantCulture);
+                string Name(Ingredient i) => i.group ? categories[Id(i.key, 0x80)] : names[Id(i.key, 0x70)];
+                string materials = string.Join(separator, inputs.Select(i => $"{Name(i)} × {i.quantity}"));
                 text = references.Replace(text, _ => materials);
                 text = Regex.Replace(text, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
                 text = Regex.Replace(text, @"\{[^{}]*#([^{}]*)\}", "$1");
                 text = Regex.Replace(text, @"\{StaticInfo:Item:([A-Za-z0-9_]+)\}",
-                    match => Name(items[match.Groups[1].Value]), RegexOptions.IgnoreCase);
+                    match => names[Id(items[match.Groups[1].Value], 0x70)], RegexOptions.IgnoreCase);
                 return Regex.Replace(text, "<[^>]+>", "").Trim();
             }
-            // A mount is not an inventory item. Leave its item key unset.
             rows.Add(key, new(items.GetValueOrDefault(code), group,
-                Describe(zh[label], itemZh, "、"), Describe(en[label], itemEn, ", "), inputs));
+                Describe(zh[label], itemZh, groupZh, "、"), Describe(en[label], itemEn, groupEn, ", "), inputs));
         }
+        if (kuku && rows[1000083].item != items["Item_Kuku_Pot"])
+            throw new InvalidDataException("Invalid Kuku Pot item.");
+        return rows;
+    }
 
+    public static Dictionary<uint, Blueprint> Manuals(GameFiles game)
+    {
+        if (game.Dlcs.Length == 0) return [];
+        // Classify by the journal rather than inventing timed research dependencies.
+        return Recipes(game, false).ToDictionary(p => p.Key, p =>
+            new Blueprint(0, p.Value.item, p.Value.group, p.Value.zh, p.Value.en));
+    }
+
+    public static Dictionary<uint, Blueprint> Read(GameFiles game)
+    {
+        var rows = Recipes(game, true);
         // Edges represent consumed Kuku products, not timed faction research.
         var sources = rows.Where(p => p.Value.item != 0).ToDictionary(p => p.Value.item, p => p.Key);
         var result = new Dictionary<uint, Blueprint>();
         foreach (var (key, recipe) in rows)
         {
-            uint parent = recipe.inputs.Where(i => sources.ContainsKey(i.item))
-                .Select(i => sources[i.item]).Distinct().SingleOrDefault();
+            uint parent = recipe.inputs.Where(i => !i.group && sources.ContainsKey(i.key))
+                .Select(i => sources[i.key]).Distinct().SingleOrDefault();
             result.Add(key, new(parent, recipe.item, recipe.group, recipe.zh, recipe.en));
         }
-        if (result.Values.Where(b => b.parent == 0).SingleOrDefault()?.item != items["Item_Kuku_Pot"])
+        if (result.Where(p => p.Value.parent == 0).SingleOrDefault().Key != 1000083)
             throw new InvalidDataException("Invalid Kuku Pot recipe root.");
         return result;
     }

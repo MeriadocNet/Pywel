@@ -10,6 +10,7 @@ DlcContent.Hidden = true;
 var sources = Slot.Find();
 if (sources.Length == 0) throw new FileNotFoundException("No installed Crimson Desert slots found.");
 var temp = Directory.CreateTempSubdirectory("Pywel-tests-");
+GameGuard.TestDirectory = temp.FullName;
 try
 {
     string? chosen = null;
@@ -48,6 +49,24 @@ try
     }
     if (chosen == null) throw new InvalidOperationException("Need a main-world save with a spare backpack slot and two free storage slots.");
     ExerciseRealm(chosen, temp.FullName);
+    var home = Path.GetFullPath(Path.Combine(WorldFolder(), ".."));
+    var dlcHome = LocalAssets.Root(home, true);
+    if (LocalAssets.Installed(home)?.HasDlc == true)
+    {
+        Check(LocalAssets.Ready(home), "complete base and expansion resources");
+        try
+        {
+            DlcContent.Hidden = false;
+            var path = Path.Combine(chosen, "save.save");
+            var progress = new Session(dlcHome, backupHome: temp.FullName);
+            progress.Open(path);
+            DlcProgressTests.Run(progress);
+            TechDlcTests.Run(chosen, temp.FullName, dlcHome);
+            MapDlcTests.Run(path, dlcHome);
+            ContentModeTests.Run(path, home, dlcHome, temp.FullName);
+        }
+        finally { DlcContent.Hidden = true; }
+    }
     ExerciseSkills(chosen, temp.FullName);
     ExerciseSlotStamp(chosen, temp.FullName);
     ExerciseNewSlot(chosen, temp.FullName);

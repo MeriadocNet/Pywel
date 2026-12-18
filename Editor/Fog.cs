@@ -11,12 +11,10 @@ internal static class Fog
     const string Block = "FogSaveData";
     const int Side = 3488, Pitch = Side / 8, Total = Side * Pitch;
     const int Cell = 10, West = -23584, North = 16416;
-    const int MinX = -13550, MaxX = -1550, MinZ = -7700, MaxZ = 4300;
+    static MapExtent Extent => new(!DlcContent.Hidden);
     const int Stride = 64;
     // Only cells whose centres lie inside the map are writable. The larger
     // Overlay crop includes a halo for rendering and is not the editing mask.
-    const int MaskLeft = 1003, MaskTop = 1212, MaskSide = 1200;
-    const int MaskPitch = MaskSide / 8, MaskBytes = MaskPitch * MaskSide;
     const int TravelGroup = 21;
 
     sealed record Grid(byte[] Bits, SaveField Jumps, SaveField Codes, SaveField Lengths);
@@ -67,7 +65,8 @@ internal static class Fog
     {
         if (Read(doc.blob, doc.Layout) is not { } grid) return null;
         // A byte-aligned crop with a halo for the blur in ui/fog.js.
-        const int left = 992, top = 1200, width = 1224, bytes = width / 8;
+        var extent = Extent;
+        int left = extent.MaskLeft - 11, top = extent.MaskTop - 12, width = extent.MaskSide + 24, bytes = width / 8;
         var crop = new byte[width * bytes];
         for (int y = 0; y < width; y++)
             grid.Bits.AsSpan((top + y) * Pitch + left / 8, bytes).CopyTo(crop.AsSpan(y * bytes));
@@ -129,12 +128,12 @@ internal static class Fog
 
     // A stroke records its footprint and intent. On replay a remove operation still
     // removes fog even if an earlier overlapping stroke has been disabled.
-    static (byte[] Mask, string Mode) DecodeMask(JsonElement request)
+    static (byte[] Mask, string Mode) DecodeMask(JsonElement request, int side)
     {
-        var mask = new byte[MaskBytes];
+        var mask = new byte[side * side / 8];
         if (request.ValueKind == JsonValueKind.Object && request.TryGetProperty("mask", out var packed))
         {
-            if (packed.ValueKind != JsonValueKind.String || packed.GetString()!.Length > 250000 ||
+            if (packed.ValueKind != JsonValueKind.String || packed.GetString()!.Length > mask.Length * 4 / 3 + 10000 ||
                 !packed.TryGetBytesFromBase64(out var data) || !request.TryGetProperty("mode", out var mode) ||
                 mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("invert" or "remove" or "add"))
                 throw new InvalidDataException(Lang.Pick("无效的迷雾笔迹或操作。", "Invalid fog stroke or action."));
@@ -145,16 +144,18 @@ internal static class Fog
             return (mask,mode.GetString()!);
         }
         if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty("toggle", out var toggle) ||
-            toggle.ValueKind != JsonValueKind.String || toggle.GetString() is not { Length: MaskBytes / 3 * 4 } text ||
-            !Convert.TryFromBase64String(text, mask, out int size) || size != MaskBytes)
-            throw new InvalidDataException(Lang.Pick("迷雾选区格式错误，需要 1200 × 1200 位的地图遮罩。", "Invalid fog selection. A 1200 × 1200 bit mask is required."));
+            toggle.ValueKind != JsonValueKind.String || toggle.GetString() is not string text || text.Length != mask.Length / 3 * 4 ||
+            !Convert.TryFromBase64String(text, mask, out int size) || size != mask.Length)
+            throw new InvalidDataException(Lang.Pick($"迷雾选区格式错误，需要 {side} × {side} 位的地图遮罩。", $"Invalid fog selection. A {side} × {side} bit mask is required."));
         return (mask, "invert");
     }
 
     /// <summary>Apply one brush stroke or SVG mask and any opted-in travel points as one undoable edit.</summary>
     public static void Edit(SaveDocument doc, JsonElement request)
     {
-        var (mask, mode) = DecodeMask(request);
+        var extent = Extent;
+        int maskPitch = extent.MaskSide / 8;
+        var (mask, mode) = DecodeMask(request, extent.MaskSide);
         var travel = TravelEntries(request);
         string[] stones = request.TryGetProperty("stones", out var ids)
             ? ids.Deserialize<string[]>() ?? throw new InvalidDataException(Lang.Pick("标石列表无效。", "Invalid Abyss Cresset list.")) : [];
@@ -165,14 +166,14 @@ internal static class Fog
         {
             // LSB-first, starting three bits into the first destination byte.
             // Each source byte spans two bytes; outside bits are XORed with zero.
-            const int shift = MaskLeft % 8;
+            int shift = extent.MaskLeft % 8;
             bool altered = false;
-            for (int y = 0; y < MaskSide; y++)
+            for (int y = 0; y < extent.MaskSide; y++)
             {
-                int row = (MaskTop + y) * Pitch + MaskLeft / 8;
-                for (int x = 0; x < MaskPitch; x++)
+                int row = (extent.MaskTop + y) * Pitch + extent.MaskLeft / 8;
+                for (int x = 0; x < maskPitch; x++)
                 {
-                    int bits = mask[y * MaskPitch + x];
+                    int bits = mask[y * maskPitch + x];
                     if (bits == 0) continue;
                     int visible = (grid.Bits[row + x] | grid.Bits[row + x + 1] << 8) >> shift;
                     if (mode == "remove") bits &= ~visible;
@@ -220,23 +221,24 @@ internal static class Fog
 
     public static void Paint(SaveDocument doc, float x, float z, int radius, bool reveal)
     {
-        if (!float.IsFinite(x) || !float.IsFinite(z) || x < MinX || x > MaxX || z < MinZ || z > MaxZ)
+        var extent = Extent;
+        if (!float.IsFinite(x) || !float.IsFinite(z) || x < extent.West || x > extent.East || z < extent.South || z > extent.North)
             throw new ArgumentOutOfRangeException(nameof(x), Lang.Pick("请选择地图范围内的位置。", "Select a location within the map."));
         if (radius is not (50 or 100 or 250 or 500))
             throw new ArgumentOutOfRangeException(nameof(radius), Lang.Pick("迷雾半径应为 50、100、250 或 500。", "Choose a fog radius of 50, 100, 250 or 500."));
         var grid = Read(doc.blob, doc.Layout) ?? throw new InvalidDataException(Lang.Pick("此版本的存档不支持局部迷雾编辑。", "This save version does not support local fog edits."));
         int col = (int)((x - West) / Cell), row = (int)((North - z) / Cell);
-        int extent = radius / Cell + 1;
+        int reach = radius / Cell + 1;
         bool changed = false;
-        for (int j = row - extent; j <= row + extent; j++)
+        for (int j = row - reach; j <= row + reach; j++)
         {
             int cz = North - j * Cell - Cell / 2;
-            if (cz < MinZ || cz > MaxZ) continue;
+            if (cz < extent.South || cz > extent.North) continue;
             double dz = cz - (double)z;
-            for (int i = col - extent; i <= col + extent; i++)
+            for (int i = col - reach; i <= col + reach; i++)
             {
                 int cx = West + i * Cell + Cell / 2;
-                if (cx < MinX || cx > MaxX) continue;
+                if (cx < extent.West || cx > extent.East) continue;
                 double dx = cx - (double)x;
                 if (dx * dx + dz * dz > radius * radius) continue;
                 int mask = 1 << (i & 7);

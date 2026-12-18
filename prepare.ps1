@@ -73,10 +73,42 @@ function Invoke-AssetGenerator([string]$Project, [string]$OutputPath) {
     if ($LASTEXITCODE -ne 0) { throw "$Project failed." }
 }
 
-Invoke-AssetGenerator 'catalog\tools\Catalog.csproj' (Join-Path $PSScriptRoot 'catalog')
-Invoke-AssetGenerator 'catalog\tools-skills\SkillTree.csproj' $PSScriptRoot
-Invoke-AssetGenerator 'world\tools\GroundTiles.csproj' (Join-Path $PSScriptRoot 'world')
-Invoke-AssetGenerator 'world\tools-nodes\Nodes.csproj' (Join-Path $PSScriptRoot 'world')
+function Get-GameTimestamp([string]$File) {
+    $path = Join-Path $game $File
+    if ([IO.File]::Exists($path)) { return [IO.File]::GetLastWriteTimeUtc($path).Ticks }
+    return 0
+}
+function Get-GameProfile {
+    [ordered]@{
+        game = $game
+        tables = Get-GameTimestamp '0008/0.pamt'
+        expansion = Get-GameTimestamp 'dlc/dlc_01/0008/0.pamt'
+        client = Get-GameTimestamp 'bin64/CrimsonDesert.exe'
+    } | ConvertTo-Json -Compress
+}
+$profileJson = Get-GameProfile
+$marker = Join-Path $PSScriptRoot 'pywel-assets.json'
+[IO.File]::Delete($marker)
+$prior = $env:PYWEL_BASE_ONLY
+try {
+    foreach ($mode in 'base','expansion') {
+        if ($mode -eq 'base') {
+            $env:PYWEL_BASE_ONLY = '1'
+            $target = $PSScriptRoot
+        } else {
+            if (!(Get-GameTimestamp 'dlc/dlc_01/0008/0.pamt')) { break }
+            $env:PYWEL_BASE_ONLY = '0'
+            $target = Join-Path $PSScriptRoot 'expansion'
+        }
+        Write-Host "Preparing $mode"
+        Invoke-AssetGenerator 'catalog\tools\Catalog.csproj' (Join-Path $target 'catalog')
+        Invoke-AssetGenerator 'catalog\tools-skills\SkillTree.csproj' $target
+        Invoke-AssetGenerator 'world\tools\GroundTiles.csproj' (Join-Path $target 'world')
+        Invoke-AssetGenerator 'world\tools-nodes\Nodes.csproj' (Join-Path $target 'world')
+    }
+} finally { $env:PYWEL_BASE_ONLY = $prior }
+if ($profileJson -ne (Get-GameProfile)) { throw 'Game files changed during setup. Run prepare.ps1 again.' }
+[IO.File]::WriteAllText($marker, $profileJson)
 $exe = Join-Path $game 'bin64\CrimsonDesert.exe'
 if (Test-Path -LiteralPath $exe -PathType Leaf) {
     try { & (Join-Path $PSScriptRoot 'tools\ImportGameIcon.ps1') -Executable $exe }

@@ -41,6 +41,7 @@ internal static class Estates
 
     static IEnumerable<Group> Businesses(SaveDocument d, SaveDocument.SharedReads shared)
     {
+        if (DlcContent.Hidden) yield break;
         var businesses = d.ReadManagement(shared).Where(s => s.Editable).ToArray();
         if (businesses.Length == 0)
             yield return new("renown", Pick("经营设施 · 知名度", "Business renown"),

@@ -14,6 +14,17 @@ public sealed record KnowledgeCatalog(uint[] Roots, KnowledgeGroup[] Groups, Dic
         if (catalog.ItemPaths.Any(p => p.Value.Length == 0 || p.Value.Any(g => !groups.Contains(g)) ||
             catalog.LevelCounts.GetValueOrDefault(p.Key) is < 1 or > 255))
             throw new InvalidDataException("Incomplete knowledge catalog.");
+        // Additional DLC journal entries in client build 27471360. These use
+        // the same one-level trader progress as their peers in the four groups.
+        foreach (var (key, path) in new Dictionary<uint, uint[]>
+        {
+            [1007031] = [2, 204, 2044], [1007032] = [2, 206, 2064], [1007033] = [2, 202, 1714],
+            [1007034] = [2, 218, 2183], [1007035] = [2, 218, 2183]
+        })
+        {
+            catalog.ItemPaths.TryAdd(key, path);
+            catalog.LevelCounts.TryAdd(key, 1);
+        }
         return catalog;
     }
 }

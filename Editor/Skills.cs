@@ -9,6 +9,22 @@ internal static class Skills
     static bool Available(SkillDefinition skill) => skill.Owner is >= 0 and <= 2 &&
         !(DlcContent.Hidden && DlcContent.Shared.Knowledge.Contains(skill.Key));
 
+    // Non-journal knowledge required by the Ascend skills of all three heroes.
+    // Accept only the known keys even when an external catalog has been modified.
+    static readonly uint[] Ascend = [1005960, 1005961, 1005962, 1005963, 1006006,
+        1006007, 1006008, 1006009, 1006010, 1006441];
+
+    static void SharedKnowledge(SaveDocument doc, JsonElement args, uint key, bool learn)
+    {
+        uint[] keys = key == 0 ? Ascend : [key];
+        if (DlcContent.Hidden || keys.Any(k => !Ascend.Contains(k) || !DlcContent.Shared.Knowledge.Contains(k) ||
+            KnowledgeCatalog.Shared.LevelCounts.GetValueOrDefault(k) != 1 || Catalog.ContainsKey(k)) ||
+            !args.TryGetProperty("total", out var count) || count.ValueKind != JsonValueKind.Number ||
+            !count.TryGetInt32(out int total) || total != keys.Length)
+            throw new InvalidDataException(Lang.Pick("极意条件与当前模式或目录不匹配。", "Ascend requirements do not match the current mode or catalog."));
+        doc.EditKnowledgeKeys(keys, learn ? KnowledgeAction.Learn : KnowledgeAction.Unlearn, 1);
+    }
+
     // The game counts innate skills and all grants from learned ranks even when
     // a save has no explicit knowledge row. These are the effective level floors.
     static Dictionary<uint, uint> Floors(SkillState state)
@@ -133,10 +149,15 @@ internal static class Skills
     public static void Apply(SaveDocument doc, JsonElement args)
     {
         uint key = args.Key();
+        string action = args.TryGetProperty("action", out var mode) ? mode.GetString() ?? "" : "level";
+        if (action is "ascendLearn" or "ascendForget")
+        {
+            SharedKnowledge(doc, args, key, action == "ascendLearn");
+            return;
+        }
         if (!Catalog.TryGetValue(key, out var skill) || !Available(skill) || skill.Owner != args.Int("owner"))
             throw new InvalidDataException(Lang.Pick("技能不存在，或不属于所选角色。", "This skill is missing or does not belong to this character."));
         var before = doc.ReadSkills();
-        string action = args.TryGetProperty("action", out var mode) ? mode.GetString() ?? "" : "level";
         if (action == "observe")
         {
             if (skill.Observe == null) throw new InvalidOperationException(Lang.Pick("此技能不支持观察习得。", "This skill cannot be learned through observation."));

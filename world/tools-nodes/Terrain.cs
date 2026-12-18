@@ -6,20 +6,24 @@ using static System.Buffers.Binary.BinaryPrimitives;
 
 // Region labels need original elevation samples, including those under water.
 // The editor's smaller ground.bin rounds heights and excludes water.
-internal sealed class Terrain(GameArchive archive)
+internal sealed class Terrain(GameFiles game)
 {
     private const string Root = "leveldata/rootlevel/terrain";
     private readonly Dictionary<(int X, int Z), (float Offset, float Scale, byte[] Data)> tiles = new();
 
+    private readonly GameArchive[] layers = game.Layers("0015").Reverse().ToArray();
+    private GameArchive Layer(string path) => layers.First(a => a.Index.Entries.ContainsKey(path));
+
     public float Height(int x, int z)
     {
-        int col = (14336 + x) / 2, row = (5120 - z) / 2;
-        int sx = col / 512 - 14, sz = 4 - row / 512;
+        int col = (15360 + x) / 2, row = (5120 - z) / 2;
+        int sx = col / 512 - 15, sz = 4 - row / 512;
         if (!tiles.TryGetValue((sx, sz), out var tile))
         {
             string path = $"{Root}/heighttable/sector_{sx}_{sz}.xml";
-            var meta = XElement.Load(new MemoryStream(archive.Extract(path)));
+            var meta = XElement.Load(new MemoryStream(Layer(path).Extract(path)));
             string Attr(string key) => meta.Attribute(key)?.Value ?? meta.Element(key)?.Value
+                ?? (key == "_sectorIndex" && sx == 0 && sz == 0 ? "0 0" : null)
                 ?? throw new InvalidDataException(path);
             if (Attr("_sectorIndex").Replace(',', ' ') != $"{sx} {sz}") throw new InvalidDataException(path);
             float offset = float.Parse(Attr("_heightOffset"), CultureInfo.InvariantCulture);
@@ -34,6 +38,7 @@ internal sealed class Terrain(GameArchive archive)
 
     private byte[] HeightSamples(string path)
     {
+        var archive = Layer(path);
         var entry = archive.Index.Entries[path];
         if (entry.Crypto != 0 || entry.Compression is not (0 or 1) || entry.CompressedSize is < 128 or > 1_000_000)
             throw new InvalidDataException(path);

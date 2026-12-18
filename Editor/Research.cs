@@ -8,7 +8,7 @@ internal static class Research
 {
     const string Block = "FactionSaveData";
     // The Kuku crafting tree is the journal's recipe group, not a faction node.
-    const uint Kuku = 145, Pot = 1000083;
+    const uint Kuku = 145, Pot = 1000083, Manuals = 14;
     sealed record Recipe(uint parent, uint item, uint group, string description, string descriptionEn);
     sealed record Project(uint Key, uint Id, uint Parent, uint[] Clues, string Description, string DescriptionEn,
         uint Item = 0, uint Group = 0);
@@ -26,7 +26,8 @@ internal static class Research
         var recipes = JsonSerializer.Deserialize<Dictionary<uint, Recipe>>(
             File.ReadAllBytes(Path.Combine(home, "catalog", "kuku.json"))) ?? throw Invalid();
         var members = KnowledgeCatalog.Shared.Groups.Single(g => g.Key == Kuku).Members;
-        if (!recipes.Keys.ToHashSet().SetEquals(members) || recipes[Pot].parent != 0 || trees.ContainsKey(Kuku))
+        if (!recipes.Keys.ToHashSet().SetEquals(members) || recipes[Pot].parent != 0 ||
+            trees.ContainsKey(Kuku) || trees.ContainsKey(Manuals))
             throw Invalid();
         // Sort by material depth, keeping the game's branch order. A recipe can
         // be learned on its own, even if the component came from another source.
@@ -44,11 +45,26 @@ internal static class Research
         foreach (var tree in trees.Values)
         {
             HashSet<uint> earlier = [], ids = [];
-            if (!known.ContainsKey(tree.Location) || tree.Projects.Length == 0) throw Invalid();
+            bool Valid(uint key) => known.ContainsKey(key) &&
+                (!DlcContent.Hidden || !DlcContent.Shared.Knowledge.Contains(key));
+            if (!Valid(tree.Location) || tree.Projects.Length == 0) throw Invalid();
             foreach (var p in tree.Projects)
                 if ((earlier.Count == 0 ? p.Parent != 0 : !earlier.Contains(p.Parent)) ||
-                    !earlier.Add(p.Key) || !ids.Add(p.Id) || p.Id == 0 || !known.ContainsKey(p.Key) ||
-                    p.Clues.Any(c => !known.ContainsKey(c))) throw Invalid();
+                    !earlier.Add(p.Key) || !ids.Add(p.Id) || p.Id == 0 || !Valid(p.Key) ||
+                    p.Clues.Any(c => !Valid(c))) throw Invalid();
+        }
+        if (!DlcContent.Hidden)
+        {
+            // Manuals are a journal hierarchy, never a timed research queue. The root,
+            // chapter and group numbers are navigation keys, not learnable knowledge.
+            var manuals = JsonSerializer.Deserialize<Dictionary<uint, Recipe>>(
+                File.ReadAllBytes(Path.Combine(home, "catalog", "dlc-manuals.json"))) ?? throw Invalid();
+            var expected = known.Where(p => p.Value is [Manuals, _, _] &&
+                DlcContent.Shared.Knowledge.Contains(p.Key)).Select(p => p.Key);
+            if (manuals.Count == 0 || !manuals.Keys.ToHashSet().SetEquals(expected) ||
+                manuals.Any(p => p.Value.group != known[p.Key][2] || p.Value.parent != 0)) throw Invalid();
+            trees.Add(Manuals, new(0, manuals.Select(p => new Project(p.Key, p.Key, known[p.Key][1], [],
+                p.Value.description, p.Value.descriptionEn, p.Value.item, p.Value.group)).ToArray()));
         }
         return trees;
     }
@@ -68,7 +84,7 @@ internal static class Research
                 return f.Present ? checked((uint)f.Scalar(d.blob, type, size)) : 0;
             }
             uint node = Read("_ownerFactionKey", "FactionNodeKey", 4);
-            if (node == Kuku || !trees.ContainsKey(node)) continue;
+            if (node is Kuku or Manuals || !trees.ContainsKey(node)) continue;
             uint id = Read("_researchDataKey", "FactionResearchKey", 4);
             if (id != 0)
                 active.Add(node, new(id, Read("_researchProgress", "uint32", 4),
@@ -82,11 +98,12 @@ internal static class Research
         var trees = Trees(home);
         var active = ActiveProjects(d, trees);
         var learned = d.ReadKnowledge();
-        return trees.OrderBy(t => t.Key == Kuku).ThenBy(t => t.Value.Location).Select(t =>
+        return trees.OrderBy(t => t.Key == Manuals ? 2 : t.Key == Kuku ? 1 : 0).ThenBy(t => t.Value.Location).Select(t =>
         {
             var running = active.GetValueOrDefault(t.Key);
             return new {
-                node = t.Key, kuku = t.Key == Kuku, location = t.Value.Location, discovered = learned.GetValueOrDefault(t.Value.Location) > 0,
+                node = t.Key, kuku = t.Key == Kuku, manuals = t.Key == Manuals,
+                location = t.Value.Location, discovered = learned.GetValueOrDefault(t.Value.Location) > 0,
                 active = running?.Id ?? 0, progress = running?.Progress ?? 0, stopped = running?.Stopped ?? false,
                 projects = t.Value.Projects.Select(p => new {
                     key = p.Key, id = p.Id, parent = p.Parent, clues = p.Clues, item = p.Item, group = p.Group,
@@ -104,8 +121,26 @@ internal static class Research
         uint node = a.Key("node"), key = a.Key();
         var tree = trees.GetValueOrDefault(node) ?? throw Invalid();
         var projects = tree.Projects.ToDictionary(p => p.Key);
-        var active = ActiveProjects(d, trees).GetValueOrDefault(node);
         string action = a.Str("action");
+        if (node == Manuals)
+        {
+            // Resolve the selection here, not from an arbitrary list supplied by the UI.
+            uint[] selected = action switch
+            {
+                "learnOne" or "forgetOne" when projects.ContainsKey(key) => [key],
+                "learnBranch" or "resetBranch" when key != 0 =>
+                    tree.Projects.Where(p => p.Parent == key || p.Group == key).Select(p => p.Key).ToArray(),
+                "learn" or "reset" when key == 0 => projects.Keys.ToArray(),
+                _ => throw Invalid()
+            };
+            if (selected.Length == 0 || !a.TryGetProperty("total", out var total) ||
+                total.ValueKind != JsonValueKind.Number || !total.TryGetInt32(out var count) || count != selected.Length)
+                throw Invalid();
+            d.EditKnowledge(selected.Order(), action is "forgetOne" or "resetBranch" or "reset"
+                ? KnowledgeAction.Unlearn : KnowledgeAction.Learn);
+            return;
+        }
+        var active = ActiveProjects(d, trees).GetValueOrDefault(node);
         if (key != 0 && !projects.ContainsKey(key)) throw Invalid();
         if (node == Kuku && key != 0 && action is "learnOne" or "forgetOne")
         {

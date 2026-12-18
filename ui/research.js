@@ -1,6 +1,7 @@
 import { $, esc, icon, api, json, state, change, confirmBox } from './app.js'
 import { t } from './i18n.js'
 import { kukuTree } from './kuku.js'
+import { manualTree } from './research-manuals.js'
 
 let site, selected, file, zoom=1, includeClues=true
 let sizing
@@ -38,10 +39,10 @@ export async function research(root){
     const tree=trees.find(r=>r.node===site)||trees[0]
     site=tree.node
     const rows=tree.projects, byKey=k=>rows.find(p=>p.key===k)
-    const current=byKey(selected)||rows.find(p=>p.id===tree.active)||rows[0]
+    const current=byKey(selected)||(tree.manuals&&rows.find(p=>p.group===1571))||rows.find(p=>p.id===tree.active)||rows[0]
     selected=current.key
     const nav=`<nav class="rs-sites">${trees.map(r=>`<button data-site="${r.node}" class="${r===tree?'active':''}">
-      <span>${r.kuku?t('嘟嘟鸟系列','Kuku Series'):label(r.location)}</span><small><i style="width:${count(r)/r.projects.length*100}%"></i></small><b>${count(r)} / ${r.projects.length}</b></button>`).join('')}</nav>`
+      <span>${r.manuals?t('DLC 制作手册','DLC Manuals'):r.kuku?t('嘟嘟鸟系列','Kuku Series'):label(r.location)}</span><small><i style="width:${count(r)/r.projects.length*100}%"></i></small><b>${count(r)} / ${r.projects.length}</b></button>`).join('')}</nav>`
     root.onclick=e=>{
       const btn=e.target.closest('[data-site]')
       if(!btn)return
@@ -49,6 +50,12 @@ export async function research(root){
       selected=undefined
       draw()
       $('.rs-view',root)?.scrollTo(0,0)
+    }
+    if(tree.manuals){
+      sizing?.disconnect()
+      root.innerHTML=nav+'<div class="rs-body manuals-body"></div>'
+      manualTree($('.manuals-body',root),tree,current,names,library.groups,items,key=>{selected=key})
+      return
     }
     if(tree.kuku){
       sizing?.disconnect()

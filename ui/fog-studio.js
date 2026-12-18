@@ -1,5 +1,5 @@
 import { $, esc, icon, api, change, dialog, confirmBox, state, toast } from './app.js'
-import { WORLD,blank,clamp,originalGrid,paint,stroke,maskRenderer,composite,previewCanvas,offsetX,offsetY } from './fog-grid.js'
+import { WORLD,WEST,NORTH,blank,clamp,originalGrid,paint,stroke,maskRenderer,composite,previewCanvas,offsetX,offsetY } from './fog-grid.js'
 import { loadMaskSvg } from './mask-svg.js'
 import { t, locale } from './i18n.js'
 
@@ -7,7 +7,7 @@ const fmt=n=>n.toLocaleString(locale())
 const angle=d=>d*Math.PI/180
 const rotated=(x,y,r)=>({x:x*Math.cos(r)-y*Math.sin(r),y:x*Math.sin(r)+y*Math.cos(r)})
 const coord=(v,base,scale)=>clamp((v-base)/scale,0,WORLD)
-async function pack(bytes){
+export async function packFog(bytes){
   const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))
   const data=new Uint8Array(await new Response(stream).arrayBuffer())
   let s=''
@@ -265,7 +265,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     loading=true;panel.inert=true;bar.inert=true;el('apply').disabled=true
     try{
       const steps=batch()
-      for(const step of steps)step.mask=await pack(step.mask)
+      for(const step of steps)step.mask=await packFog(step.mask)
       await change('fogBatch',{steps},summary)
     }finally{loading=false;panel.inert=false;bar.inert=false;if(panel.isConnected)invalidate()}
   })
@@ -470,7 +470,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     stop(e)
     cursor=pointAt(e)
     const g=geometry(),p=world(e,g)
-    $('#coords',root).textContent=p.x>=0&&p.x<WORLD&&p.y>=0&&p.y<WORLD?`X  ${Math.round(p.x-13550)}     Z  ${Math.round(4300-p.y)}`:''
+    $('#coords',root).textContent=p.x>=0&&p.x<WORLD&&p.y>=0&&p.y<WORLD?`X  ${Math.round(p.x+WEST)}     Z  ${Math.round(NORTH-p.y)}`:''
     if(!drag){
       const found=tool==='mask'&&hit(e,g)
       canvas.style.cursor=pan||space?'grab':tool==='brush'?'crosshair':!found?'grab':found.index===4?'crosshair':found.index<0?'move':found.index%2?'nesw-resize':'nwse-resize'

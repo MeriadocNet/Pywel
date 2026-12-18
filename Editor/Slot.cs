@@ -167,7 +167,7 @@ internal sealed partial class Slot
 
     public string Commit(string? restore, out Slot next)
     {
-        if (System.Diagnostics.Process.GetProcessesByName("CrimsonDesert").Length > 0)
+        if (GameGuard.Running(FileName))
             throw new IOException(Lang.Pick("请先退出游戏再写入。也可以先导出副本。", "Close the game before saving, or export a copy."));
         CheckDisk();
         byte[] main;

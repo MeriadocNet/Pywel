@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Editor/MapExtent.cs" />
     <EmbeddedResource Include="../../vendor/resources/data/map_actions.json" LogicalName="map_actions.json" />
     <Compile Include="../../vendor/src/CDSE.Core/Binary/*.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Archives/*.cs" />

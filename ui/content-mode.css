@@ -1,0 +1,28 @@
+#foot #content-mode{color:var(--gold);border:1px solid #574b37;background:#302a22;gap:5px;padding-inline:9px}
+.with-dlc #foot #content-mode{background:#1c3033;color:#9ed8d2;border-color:#345759}
+.content-choice{display:flex;align-items:center;gap:14px;margin:10px 0;border:1px solid var(--line);background:#191c1e;border-radius:6px;padding:15px 16px;color:#b6bec3}
+.content-choice.current{color:#efce92;border-color:#836a40;background:#2c271f}
+.content-choice div{flex:1}
+#modal .content-choice p{margin:4px 0 0;font-size:13px;color:#b6bec3;line-height:1.6}
+#modal .mode-note{font-size:13px;line-height:1.8}
+button.content-filter{flex:none;height:36px;gap:5px;font-weight:600;font-size:12px}
+button.content-filter[aria-pressed=true]{background:#203639;color:#a1ddd7;border-color:#467371}
+.with-dlc #tabs button{padding-inline:clamp(8px, .8vw, 17px);letter-spacing:0}
+@media(max-width:1590px){
+ .with-dlc #tools .out span{display:none}
+ .with-dlc #top{gap:12px;padding-inline:12px}
+}
+@media(max-width:1500px){
+ .with-dlc #brand>div{display:none}
+ .with-dlc #brand{min-width:0}
+ .with-dlc #tabs{gap:0}
+ .with-dlc #tabs button{padding-inline:8px;font-size:14px;gap:5px}
+ #foot{gap:5px;padding:0 10px}
+ #foot .sep,#foot #version-label{display:none}
+}
+@media(max-width:1160px){
+ .with-dlc #tabs button svg{display:none}
+ #foot .game-date svg{display:none}
+ #foot button{font-size:12px;padding-inline:4px}
+ #foot .slot{font-size:12px}
+}

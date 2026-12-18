@@ -6,6 +6,7 @@ import {journal} from './journal.js'
 import {skills} from './skills.js'
 import {research} from './research.js'
 import {realm} from './realm.js'
+import {dlcProgress} from './dlc-progress.js'
 import {fields, knowledge, pathTo} from './records.js'
 import {pickSlot, slotName, slotTitle} from './slots.js'
 
@@ -19,7 +20,7 @@ const modes={
   atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],
   bag:['背包','backpack',bag,'Inventory'],knowledge:['知识','book-open',knowledge,'Knowledge'],
   skills:['技能树','network',skills,'Skills'],research:['研究树','flask-conical',research,'Research'],
-  realm:['领地','castle',realm,'Territory'],fields:['全部字段','database',fields,'All Fields']
+  realm:['领地','castle',realm,'Territory'],dlcProgress:['未知征途','waves',dlcProgress,'DLC'],fields:['全部字段','database',fields,'All Fields']
 }
 const requests=new Map(), cache=new Map()
 let next=0, timeout, switching=false
@@ -88,6 +89,24 @@ async function switchLanguage(){
     await render()
   }finally{busy(false)}
 }
+async function contentMode(){
+  if(switching || modal.open || $('#slot-picker').open)return
+  if(state.fogEdit)return fogWarning()
+  const {dlc,dlcAvailable}=state.config
+  const base=t('仅本体','Base game'),expansion=t('未知征途','Charting the Unknown')
+  const notice=!dlcAvailable?t('未检测到「未知征途」资源。安装 DLC 后，重新打开编辑器即可更新目录。','Charting the Unknown files were not found. After installing the expansion, reopen the editor to refresh the catalogs.'):
+    state.doc?.dirty?t('请先保存或撤销尚未写入的修改。','Save or undo your changes before switching modes.'):
+    t('切换后会重新打开当前存档，并清空本次会话的操作记录。切换模式不会写入存档。','Switching reopens the current save and clears session history. It does not write to your save.')
+  const card=(active,title,subtitle,glyph)=>`<div class="content-choice ${active?'current':''}">${icon(glyph,22)}<div><b>${title}</b><p>${subtitle}</p></div>${active?icon('check',18):''}</div>`
+  const answer=await dialog(t('游戏内容','Game content'),
+    card(!dlc,base,t('适合没有安装 DLC 的游戏或本体存档。','Use the original map and base game catalogs.'),'map')+
+    card(dlc,expansion,t('含本体及扩展的海域、任务、物品、技能与建造进度。','Includes the base game, new seas, quests, items, skills and housing.'),'waves')+
+    `<p class="mode-note">${notice}</p>`,
+    dlcAvailable&&!state.doc?.dirty?[['',t('取消','Cancel')],['switch',dlc?t('切换至本体','Use base game'):t('切换至未知征途','Use DLC'),'primary']]:[['',t('关闭','Close')]],'layers')
+  if(answer!=='switch')return
+  busy(true)
+  try {await api('setContentMode',{dlc:!dlc})}catch(e){busy(false);throw e}
+}
 function brand(){
   document.title=t('红色沙漠存档编辑器','Crimson Desert Save Editor')
   $('#brand>div').innerHTML=t('红色沙漠<small>CRIMSON DESERT</small>','Crimson Desert<small>SAVE EDITOR</small>')
@@ -96,7 +115,9 @@ function brand(){
 function chromeUI(){
   const s=state.doc
   brand()
-  $('#tabs').innerHTML=Object.entries(modes).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${!s?'disabled':''}>${icon(img,19)}${t(name,en)}</button>`).join('')
+  const dlc=state.config?.dlc===true
+  document.body.classList.toggle('with-dlc',dlc)
+  $('#tabs').innerHTML=Object.entries(modes).filter(([key])=>key!=='dlcProgress'||dlc).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${!s?'disabled':''}>${icon(img,19)}${t(name,en)}</button>`).join('')
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
   $('#tools').innerHTML=`<button id="language" title="${t('Switch to English','切换至简体中文')}" aria-label="${t('Switch to English','切换至简体中文')}">${icon('languages',16)}${t('EN','中文')}</button>
    <button id="undo" class="ghost" title="${t('撤销','Undo')}  Ctrl+Z" ${!s?.canUndo?'disabled':''}>${icon('undo-2')}</button>
@@ -117,6 +138,11 @@ function chromeUI(){
   <i class="spacer"></i><button id="history" class="ghost ${s.dirty?'modified':'pristine'}">${icon('history',15)}${t('操作记录','History')} ${s.history?.length||0}${s.dirty?t(' · 待写入',' · Unsaved'):''}</button>
   <button id="backups" class="ghost">${icon('history',16)}${t('备份与恢复','Backups')}</button><i class="sep"></i><span id="version-label">v${s.version}</span>`:'')
   wire('#foot .slot',()=>slots())
+  if(state.config){
+    const label=t('切换游戏内容','Switch game content')
+    $('#foot .slot').insertAdjacentHTML('afterend',`<button id="content-mode" title="${label}" aria-label="${label}">${icon(dlc?'waves':'layers',15)}${dlc?'DLC':t('本体','Base')}${icon('chevron-down',13)}</button>`)
+    wire('#content-mode',contentMode)
+  }
   wire('#foot .game-date',stampSlot)
   wire('#backups',backups)
   wire('#history',history)

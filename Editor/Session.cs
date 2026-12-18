@@ -5,7 +5,7 @@ using CDSE.Core.Catalogs;
 
 namespace Pywel;
 
-internal sealed partial class Session(string home, string? worldFolder = null)
+internal sealed partial class Session(string home, string? worldFolder = null, string? backupHome = null, bool dlcAvailable = false)
 {
     readonly Ground ground = new(Path.Combine(worldFolder ?? Path.Combine(home, "world"), "ground.bin"));
     public Slot? Active { get; private set; }
@@ -16,7 +16,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
 
     public object Open(string path)
     {
-        Slot next = new(path, home);
+        Slot next = new(path, backupHome ?? home);
         Active = next;
         Revision++;
         edits.Clear();
@@ -171,6 +171,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 var surface = Surface(arg);
                 return new { y = surface.Y, relief = surface.Relief };
             case "journal": return Journal.Read(Doc);
+            case "dlcProgress": return DlcProgress.Read(Doc, arg);
             case "questPath": return Journal.PathFor(Doc, arg.Str("kind"), arg.Key());
             case "checkpoint":
                 var (plan, block) = QuestRecovery.Plan(Doc.ReadQuestJournal(), arg.Action(), arg.Key("quest"), arg.Key());
@@ -209,17 +210,25 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             case "regionStats": return RegionStats.Read(Doc);
             case "skillBatchPreview": return Skills.Preview(Doc, arg);
             case "config":
+                var dlc = DlcContent.Shared;
+                bool enabled = !DlcContent.Hidden;
                 var availableItems = ReadKeys("items").Where(ItemRules.CanAdd).ToArray();
                 return new
                 {
+                    dlc = enabled, dlcAvailable = dlcAvailable || enabled,
+                    dlcItems = dlc.Items, dlcKnowledge = dlc.Knowledge,
+                    dlcQuests = dlc.Quests, dlcMissions = dlc.Missions,
+                    dlcStages = enabled || dlcAvailable ? ExpansionStages() : [],
+                    dlcScenes = enabled ? MapAction.All.SelectMany(a => a.Scenes).Where(dlc.Scenes.Contains).Distinct().ToArray() : [],
                     addable = availableItems,
                     customizable = availableItems.Where(ItemRules.CanCustomize).ToArray(),
                     actions = MapAction.All.Select((a, n) => new { n, a.Mode, keys = a.CountKeys ?? a.Keys }),
                     levels = KnowledgeCatalog.Shared.LevelCounts.Where(p=>KnowledgeCatalog.Shared.ItemPaths.ContainsKey(p.Key) &&
-                        !DlcContent.Shared.Knowledge.Contains(p.Key)).ToDictionary(),
-                    skills = SkillCatalog.Shared.Skills.Keys,
-                    challenge = ChallengeCatalog.Completion.Roots.Where(k => !DlcContent.Shared.Missions.Contains(k)),
-                    journal = QuestCatalog.Shared.Missions.Keys
+                        (enabled || !dlc.Knowledge.Contains(p.Key))).ToDictionary(),
+                    skills = SkillCatalog.Shared.Skills.Keys.Where(k => enabled || !dlc.Knowledge.Contains(k)),
+                    challenge = ChallengeCatalog.Completion.Roots.Where(k => enabled || !dlc.Missions.Contains(k)),
+                    journal = QuestCatalog.Shared.Missions.Values.Where(m => enabled ||
+                        !dlc.Missions.Contains(m.Key) && !dlc.Quests.Contains(m.Quest)).Select(m => m.Key)
                 };
             case "browse": return Explorer.Browse(Target(arg),arg.Str("path"),arg.Str("query"),arg.Int("page"));
             case "tree": return Explorer.JsonText(Target(arg),arg.Str("path"));
@@ -227,9 +236,20 @@ internal sealed partial class Session(string home, string? worldFolder = null)
         }
     }
 
-    uint[] ReadKeys(string file)
+    uint[] ExpansionStages()
     {
-        using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(home, "catalog", file+".json")));
+        var baseRoot = DlcContent.Hidden ? home : Path.GetDirectoryName(home) ?? "";
+        var original = Path.Combine(baseRoot, "catalog", "stages.json");
+        var expanded = Path.Combine(LocalAssets.Root(baseRoot,true), "catalog", "stages.json");
+        return File.Exists(original) && File.Exists(expanded)
+            ? ReadIds(expanded).Except(ReadIds(original)).ToArray() : [];
+    }
+
+    uint[] ReadKeys(string file) => ReadIds(Path.Combine(home, "catalog", file+".json"));
+
+    static uint[] ReadIds(string path)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllBytes(path));
         return json.RootElement.EnumerateObject().Select(p => uint.Parse(p.Name, CultureInfo.InvariantCulture)).ToArray();
     }
 
@@ -256,8 +276,11 @@ internal sealed partial class Session(string home, string? worldFolder = null)
         // Resolve the category in the built-in game catalog. Some groups contain
         // both direct entries and deeper subgroups, independent of UI pagination.
         var catalog = KnowledgeCatalog.Shared;
+        bool dlcOnly = arg.TryGetProperty("dlcOnly", out var scope) && scope.GetBoolean();
+        DlcContent.Refuse(dlcOnly);
         uint[] keys = catalog.ItemPaths.Where(row => (all || row.Value.Contains(id)) &&
-            !DlcContent.Shared.Knowledge.Contains(row.Key)).Select(row => row.Key).Order().ToArray();
+            (dlcOnly ? DlcContent.Shared.Knowledge.Contains(row.Key) :
+                !DlcContent.Hidden || !DlcContent.Shared.Knowledge.Contains(row.Key))).Select(row => row.Key).Order().ToArray();
         if (keys.Length == 0) throw new InvalidDataException(Lang.Pick("此知识分类不存在或没有可编辑的条目。", "This category does not exist or has no editable entries."));
         if (arg.TryGetProperty("total", out var total) && total.GetInt32() != keys.Length)
             throw new InvalidDataException(Lang.Pick("知识目录已变化，请重新打开编辑器并核对分类。", "The knowledge catalog has changed. Reopen the editor and check the category."));
@@ -280,6 +303,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
 
     void Apply(string op, JsonElement a, SaveDocument d, InventoryItem? itemTarget)
     {
+        if (itemTarget != null) DlcContent.Refuse(DlcContent.Shared.Items.Contains(itemTarget.Key));
         InventoryItem Item() => itemTarget ?? throw new InvalidOperationException(Lang.Pick("找不到此物品。", "Item not found."));
         switch (op)
         {
@@ -288,6 +312,11 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
             case "add":
+                if (DlcContent.Shared.Items.Contains(a.Key()))
+                {
+                    DlcContent.Refuse(true);
+                    if (!ReadKeys("items").Contains(a.Key())) throw new InvalidDataException(Lang.Pick("本机未找到该 DLC 物品。", "DLC item missing from the local game files."));
+                }
                 if (ItemRules.WinterFurniture(a.Key()) && !ReadKeys("items").Contains(a.Key()))
                     throw new InvalidOperationException(Lang.Pick("本地游戏目录不包含该庆典家具。", "This festive furniture is missing from the local game catalog."));
                 ushort bag = SaveDocument.InventoryBag;
@@ -312,7 +341,11 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 SetItemField(d, Item(), "_endurance", value); break;
             case "sockets": d.SetUnlockedSockets(Item(), a.Int("value")); break;
             case "gems": d.SetSockets(Item(),a.GetProperty("gems").Deserialize<uint[]>()!); break;
-            case "quest": Journal.Set(d, a.Str("kind"), a.Key(), a.GetProperty("value").GetByte()); break;
+            case "quest":
+                string kind = a.Str("kind");
+                if (DlcContent.Hidden && kind == "stage" && File.Exists(Path.Combine(home,"catalog","stages.json")))
+                    DlcContent.Refuse(!ReadKeys("stages").Contains(a.Key()));
+                Journal.Set(d, kind, a.Key(), a.GetProperty("value").GetByte()); break;
             case "challenge": d.CompleteChallenges([a.Key()]); break;
             case "recover":
                 uint q = a.Key("quest"), m = a.Key();
@@ -330,6 +363,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
             case "editResearch": Research.Apply(d, a, home); break;
             case "editCamp": Camp.Apply(d, a); break;
             case "editEstate": Estates.Apply(d, a); break;
+            case "editDlcProgress": DlcProgress.Apply(d, a); break;
             case "editRoyal": RoyalTrading.Apply(d, a, home); break;
             case "editStronghold": Strongholds.Apply(d, home, a); break;
             case "editRegion": RegionStats.Apply(d, a); break;
@@ -339,7 +373,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 var keys = a.GetProperty("keys").Deserialize<uint[]>();
                 if (landmark is < 4 or > 8 || keys == null || keys.Length == 0 ||
                     keys.Length != keys.Distinct().Count() || keys.Any(k => !MapAction.All[landmark].Keys.Contains(k)
-                        || DlcContent.Shared.Knowledge.Contains(k)))
+                        || DlcContent.Hidden && DlcContent.Shared.Knowledge.Contains(k)))
                     throw new InvalidDataException(Lang.Pick("不支持的遗迹或建筑。", "Unsupported ruin or building."));
                 d.ActivateMapEntries(keys.Select(k => new MapEntry(landmark, Key: k)).ToArray());
                 break;
@@ -350,6 +384,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
                 Fog.Paint(d, a.GetProperty("x").GetSingle(), a.GetProperty("z").GetSingle(), a.Int("radius"), a.GetProperty("reveal").GetBoolean());
                 break;
             case "learn":
+                DlcContent.Refuse(DlcContent.Shared.Knowledge.Contains(a.Key()));
                 var command = a.Str("action") switch {
                     "learn" => KnowledgeAction.Learn, "max" => KnowledgeAction.LearnMaximum,
                     "level" => KnowledgeAction.Level, "forget" => KnowledgeAction.Unlearn,
@@ -393,6 +428,7 @@ internal sealed partial class Session(string home, string? worldFolder = null)
 
     static void ForgetScene(SaveDocument d, string id)
     {
+        DlcContent.Refuse(DlcContent.Shared.Scenes.Contains(id));
         const string name = "DiscoveredLevelGimmickSceneObjectSaveData";
         var list = Fields(d,name).Named("_discoveredLevelGimmickSceneObjectSaveDataList");
         int index = d.Layout.TypeIndex("LevelGimmickSceneObjectElementSaveData");
