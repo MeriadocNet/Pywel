@@ -7,6 +7,18 @@ $dist = Join-Path $root 'dist'
 $project = [xml](Get-Content -Raw -LiteralPath (Join-Path $root 'Editor/Pywel.csproj'))
 $version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version.' }
+$icon = Join-Path $root 'ui/CrimsonDesert.ico'
+$profile = Join-Path $root 'pywel-assets.json'
+if (Test-Path -LiteralPath $profile -PathType Leaf) {
+    $game = (Get-Content -LiteralPath $profile -Raw | ConvertFrom-Json).game
+    $exe = Join-Path $game 'bin64/CrimsonDesert.exe'
+    if (Test-Path -LiteralPath $exe -PathType Leaf) {
+        & (Join-Path $PSScriptRoot 'ImportGameIcon.ps1') -Executable $exe
+    }
+}
+if (!(Test-Path -LiteralPath $icon -PathType Leaf)) {
+    throw 'Missing game icon. Run prepare.ps1 -GamePath or tools/ImportGameIcon.ps1 -Executable before packaging.'
+}
 & (Join-Path $root 'prepare.ps1') -CoreOnly
 & (Join-Path $PSScriptRoot 'PackSource.ps1')
 $scratch = [IO.Directory]::CreateTempSubdirectory('Pywel-release-')
@@ -34,7 +46,7 @@ try {
             } else { Copy-Item -LiteralPath $file.FullName -Destination $dest }
         }
     }
-    Publish-PywelComponent 'Editor/Pywel.csproj' 'Editor' @('-p:PywelPortable=true','-p:PywelPublicRelease=true')
+    Publish-PywelComponent 'Editor/Pywel.csproj' 'Editor' @('-p:PywelPortable=true')
     Publish-PywelComponent 'catalog/tools/Catalog.csproj' 'Catalog'
     Publish-PywelComponent 'catalog/tools-skills/SkillTree.csproj' 'SkillTree'
     Publish-PywelComponent 'world/tools/GroundTiles.csproj' 'GroundTiles'

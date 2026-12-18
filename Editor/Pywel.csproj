@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Pywel</AssemblyName>
-    <ApplicationIcon Condition="'$(PywelPublicRelease)' != 'true' and Exists('../ui/CrimsonDesert.ico')">../ui/CrimsonDesert.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('../ui/CrimsonDesert.ico')">../ui/CrimsonDesert.ico</ApplicationIcon>
     <ApplicationIcon Condition="'$(ApplicationIcon)' == ''">Pywel.ico</ApplicationIcon>
     <Product>红色沙漠 · 存档编辑器</Product>
     <Description>Crimson Desert Save Editor</Description>
@@ -24,6 +24,8 @@
     <DebugType>None</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Keep all sizes available to WinForms, including the native 16 px caption frame. -->
+    <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="Pywel.App.ico" />
     <ProjectReference Include="../vendor/src/CDSE.Core/CDSE.Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4022.49" />
   </ItemGroup>

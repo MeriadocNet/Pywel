@@ -163,7 +163,8 @@ expansion/   含 DLC 的独立目录和地图（安装扩展时生成）
 pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 ~~~
 
-- **项目图标** 使用本机 `bin64\CrimsonDesert.exe` 中的原版图标。项目优先使用 `ui\CrimsonDesert.ico`，编译时嵌入 EXE，界面左上角读取同一文件。缺少此文件时使用 Pywel 自带图标。更换图标后需要重新发布。
+- **项目图标**　Windows 发行版将游戏原始的 16、32、48、64、128 和 256 像素图标嵌入 EXE。主窗口和首次资源准备窗口的标题栏使用同一组图标。自行编译时，先运行 `prepare.ps1 -GamePath` 从本机游戏提取图标。如果缺少图标，普通开发构建会使用 Pywel 备用图标。
+- **Application icon**　The Windows release embeds all six sizes of the game icon. The main window and the first-run setup window use the same icon for their title bars. For source builds, run `prepare.ps1 -GamePath` with your game directory to import the icon before building.
 - **更新本地数据** 可参考[双语目录生成说明](./catalog/README.md)、[知识分类](./catalog/knowledge-groups.md)、[技能树数据](./catalog/skills.md)、[地图说明](./world/README.md)和[地表高度表](./world/ground.md)。这些资源随游戏版本变化，应配套使用。
 
 ### 打包源码
@@ -172,7 +173,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 
 ### 打包 Windows 发行版
 
-运行 [`.\tools\PackRelease.ps1`](./tools/PackRelease.ps1) 可同时生成 Windows x64 压缩包、源码包和两者的 SHA-256 校验文件。Windows 包使用 Pywel 自带的程序图标，含界面、四个离线资源生成工具、相关许可及 MPL 对应源文件。发行包不包含本机提取的地图、物品图标、游戏存档或备份。首次运行时会尝试从本机游戏读取界面图标。
+运行 [`.\tools\PackRelease.ps1`](./tools/PackRelease.ps1) 可同时生成 Windows x64 压缩包、源码包和两者的 SHA-256 校验文件。打包脚本会从已配置的游戏目录更新图标，也可预先运行 `.\tools\ImportGameIcon.ps1 -Executable <游戏主程序路径>`。Windows 包含界面、四个离线资源生成工具、相关许可及 MPL 对应源文件。发行包不包含本机提取的地图、物品图标、游戏存档或备份。首次运行时会尝试从本机游戏读取界面图标。
 
 ## 操作支持
 

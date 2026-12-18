@@ -18,7 +18,10 @@ internal static class Program
             DirectoryInfo? root = new(AppContext.BaseDirectory);
             while (root != null && !File.Exists(Path.Combine(root.FullName, "ui", "index.html"))) root = root.Parent;
             if (root == null) throw new FileNotFoundException(Lang.Pick("找不到 ui 文件夹。请将程序与界面和数据文件放在一起。", "The ui folder is missing. Keep the executable, interface and data folders together."));
-            if (!LocalAssets.Ready(root.FullName) && !PrepareLocalFiles(root.FullName)) return;
+            using var iconData = typeof(Program).Assembly.GetManifestResourceStream("Pywel.App.ico")
+                ?? throw new InvalidDataException("Missing Pywel.App.ico");
+            using var appIcon = new Icon(iconData, SystemInformation.IconSize);
+            if (!LocalAssets.Ready(root.FullName) && !PrepareLocalFiles(root.FullName, appIcon)) return;
             var home = root.FullName;
             bool available = LocalAssets.Installed(home)!.HasDlc;
             string? path = args.FirstOrDefault();
@@ -26,7 +29,7 @@ internal static class Program
             {
                 bool dlc = LocalAssets.UseDlc(home, available);
                 DlcContent.Hidden = !dlc;
-                using var window = new EditorWindow(home, path, dlc, available);
+                using var window = new EditorWindow(home, path, dlc, available) { Icon = appIcon };
                 Application.Run(window);
                 if (!window.Restart) break;
                 path = window.Reopen;
@@ -35,7 +38,7 @@ internal static class Program
         catch (Exception ex) { MessageBox.Show(ex.Message, Lang.Pick("红色沙漠 · 存档编辑器", "Crimson Desert · Save Editor"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
-    static bool PrepareLocalFiles(string home)
+    static bool PrepareLocalFiles(string home, Icon appIcon)
     {
         if (!File.Exists(Path.Combine(home, "tools", "Catalog.exe")))
             throw new FileNotFoundException(Lang.Pick("缺少本地游戏数据。请完整解压 Windows 发行包，使用源码时请先执行 prepare.ps1。", "Local game data is missing. Extract the entire Windows package, or run prepare.ps1 when building from source."));
@@ -54,6 +57,7 @@ internal static class Program
         }
         using var progress = new Form
         {
+            Icon = appIcon,
             Text = Lang.Pick("Pywel · 首次准备本地资源", "Pywel · Preparing local data"), StartPosition = FormStartPosition.CenterScreen,
             FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, ClientSize = new Size(464, 124)
         };
@@ -128,7 +132,7 @@ internal sealed class EditorWindow : Form
         if (Screen.PrimaryScreen is { } screen && (screen.WorkingArea.Width < 1460 || screen.WorkingArea.Height < 940))
             WindowState = FormWindowState.Maximized;
         BackColor=Color.FromArgb(21,24,26);
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+
         view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
         Controls.Add(view);
         Shown += Start;
