@@ -1,6 +1,7 @@
 import { $, esc, icon, api, json, change, dialog, confirmBox, raw, state, toast } from './app.js'
 import { gearSummary, customize } from './gear.js'
-import { t, locale } from './i18n.js'
+import { t, locale, english } from './i18n.js'
+import { itemIndex, itemQuery, inGroup, rewards } from './item-search.js'
 
 const places = {
   1:['钱袋','Coin Pouch','coins'], 2:['随身背包','Inventory','backpack'],
@@ -11,7 +12,7 @@ const places = {
   16:['食物仓库','Food Storage','apple'], 18:['收藏品仓库','Collectibles','box'],
   19:['采集仓库','Materials','package'], 20:['喂鸟器','Bird Feeder','apple'],
   Equipment:['已装备','Equipped','swords'], Vendor:['商店回购','Buyback','store'],
-  Mercenary:['佣兵携带','Mercenaries','shield'], all:['全部物品','All Items','layers']
+  Mercenary:['佣兵携带','Mercenaries','shield'], all:['全部持有物品','All owned items','layers']
 }
 const location = i => i.source === 'Inventory' ? String(i.bag) : i.source
 const place = k => {
@@ -21,7 +22,7 @@ const place = k => {
 const id = i => i.source ? [location(i),i.number,i.key,i.ownerCharacter,i.slot].join('/') : String(i.key)
 const num = v => BigInt(v).toLocaleString(locale())
 let file, mode, list, pick, pending, leftScroll = 0
-const view = () => ({ place:'2', query:'', category:'', selected:'', scroll:0, detail:0, dlcOnly:false })
+const view = () => ({ place:'2', query:'', group:'', category:'', selected:'', scroll:0, detail:0, dlcOnly:false })
 
 async function editCapacity() {
   const {capacity,used,capacityMin:min,capacityMax:max,capacityBase:base} = state.doc
@@ -62,8 +63,21 @@ async function editCapacity() {
 }
 
 export async function bag(root) {
-  const [inventory, catalog] = await Promise.all([api('inventory'), json('items')])
-  const preorder = new Set(state.config.preorderItems)
+  const [inventory, local] = await Promise.all([api('inventory'), json('items')])
+  const {catalog,options,byKey,repeated} = itemIndex(local, state.config, english())
+  const kinds = {
+    normal:t('常规添加','Direct add'), experimental:t('实验性 · 含废案','Experimental / unused'),
+    collection:t('收藏箱','Collection box'), restricted:t('专用记录 · 只读','Special records / view only'),
+    archived:t('旧版条目 · 只读','Archived / view only')
+  }
+  const filters = {
+    '':t('全部条目','All entries'),reward:t('全部特典与活动','All bonuses & events'),
+    preorder:t('预购奖励','Pre-order bonuses'),deluxe:t('豪华版','Deluxe Edition'),
+    collector:t('典藏版（含豪华版）','Collector’s incl. Deluxe'),ultimate:t('终极组合包','Ultimate Pack'),
+    ps5:t('PS5 特典','PS5 bonus'), event:t('活动奖励','Event rewards'), ...kinds
+  }
+  const badge = row => row?.reward ? t(...rewards[row.reward]) :
+    ({experimental:t('实验','Test'), collection:t('收藏','Box'),restricted:t('只读','View'),archived:t('旧版','Old')})[row?.kind]
   const dlc = new Set(state.config.dlcItems)
   if (file !== state.doc.file.path) {
     file = state.doc.file.path
@@ -76,15 +90,15 @@ export async function bag(root) {
   const el = s => $(s, root)
   const name = k => catalog[k]?.name || t('物品 #','Item #') + k
   const categoryName = info => info?.category || t('其他','Other')
-  const categoryId = info => info?.zhCategory || info?.category || '其他'
+  const categoryId = key => byKey.get(key)?.kind === 'archived' ? 'archived' :
+    catalog[key]?.zhCategory || catalog[key]?.category || '其他'
+  const categoryNameFor = key => categoryId(key) === 'archived' ? t('旧版','Archived') : categoryName(catalog[key])
   const art = (key, size = 36) => {
     const path = catalog[key]?.icon
     return /^catalog\/icons\/\d+\.webp$/.test(path)
       ? '<img alt="" loading="lazy" draggable="false" src="https://catalog.pywel.local/' + path.slice(8) + '">'
       : icon('package',size)
   }
-  const equipment = new Set(state.config.customizable)
-  const options = state.config.addable.map(key => ({key,customizable:equipment.has(key)}))
   const counts = {all: inventory.length}
   inventory.forEach(i => counts[location(i)] = (counts[location(i)] || 0) + 1)
   if (pending) {
@@ -134,6 +148,13 @@ export async function bag(root) {
         <select aria-label="${t('按类别筛选','Filter by category')}"></select>
         ${state.config.dlc?`<button class="content-filter" title="${t('仅看未知征途物品','Show DLC items only')}">${icon('waves',15)}DLC</button>`:''}
       </div>
+      <div class="bag-scope">
+        <button class="ghost bag-find-all">${icon('search',14)}${t('在全部目录中查找','Search full catalog')}</button>
+        <select class="bag-kind" aria-label="${t('按来源或添加方式筛选','Filter by source or action')}">
+          ${Object.entries(filters).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}
+        </select>
+        <button class="ghost bag-clear">${icon('x',14)}${t('重置筛选','Reset filters')}</button>
+      </div>
       <div class="bag-scroll"><div class="bag-grid"></div></div>
     </section>
     <section class="bag-details"></section>
@@ -149,7 +170,21 @@ export async function bag(root) {
     mode = 'owned'
     setup()
   }))
-  click('.bag-add', () => { mode = 'add'; setup(); search.focus() })
+  const kindSelect = el('.bag-kind')
+  kindSelect.onchange = () => { current.group = kindSelect.value; draw(true) }
+  function openPicker(copySearch) {
+    if (copySearch || pick.place !== destination()) pick = {...view(), place:destination(), query:list.query}
+    mode = 'add'
+    setup()
+    search.focus()
+  }
+  click('.bag-add', () => openPicker(!!list.query.trim()))
+  click('.bag-find-all', () => openPicker(true))
+  click('.bag-clear', () => {
+    Object.assign(current,view(),{place:current.place})
+    setup()
+    search.focus()
+  })
   click('.bag-back', () => { mode = 'owned'; setup() })
   click('.bag-resize', editCapacity)
   search.addEventListener('input', () => { current.query = search.value; draw(true) })
@@ -185,9 +220,13 @@ export async function bag(root) {
     el('.bag-resize').disabled = !capacity
     el('.bag-back').hidden = mode !== 'add'
     el('.bag-add span').textContent = addLabel
-    el('.bag-add').disabled = mode === 'add' || unavailable()
+    el('.bag-add').disabled = mode === 'add'
+    el('.bag-find-all').hidden = mode === 'add'
+    kindSelect.hidden = mode !== 'add'
+    kindSelect.value = current.group
+    search.placeholder = mode === 'add' ? t('名称、特典、代码或 #编号','Name, bonus, code or #ID') : t('搜索持有物品','Search owned items')
     search.value = current.query
-    const cats = new Map(source.map(i => [categoryId(catalog[i.key]), categoryName(catalog[i.key])]))
+    const cats = new Map(source.map(i => [categoryId(i.key), categoryNameFor(i.key)]))
     category.innerHTML = `<option value="">${t('全部类别','All categories')}</option>` +
       [...cats].sort((a,b) => a[1].localeCompare(b[1],locale())).map(([k,label]) => `<option value="${esc(k)}">${esc(label)}</option>`).join('')
     if (!cats.has(current.category)) current.category = ''
@@ -195,15 +234,20 @@ export async function bag(root) {
     draw(false)
   }
   function draw(reset) {
-    const query = current.query.trim().toLowerCase()
+    if (reset) current.selected = ''
+    const matches = itemQuery(current.query)
     el('.content-filter')?.setAttribute('aria-pressed',String(current.dlcOnly))
+    el('.bag-clear').disabled = !(current.query || current.category || current.dlcOnly || current.group)
     filtered = source.filter(i => {
-      if(current.dlcOnly && !dlc.has(i.key))return false
-      const info = catalog[i.key] || {}
-      return (!current.category || current.category === categoryId(info)) &&
-        (!query || [i.key,info.name,info.zh,info.en,info.code,info.category,i.ownerName,preorder.has(i.key) ? '预购奖励 预购特典 预订奖励 预售奖励 pre-order bonus preorder bonus pre-order reward preorder reward' : ''].join(' ').toLowerCase().includes(query))
+      if (current.dlcOnly && !dlc.has(i.key)) return false
+      if (current.category && current.category !== categoryId(i.key)) return false
+      const row = byKey.get(i.key)
+      return (!current.group || inGroup(row,current.group)) && matches(i,row)
     })
-    el('.bag-head span').textContent = num(filtered.length) + (mode === 'add' ? t(' 种可添加物品',' available') :
+    // An exact numeric key goes first, without hiding other partial matches.
+    const number = Number(current.query.normalize('NFKC'))
+    if (Number.isSafeInteger(number) && number > 0) filtered.sort((a,b) => (b.key === number) - (a.key === number))
+    el('.bag-head span').textContent = num(filtered.length) + (mode === 'add' ? t(' 条目录记录',' entries') :
       t(' 条记录',filtered.length === 1 ? ' item' : ' items')) +
       (list.place === '8' && storageAvailable && mode !== 'add' ? t(' · 容量随营地扩建变化',' · Capacity depends on camp upgrades') : '')
     if (reset) current.scroll = current.detail = 0
@@ -227,9 +271,17 @@ export async function bag(root) {
   function append(amount = 100) {
     if (drawn >= filtered.length) return
     const chunk = filtered.slice(drawn,drawn + amount)
+    const tag = i => {
+      const row = byKey.get(i.key)
+      if (mode !== 'add') return ''
+      const label = row?.reward ? t('特典','Bonus') : badge(row)
+      return label ? `<small class="bag-tag ${row.kind}">${esc(label)}</small>` : ''
+    }
     grid.insertAdjacentHTML('beforeend',chunk.map((i,n) => `
       <button class="bag-tile ${id(i) === current.selected ? 'is-selected' : ''}" data-index="${drawn+n}" title="${esc(name(i.key))} · #${i.key}">
         <span class="bag-art">${art(i.key)}
+          ${tag(i)}
+          ${repeated.has(name(i.key)) && mode === 'add' ? `<b class="bag-key">#${i.key}</b>` : ''}
           ${i.enchantLevel ? `<em>+${i.enchantLevel}</em>` : ''}
           ${i.quantity > 1 ? `<b>${num(i.quantity)}</b>` : ''}
         </span>
@@ -240,15 +292,37 @@ export async function bag(root) {
 
   function detail(i) {
     const info = catalog[i.key] || {}, title = name(i.key), add = mode === 'add'
-    const target = add ? destination() : location(i)
-    const held = add && inventory.filter(row => location(row) === target && row.key === i.key)
-      .reduce((sum,row) => sum + BigInt(row.quantity), 0n)
+    const row = byKey.get(i.key)
+    const box = add && row?.kind === 'collection'
+    const experimental = add && row?.kind === 'experimental'
+    const writable = add && (experimental || row?.kind === 'normal')
+    const target = box ? '18' : add ? destination() : location(i)
+    const held = add && inventory.filter(entry => (box || location(entry) === target) && entry.key === i.key)
+      .reduce((sum,entry) => sum + BigInt(entry.quantity), 0n)
+    const reason = () => {
+      if (!add || writable) return ''
+      if (box) return held ? t('已经持有，不能重复放入收藏箱。','Already owned. A duplicate cannot be added to the box.') :
+        t('单件存入收藏箱，不自动习得知识。任务文件可能影响剧情，请先备份。','Stores one copy in the collection box without learning knowledge. Quest documents may affect progress. Back up first.')
+      if (row.access === 'archived') return t('仅在旧版资料中找到此编号，当前游戏目录中没有对应记录。','This ID appears only in the reference data. No matching entry exists in the current game files.')
+      if (row.access === 'money') return t('铜币请在钱袋中修改已有数量。','Edit your existing copper balance in the Coin Pouch.')
+      if (row.access === 'charges') return t('此物品需要专用充能或冷却数据，不能直接添加。','This item requires its own charge or cooldown data and cannot be added directly.')
+      if (row.access.startsWith('bag')) {
+        const bag = row.access.slice(3)
+        const label = bag === '3' ? t('特殊货币','Special currency') : place(bag)[0]
+        return t(`游戏将此物品存入「${label}」，不能直接写入背包或个人仓库。`,`The game uses “${label}” for this item. It cannot go directly into Inventory or Personal Storage.`)
+      }
+      return t('当前版本缺少匹配的物品记录格式，只能查看。','No matching record layout is available for this game version. View only.')
+    }
+    const note = reason()
+    const warning = t('此物品原标记为不可添加，可能是废案或任务道具。游戏可能无法读取存档，请先备份并另存新槽位。',
+      'Originally excluded from direct addition. This may be an unused or quest item and could prevent the save from loading. Back up and use a new slot.')
+    const confirmTrial = () => confirmBox(t('实验性添加','Experimental add'),`${title} · #${i.key}\n${warning}`,t('确认试加','Add anyway'))
     const controls = []
     function edit(op,label,value,min,max) {
       controls.push({op,label,value,min,max})
     }
-    if (add) edit('add',t('添加数量','Quantity to add'),1,1,999999999)
-    else {
+    if (writable) edit('add',t('添加数量','Quantity to add'),1,1,999999999)
+    if (!add) {
       if (i.canEditQuantity) edit('quantity',t('持有数量','Quantity'),i.quantity,1,999999999)
       if (!i.customizable && (i.source === 'Equipment' || (i.endurance > 0 && i.endurance < 65535)))
         edit('durability',t('耐久度','Durability'),i.endurance,0,65535)
@@ -256,23 +330,27 @@ export async function bag(root) {
     details.innerHTML = `<div class="bag-label">${add ? t('物品预览','Item preview') : t('物品详情','Item details')}<span>#${i.key}</span></div>
       <div class="bag-hero">
         <div class="bag-art">${art(i.key,45)}</div>
-        <div><h3>${esc(title)}</h3><span>${dlc.has(i.key)?'DLC · ':''}${preorder.has(i.key)?t('预购奖励 · ','Pre-order bonus · '):''}${esc(categoryName(info))}</span>
+        <div><h3>${esc(title)}</h3><span>${dlc.has(i.key)?'DLC · ':''}${row?.reward ? esc(badge(row))+' · ' : ''}${esc(categoryNameFor(i.key))}</span>
         ${i.enchantLevel ? `<strong> +${i.enchantLevel}</strong>` : ''}</div>
       </div>
+      ${info.code ? `<div class="bag-code">${esc(info.code)}</div>` : ''}
+      ${experimental ? `<p class="bag-note bag-warning">${warning}</p>` : ''}
+      ${note ? `<p class="bag-note ${box ? '' : 'bag-warning'}">${esc(note)}</p>` : ''}
+      ${box && !held ? `<button class="primary bag-collect">${icon('archive',16)}${t('放入收藏箱','Add to collection box')}</button>` : ''}
       ${i.customizable ? gearSummary(i,info,art,name) : ''}
       ${info.description ? `<p class="bag-desc">${esc(info.description)}</p>` : ''}
-      <div class="bag-meta">${add ?
+      <div class="bag-meta">${add && !writable ? kinds[row.kind] : add ?
         place(target)[0] + t(` · 已有 ${num(held)} 件`,` · ${num(held)} owned`) + (info.maxStack === 1 ? t(' · 每件占一格',' · One slot each') : '') :
         esc([place(location(i))[0], i.ownerName || (i.storeKey ? t('商店 #','Shop #') + i.storeKey : ''), '× ' + num(i.quantity)].filter(Boolean).join(' · '))}</div>
       ${!add && !i.canEditQuantity ? `<p class="bag-note">${t('佣兵物品不支持修改数量或删除。','You cannot delete mercenary items or change their quantity.')}</p>` : ''}
-      ${add && target === '8' ? `<p class="bag-note">${t('请核对游戏中已解锁的仓库格数，编辑器仅检查最高容量。','Check how many slots you have unlocked in the game. The editor only checks the maximum storage capacity.')}</p>` : ''}
+      ${writable && target === '8' ? `<p class="bag-note">${t('请核对游戏中已解锁的仓库格数，编辑器仅检查最高容量。','Check how many slots you have unlocked in the game. The editor only checks the maximum storage capacity.')}</p>` : ''}
       ${controls.map(c => `<form class="bag-edit" data-op="${c.op}">
         <div class="bag-edit-label">${c.label}${c.max < 999999999 ? `<small>${t('上限','Max')} ${num(c.max)}</small>` : ''}</div>
         <div class="bag-line">
           <button type="button" data-step="-1" aria-label="${t('减少','Decrease ')}${c.label.toLowerCase()}">${icon('minus',15)}</button>
           <input type="number" required step="1" min="${c.min}" max="${c.max}" value="${esc(String(c.value))}" aria-label="${c.label}">
           <button type="button" data-step="1" aria-label="${t('增加','Increase ')}${c.label.toLowerCase()}">${icon('plus',15)}</button>
-          <button type="submit" class="primary">${add ? t('添加','Add') : t('应用','Apply')}</button>
+          <button type="submit" class="primary">${experimental ? t('试加','Try add') : add ? t('添加','Add') : t('应用','Apply')}</button>
         </div></form>`).join('')}
       ${add ? '' : `<div class="bag-actions">
         <button class="ghost bag-raw">${icon('database',16)}${t('查看字段','View fields')}</button>
@@ -283,15 +361,26 @@ export async function bag(root) {
       details.insertAdjacentHTML('afterbegin',`<p class="bag-note">${t('该物品属于未知征途，在本体模式下只读。','This DLC item is read-only in base game mode.')}</p>`)
       return
     }
+    if (box && !held) click('.bag-collect',async () => {
+      if (!await confirmBox(t('放入收藏箱','Add to collection box'),title + ' · ' + note)) return
+      pending = {key:i.key, place:target}
+      try { await change('add',{key:i.key,bag:18,value:1},t('放入收藏箱','Add to collection box')+' · '+title) }
+      finally { pending = null }
+    })
+    if (writable && unavailable()) {
+      details.querySelectorAll('button,input').forEach(e=>e.disabled=true)
+      details.insertAdjacentHTML('afterbegin',`<p class="bag-note">${t('请先在游戏中开启个人仓库，或切换至随身背包。','Unlock Personal Storage in game or switch to Inventory.')}</p>`)
+      return
+    }
     if (i.customizable) click('.gear-open',async () => {
       const available = target === '8' ? storageCapacity - storageUsed : capacity - used
       const settings = await customize({i,info,art,name,catalog,place:place(target)[0],storage:target === '8',
         quantity:add ? el('[data-op=add] input').valueAsNumber : 1, available})
-      if (!settings) return
+      if (!settings || (experimental && !await confirmTrial())) return
       const {value,attributes} = settings
       if (add) pending = {key:i.key,place:target}
       try {
-        if (add) await change('add',{key:i.key,value,bag:Number(target),attributes},
+        if (add) await change('add',{key:i.key,value,bag:Number(target),attributes,experimental},
           `${place(target)[0]} · ${t('添加定制装备','Add custom equipment')} · ${title} × ${value}`)
         else await change('customize',{index:i.index,attributes},`${place(target)[0]} · ${t('编辑属性','Edit attributes')} · ${title}`)
       } finally { pending = null }
@@ -316,10 +405,11 @@ export async function bag(root) {
         if (c.op === 'quantity' && info.maxStack === 1 && value > 1 && i.bag !== 10 &&
             !await confirmBox(t('复制物品','Duplicate item'), t(`此物品无法堆叠，将额外创建 ${num(value - 1)} 件。`,
               `This item does not stack. This will create ${num(value - 1)} extra ${value === 2 ? 'copy' : 'copies'}.`),t('确认复制','Duplicate'))) return
+        if (experimental && !await confirmTrial()) return
         if (add) pending = {key:i.key, place:target}
         apply.disabled = true
         const label = add ? t('添加到','Add to ') + place(target)[0] : place(target)[0] + t(' · 修改',' · Edit ') + c.label.toLowerCase()
-        try { await change(c.op,add ? {key:i.key,value,bag:Number(target)} : {index:i.index,value},label + ' · ' + title) }
+        try { await change(c.op,add ? {key:i.key,value,bag:Number(target),experimental} : {index:i.index,value},label + ' · ' + title) }
         finally { pending = null; sync() }
       })
       sync()

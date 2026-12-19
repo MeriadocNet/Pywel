@@ -72,6 +72,7 @@ try
     ExerciseNewSlot(chosen, temp.FullName);
     ExerciseBatches(chosen, temp.FullName);
     ExerciseCustomization(chosen, temp.FullName);
+    InventoryCatalogTests.Run(chosen, home, dlcHome);
     ExerciseLanguages(chosen, temp.FullName);
     Exercise(chosen, temp.FullName);
     ExerciseHistory(chosen, temp.FullName);
@@ -804,7 +805,8 @@ static void ExerciseCustomization(string folder, string home)
 {
     string world = WorldFolder();
     string catalog = Directory.CreateDirectory(Path.Combine(home, "catalog")).FullName;
-    File.Copy(Path.Combine(world, "..", "catalog", "items.json"), Path.Combine(catalog, "items.json"));
+    foreach (var file in new[] { "items.json", "item-layouts.json" })
+        File.Copy(Path.Combine(world, "..", "catalog", file), Path.Combine(catalog, file));
     var festival = new Session(home, world);
     festival.Open(Path.Combine(folder, "save.save"));
     var addable = Json(festival.Read("config", Json(new { }))).GetProperty("addable").EnumerateArray().Select(x => x.GetUInt32()).ToHashSet();

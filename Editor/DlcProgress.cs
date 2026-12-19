@@ -68,7 +68,7 @@ internal static class DlcProgress
 
     // FillCollection also releases pre-existing important documents. Never
     // silently change an unrelated document (which might belong to the base game).
-    static string? CollectionBlock(SaveDocument d)
+    internal static string? CollectionBlock(SaveDocument d)
     {
         var bags = SaveRecords.Read(d.blob, d.Layout, "InventorySaveData").Fields.Named("_inventorylist");
         if (!bags.Elements("InventoryElementSaveData").Any(b =>

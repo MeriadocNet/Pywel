@@ -212,7 +212,9 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "config":
                 var dlc = DlcContent.Shared;
                 bool enabled = !DlcContent.Hidden;
-                var availableItems = ReadKeys("items").Where(ItemRules.CanAdd).ToArray();
+                var catalog = ItemsForMode();
+                var availableItems = catalog.Where(p => p.Value == "normal").Select(p => p.Key).ToArray();
+                var rewards = catalog.Keys.Where(k => ItemRules.Reward(k) != null).ToDictionary(k => k, ItemRules.Reward);
                 return new
                 {
                     dlc = enabled, dlcAvailable = dlcAvailable || enabled,
@@ -221,8 +223,12 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     dlcStages = enabled || dlcAvailable ? ExpansionStages() : [],
                     dlcScenes = enabled ? MapAction.All.SelectMany(a => a.Scenes).Where(dlc.Scenes.Contains).Distinct().ToArray() : [],
                     addable = availableItems,
-                    preorderItems = availableItems.Where(ItemRules.PreorderReward).ToArray(),
-                    customizable = availableItems.Where(ItemRules.CanCustomize).ToArray(),
+                    preorderItems = rewards.Where(p => p.Value == "preorder").Select(p => p.Key).ToArray(),
+                    rewards, itemAccess = catalog,
+                    archivedItems = ItemRules.ReferenceItems.Where(r => ItemRules.Visible(r.ItemKey) && !catalog.ContainsKey(r.ItemKey))
+                        .ToDictionary(r => r.ItemKey, r => new { name = r.Name, en = r.Name, code = r.InternalName }),
+                    customizable = catalog.Where(p => p.Value is "normal" or "experimental")
+                        .Select(p => p.Key).Where(ItemRules.CanCustomize).ToArray(),
                     actions = MapAction.All.Select((a, n) => new { n, a.Mode, keys = a.CountKeys ?? a.Keys }),
                     levels = KnowledgeCatalog.Shared.LevelCounts.Where(p=>KnowledgeCatalog.Shared.ItemPaths.ContainsKey(p.Key) &&
                         (enabled || !dlc.Knowledge.Contains(p.Key))).ToDictionary(),
@@ -312,25 +318,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "setTree": Explorer.SetJson(d, a.Str("path"), a.Str("value")); break;
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
-            case "add":
-                if (ItemRules.PreorderReward(a.Key()) && !ReadKeys("items").Contains(a.Key()))
-                    throw new InvalidDataException(Lang.Pick("本机目录中没有该预购奖励。", "Pre-order reward missing from local catalog."));
-                if (DlcContent.Shared.Items.Contains(a.Key()))
-                {
-                    DlcContent.Refuse(true);
-                    if (!ReadKeys("items").Contains(a.Key())) throw new InvalidDataException(Lang.Pick("本机未找到该 DLC 物品。", "DLC item missing from the local game files."));
-                }
-                if (ItemRules.WinterFurniture(a.Key()) && !ReadKeys("items").Contains(a.Key()))
-                    throw new InvalidOperationException(Lang.Pick("本地游戏目录不包含该庆典家具。", "This festive furniture is missing from the local game catalog."));
-                ushort bag = SaveDocument.InventoryBag;
-                if (a.TryGetProperty("bag", out var target) &&
-                    (target.ValueKind != JsonValueKind.Number || !target.TryGetUInt16(out bag) ||
-                     bag is not (SaveDocument.InventoryBag or SaveDocument.StorageBag)))
-                    throw new ArgumentOutOfRangeException("bag", Lang.Pick("只能添加到随身背包或个人仓库。", "Items can only be added to Inventory or Personal Storage."));
-                if (a.TryGetProperty("attributes", out var attributes))
-                    d.AddCustomized(a.Key(), a.Key("value"), bag, Attributes(attributes));
-                else d.AddItems([a.Key()], a.Key("value"), bag: bag);
-                break;
+            case "add": AddCatalogItem(d, a); break;
             case "customize": d.Customize(Item(), Attributes(a.GetProperty("attributes"))); break;
             case "delete": d.Delete([Item()]); break;
             case "enchant":

@@ -7,7 +7,7 @@ internal static class LocalAssets
 {
     static readonly string[] Required =
     [
-        "catalog/items.json", "catalog/equipment.json", "catalog/knowledge.json", "catalog/knowledge-groups.json",
+        "catalog/items.json", "catalog/item-layouts.json", "catalog/equipment.json", "catalog/knowledge.json", "catalog/knowledge-groups.json",
         "catalog/research.json", "catalog/kuku.json", "catalog/royal.json", "catalog/strongholds.json",
         "catalog/characters.json", "catalog/dlc-manuals.json",
         "catalog/quests.json", "catalog/missions.json", "catalog/stages.json", "catalog/points.json",

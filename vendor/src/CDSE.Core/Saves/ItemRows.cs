@@ -80,14 +80,17 @@ public sealed partial class SaveDocument
     }
 
     /// <summary>Adds to existing stacks or creates new rows in the requested bag only.</summary>
-    public void AddItems(IEnumerable<uint> keys, ulong quantity, bool allowOverLimit = false, ushort bag = InventoryBag)
+    public void AddItems(IEnumerable<uint> keys, ulong quantity, bool allowOverLimit = false, ushort bag = InventoryBag) =>
+        AddBagRows(keys, quantity, allowOverLimit, bag, experimental: false);
+
+    internal void AddBagRows(IEnumerable<uint> keys, ulong quantity, bool allowOverLimit, ushort bag, bool experimental)
     {
         if (bag is not (InventoryBag or StorageBag)) throw new ArgumentOutOfRangeException(nameof(bag));
         if (bag == StorageBag && !HasPersonalStorage) throw new InvalidOperationException("Personal storage is unavailable.");
         uint[] chosen = keys.Distinct().ToArray();
         if (chosen.Length == 0) return;
         if (quantity is 0 or > MaxQuantity) throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be 1–999,999,999.");
-        if (chosen.Any(k => !ItemRules.CanAdd(k))) throw new InvalidOperationException("This item cannot be added.");
+        if (chosen.Any(k => !ItemRules.CanAddToBag(k, experimental))) throw new InvalidOperationException("This item cannot be added.");
         var held = Items.Where(i => i.Source == ItemSource.Inventory && i.Bag == bag).ToLookup(i => i.Key);
         var rows = new List<(ushort, RecordLists.Nested)>();
         var patches = new List<(int, int, byte[])>();

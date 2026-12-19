@@ -26,12 +26,12 @@ internal sealed record ItemAttributes(ushort? Enchant = null, ushort? Endurance 
 
 public sealed partial class SaveDocument
 {
-    internal void AddCustomized(uint key, uint count, ushort bag, ItemAttributes attributes)
+    internal void AddCustomized(uint key, uint count, ushort bag, ItemAttributes attributes, bool experimental = false)
     {
         attributes.Validate(key);
         if (bag is not (InventoryBag or StorageBag) || bag == StorageBag && !HasPersonalStorage)
             throw new InvalidOperationException(Lang.Pick("此存档没有所选物品栏。", "This save has no such inventory."));
-        if (!ItemRules.CanAdd(key) || count == 0) throw new InvalidOperationException(Lang.Pick("无法添加此装备或数量无效。", "Invalid equipment or quantity."));
+        if (!ItemRules.CanAddToBag(key, experimental) || count == 0) throw new InvalidOperationException(Lang.Pick("无法添加此装备或数量无效。", "Invalid equipment or quantity."));
         // Each piece is non-stackable. AddRows gives every copy its own slot, serial number and acquisition time.
         Room(bag, count);
         var row = CustomizeRow(PlainRow(key, 1), key, attributes, null);

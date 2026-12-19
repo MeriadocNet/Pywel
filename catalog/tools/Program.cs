@@ -8,10 +8,11 @@ using CDSE.Core.Catalogs;
 using ImageMagick;
 
 bool onlyKnowledge = args.Length == 3 && args[2] == "--knowledge-only";
+bool onlyLayouts = args.Length == 3 && args[2] == "--layouts-only";
 bool onlyEquipment = args.Length == 3 && args[2] == "--equipment-only";
-if ((args.Length != 2 && !onlyKnowledge && !onlyEquipment) || !File.Exists(Path.Combine(args[0], "0008", "0.pamt")))
+if ((args.Length != 2 && !onlyKnowledge && !onlyEquipment && !onlyLayouts) || !File.Exists(Path.Combine(args[0], "0008", "0.pamt")))
 {
-    Console.Error.WriteLine("Catalog <game directory> <output directory> [--knowledge-only | --equipment-only]");
+    Console.Error.WriteLine("Catalog <game directory> <output directory> [--knowledge-only | --equipment-only | --layouts-only]");
     return 2;
 }
 var game = new GameFiles(args[0]);
@@ -31,6 +32,24 @@ void Save<K,T>(string name, Dictionary<K, T> data) where K : notnull
 }
 Dictionary<uint, ClientRecord> Records(string name) =>
     ClientTables.Records(game.Tables(name), name == "stringinfo");
+// Keep restrictions separate from item visibility. Use the installed tables for both modes.
+void SaveLayouts(Dictionary<uint, ClientRecord> records)
+{
+    Save("item-layouts", records.ToDictionary(p => p.Key, p =>
+    {
+        var fields = ClientTables.Item(p.Key, p.Value);
+        return new {
+            bag = ClientTables.PickupBag(p.Value), stack = fields.MaxStack,
+            charges = ClientTables.ItemU32(p.Value, ClientTables.ItemCharges),
+            cooldown = ClientTables.OwnCooldown(p.Value, fields.End)
+        };
+    }));
+}
+if (onlyLayouts)
+{
+    SaveLayouts(Records("iteminfo"));
+    return 0;
+}
 if (onlyEquipment)
 {
     var gearItems = Records("iteminfo");
@@ -265,6 +284,7 @@ Parallel.ForEach(iconTasks, new ParallelOptions { MaxDegreeOfParallelism = 4 }, 
     File.Move(target + ".tmp", target, true);
 });
 Save("items", catalog);
+SaveLayouts(items);
 Save("equipment", equipment.Data);
 return 0;
 

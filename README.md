@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.1** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.2** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.1** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.2** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -18,8 +18,34 @@ Pywel **1.4.1** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | --- | --- |
 | 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 2 组 2.07.01 与 4 组 2.07.02 存档副本通过编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 验证范围 | 2.07.01、2.07.02、2.07.03 各 2 组存档副本通过编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.2 · 完整物品目录 / Full item catalog
+
+**背包 → 在全部目录中查找** 会保留搜索词，并将范围从持有物品扩展到当前模式的全部目录。也可以先选择随身背包或个人仓库，再点击添加。中英文名称、类别、内部代码和编号都能检索。用空格分隔多个关键词，用 `#13604` 精确查找巴尔格兰盾牌。点 **重置筛选** 可清空搜索、类别、来源和 DLC 筛选。
+
+**Inventory → Search full catalog** keeps your query and searches beyond the items you own. You can also choose Inventory or Personal Storage and click Add. Search by Chinese or English name, category, internal code or ID. Separate terms with spaces or use `#13604` for the exact Balgran Shield ID. **Reset filters** clears the query, category, source and DLC filter.
+
+| 版本或活动 / Bonus | 可检索的内容 / Items |
+| --- | --- |
+| 豪华版 / Deluxe | 巴尔格兰盾牌、卡伊洛斯套装、迪克拉尔马具，共 10 件。Balgran Shield, Kairos armor and Exclaire tack, 10 pieces. |
+| 典藏版 / Collector’s | 包含豪华版 10 件和终极包 8 件。搜索「终极版」可单独列出 3 件武器、苏拉伍德提灯和海伯利安马具。Includes Deluxe plus the 8 Ultimate items. Search **Ultimate** for the three weapons, Shroud Lantern and Hyperion tack. |
+| PS5 | 格罗特班特板金套装 5 件。Five pieces of Grotevant plate armor. |
+| 活动及其他 / Events and other items | 两组侦察队物品、海盗与船舶物品、格罗特班特提灯，共 31 件，其中 3 件船具需要 DLC 模式。The two Scout sets, pirate and ship items, and Grotevant Lantern total 31 items. Three ship parts require DLC mode. |
+
+对照[官方版本清单](https://crimsondesert.pearlabyss.com/zh-CN/News/Notice/Detail?_boardNo=49)和[活动说明](https://crimsondesert.pearlabyss.com/en-US/News/Notice/Detail?_boardNo=136)核对物品。编辑只改变存档，不会赋予账号购买、领取或平台授权。See the [official edition list](https://crimsondesert.pearlabyss.com/en-US/News/Notice/Detail?_boardNo=49). Edits only affect save data and do not grant account or platform entitlements.
+
+| 构建号 27471360 / Build 27471360 | 本体 / Base | 含未知征途 / With DLC |
+| --- | ---: | ---: |
+| 本机目录 / Installed items | 7,073 | 8,369 |
+| 其中可常规添加 / Direct add | 3,072 | 3,836 |
+| 可确认试加 / Experimental | 1,939 | 2,056 |
+| 收藏箱 / Collection box | 1,007 | 1,271 |
+| 专用记录，仅供查找 / Special records, view only | 1,055 | 1,206 |
+| 另列旧版条目，仅供查找 / Additional archived IDs, view only | 31 | 31 |
+
+**升级**　关闭编辑器并完整解压 Windows 包，保留原目录的备份。首次启动会重新生成本地目录。只替换 EXE 会缺少新版界面和物品记录格式。**Upgrade**　Close the editor, back up the old folder and extract the complete Windows archive. On first launch Pywel rebuilds local catalogs. Updating only the EXE leaves the UI and catalog generator out of date.
 
 ## 1.4.1 · 预购奖励 / Pre-order rewards
 
@@ -39,7 +65,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 | 功能 / Feature | 中文 | English |
 | --- | --- | --- |
-| 背包 / Inventory | 背包和个人仓库可单独筛选 DLC。新增 1,296 条物品数据，753 种可直接添加，其中 121 种可定制。任务物品与专用收藏品沿用各自的存储规则。 | Filter DLC items in Inventory and Personal Storage. Of 1,296 additional catalog entries, 753 can be added directly and 121 of those support customization. Quest and collection items retain their storage rules. |
+| 背包 / Inventory | 背包和个人仓库可单独筛选 DLC。新增 1,296 条物品数据，其中 764 种可直接添加，129 种直接添加的装备可定制。任务物品与专用收藏品沿用各自的存储规则。 | Filter DLC items in Inventory and Personal Storage. Of 1,296 additional catalog entries, 764 can be added directly and 129 of those support customization. Quest and collection items retain their storage rules. |
 | 任务 / Quests | 单列 54 个任务、659 个目标及 1,509 个阶段。可修改已有记录，补建和检查点操作限有对应规则的项目。修改状态不会代替剧情或发放奖励。 | Browse 54 quests, 659 objectives and 1,509 stages. Edit existing records. New records and checkpoints require a supported rule. Changing status does not run scripts or award rewards. |
 | 技能与研究 / Skills & Research | 三名角色各新增 11 项极意技能，另有 10 项共享条件。研究树新增「DLC 制作手册」，按 8 大类、18 子类组织 210 项知识，含船舶部件、海洋 A.T.A.G. 与传说船只。支持单项和整支编辑。 | Each character gains 11 Ascend skills, with 10 shared requirements managed separately. Research → DLC Manuals covers 210 entries in 8 branches and 18 subgroups, including ship parts, marine A.T.A.G. gear and legendary ships. Edit one entry or a whole branch. |
 | 知识 / Knowledge | 新增 594 项。启用「仅未知征途」后，习得、满级和遗忘仅影响选中分类的 DLC 条目。搜索和习得状态只筛选显示。每批记为一次操作。 | 594 new entries. With **DLC only** on, learn, maximize or forget only DLC entries in the selected category. Text and status filters affect display only. One undo restores a batch. |
@@ -76,7 +102,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.4.0 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used two save pairs from 2.07.01 and four from 2.07.02. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+Pywel 1.4.2 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used two save pairs each from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -261,12 +287,16 @@ Select a quest, objective, stage or challenge to see the available states on the
 
 ### 背包与个人仓库
 
+- **实验性 · 含废案** 会列出原先没有添加标记、但符合普通物品记录格式的条目。可搜「废案」或「测试」。这些条目也包含任务道具和未验证物品。**使用试加前请备份，另存新槽位。** 游戏可能忽略物品、影响任务或无法读档。
+- **收藏箱** 只能逐件放入未持有的收藏品，不自动习得知识。尚未开放收藏箱、已有重要文件冲突或不支持任务文件时会阻止写入。依赖其他容器、充能或冷却记录的物品会说明只读原因。旧版编号仅供查找。
 - **随身背包** 在右上角调整总格数，基础 50 格，最高 240 格。最低可选值还要容纳已有物品的占用格数和最靠后的物品位置。
 - **个人仓库** 单独显示已用格数，空仓时也能选择。仓库可用容量随营地扩建变化，编辑器仅校验 1,000 格上限，请按游戏内实际开放格数添加。若存档尚无仓库记录，请先在游戏内启用并存档。
 - **佣兵携带** 的物品不支持修改数量或删除。
 
 #### Inventory and personal storage
 
+- **Experimental / unused** shows previously excluded items with a standard inventory layout. Search **unused** or **test**. Some are quest items or unverified records. **Back up and save to a new slot before testing.** The game may ignore an item, break a quest or fail to load the save.
+- **Collection box** accepts one missing item at a time without granting knowledge. A locked box, conflicting important documents or unsupported quest records block the edit. Items that need special containers, charge or cooldown data show why they are view-only. Archived IDs are searchable for reference.
 - **Inventory** starts with 50 slots and supports up to 240. Click **Adjust capacity** in the upper right. The minimum must cover both the number of occupied slots and the position of the last item.
 - **Personal Storage** has a separate usage count and can be selected even when empty. Camp upgrades determine the capacity available in the game. Pywel checks only the 1,000-slot ceiling, so keep additions within your unlocked capacity. If the save has no storage record yet, unlock storage in the game and save first.
 - **Mercenaries** lists items carried by mercenaries. You cannot change their quantities or delete them.
@@ -445,6 +475,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 | --- | --- | --- |
 | `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
+| `node .\Tests\item-search.mjs` | 按两种语言逐项核对名称、分类、编号、内部代码，检查特典与废案搜索 | Node.js、本地物品目录 |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |
 | `node .\Tests\mask-svg.mjs` | SVG 解析、选区推荐、内部引用及不兼容内容拦截 | Node.js、Microsoft Edge 浏览器及测试环境中可加载的 `playwright-core` |
 
