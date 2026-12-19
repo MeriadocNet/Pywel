@@ -45,6 +45,30 @@ internal static class ContentModeTests
         Check(levels.Keys.ToHashSet().SetEquals(paths.Keys) && paths.All(p =>
             KnowledgeCatalog.Shared.ItemPaths[p.Key].SequenceEqual(p.Value)), "client journal paths");
         Check(cfg.GetProperty("dlc").GetBoolean() && add.Length > 700 && gear.Length > 0 && ids.Length >= 594, "merged contents");
+        var diving = Enumerable.Range(1005282, 8).Select(x => (uint)x).ToArray();
+        void CheckRewards(uint[] expected)
+        {
+            Check(cfg.GetProperty("preorderItems").Deserialize<uint[]>()!.Order().SequenceEqual(expected), "reward filter");
+            foreach (var reward in expected)
+            {
+                Check(cfg.GetProperty("customizable").Deserialize<uint[]>()!.Contains(reward), "customizable reward");
+                foreach (var bag in new[] { 2, 8 })
+                {
+                    var original = Doc().BlobSha256;
+                    int Count(SaveDocument d) => d.Items.Count(i => i.Key == reward && i.Bag == bag);
+                    int count = Count(Doc());
+                    Change("add", new { key = reward, bag, value = 1 });
+                    var bytes = SaveContainer.Encode(File.ReadAllBytes(path), Doc().blob);
+                    Check(Count(new SaveDocument(path, bytes, SaveContainer.Decode(bytes).Blob)) == count + 1, "reward roundtrip " + reward);
+                    Change("undo");
+                    Check(Doc().BlobSha256 == original, "reward undo");
+                }
+            }
+            Console.WriteLine($"PASS {expected.Length} pre-order rewards, both bags, roundtrip and undo");
+        }
+        CheckRewards([1001422, .. diving]);
+        s = new Session(expansion, backupHome: backup);
+        s.Open(path);
         var stages = cfg.GetProperty("dlcStages").Deserialize<uint[]>()!;
         Check(stages.Length >= 1509, "stage index");
         var key = add.First(k => ItemRules.Stack(k) > 1 && Doc().Items.All(i => i.Key != k));
@@ -84,6 +108,8 @@ internal static class ContentModeTests
             !cfg.GetProperty("addable").Deserialize<uint[]>()!.Any(dlc.Items.Contains) &&
             !cfg.GetProperty("levels").Deserialize<Dictionary<uint,uint>>()!.Keys.Any(dlc.Knowledge.Contains) &&
             !cfg.GetProperty("journal").Deserialize<uint[]>()!.Any(dlc.Missions.Contains), "isolated base catalogs");
+        CheckRewards([1001422]);
+        foreach (var reward in diving) Reject("add", new { key = reward, bag=2, value=1 });
         Reject("add", new { key, bag=2, value=1 });
         Reject("learn", new { key=1007031, action="learn", value=1 });
         Reject("knowledgeBatch", batch);

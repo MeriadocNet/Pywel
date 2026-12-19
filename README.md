@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.1** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.1** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -20,6 +20,12 @@ Pywel **1.4.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
 | 验证范围 | 2 组 2.07.01 与 4 组 2.07.02 存档副本通过编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.1 · 预购奖励 / Pre-order rewards
+
+在随身背包或个人仓库的添加页面搜索 **预购**，可找到卡尔莱德盾牌（1001422）。开启《未知征途》模式后，还可添加秘境探险家潜水套装和轻便潜水套装（1005282–1005289），每套含头盔、潜水服、手套和鞋。支持逐件定制。此操作只编辑存档物品，不改变账号权益。
+
+Search **pre-order** when adding items to Inventory or Personal Storage to find the Khaled Shield (1001422). Charting the Unknown mode also lists the Charter’s Diving and Light Diving sets (1005282–1005289). Each set includes a helm, suit, gloves and boots. Customize each piece individually. These edits affect save items only and leave account entitlements unchanged.
 
 ## 1.4.0 · 未知征途 / Charting the Unknown
 

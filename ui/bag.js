@@ -63,6 +63,7 @@ async function editCapacity() {
 
 export async function bag(root) {
   const [inventory, catalog] = await Promise.all([api('inventory'), json('items')])
+  const preorder = new Set(state.config.preorderItems)
   const dlc = new Set(state.config.dlcItems)
   if (file !== state.doc.file.path) {
     file = state.doc.file.path
@@ -200,7 +201,7 @@ export async function bag(root) {
       if(current.dlcOnly && !dlc.has(i.key))return false
       const info = catalog[i.key] || {}
       return (!current.category || current.category === categoryId(info)) &&
-        (!query || [i.key,info.name,info.zh,info.en,info.code,info.category,i.ownerName].join(' ').toLowerCase().includes(query))
+        (!query || [i.key,info.name,info.zh,info.en,info.code,info.category,i.ownerName,preorder.has(i.key) ? '预购奖励 预购特典 预订奖励 预售奖励 pre-order bonus preorder bonus pre-order reward preorder reward' : ''].join(' ').toLowerCase().includes(query))
     })
     el('.bag-head span').textContent = num(filtered.length) + (mode === 'add' ? t(' 种可添加物品',' available') :
       t(' 条记录',filtered.length === 1 ? ' item' : ' items')) +
@@ -255,7 +256,7 @@ export async function bag(root) {
     details.innerHTML = `<div class="bag-label">${add ? t('物品预览','Item preview') : t('物品详情','Item details')}<span>#${i.key}</span></div>
       <div class="bag-hero">
         <div class="bag-art">${art(i.key,45)}</div>
-        <div><h3>${esc(title)}</h3><span>${dlc.has(i.key)?'DLC · ':''}${esc(categoryName(info))}</span>
+        <div><h3>${esc(title)}</h3><span>${dlc.has(i.key)?'DLC · ':''}${preorder.has(i.key)?t('预购奖励 · ','Pre-order bonus · '):''}${esc(categoryName(info))}</span>
         ${i.enchantLevel ? `<strong> +${i.enchantLevel}</strong>` : ''}</div>
       </div>
       ${i.customizable ? gearSummary(i,info,art,name) : ''}

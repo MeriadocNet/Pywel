@@ -37,8 +37,11 @@ public static class ItemRules
     internal static bool CanInsert(uint equipment, uint gear) => Rules.GearTags.TryGetValue(gear, out var tag) &&
         Rules.EquipTags.TryGetValue(equipment, out var tags) && tags.Contains(tag) && CanAdd(gear);
     internal static bool CanCustomize(uint key) => Rules.Equipment.Contains(key);
+    // The pinned catalog contains their equipment limits but omits the addable flag.
+    internal static bool PreorderReward(uint key) => key is 1001422 or (>= 1005282 and <= 1005289);
     /// <summary>Whether the item can go in the inventory as a new row. Collection box items have their own tab.</summary>
-    public static bool CanAdd(uint key) => (Rules.Addable.Contains(key) || WinterFurniture(key)) &&
+    public static bool CanAdd(uint key) => (Rules.Addable.Contains(key) || WinterFurniture(key) ||
+        (PreorderReward(key) && CanCustomize(key) && Stack(key) == 1)) &&
         !CollectionBox.Value.Contains(key) && !(DlcContent.Hidden && DlcContent.Shared.Items.Contains(key));
     // -1 for an item without enchant levels.
     internal static int Enchant(uint key) => Rules.Enchants.GetValueOrDefault(key, -1);

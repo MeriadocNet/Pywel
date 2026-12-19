@@ -221,6 +221,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     dlcStages = enabled || dlcAvailable ? ExpansionStages() : [],
                     dlcScenes = enabled ? MapAction.All.SelectMany(a => a.Scenes).Where(dlc.Scenes.Contains).Distinct().ToArray() : [],
                     addable = availableItems,
+                    preorderItems = availableItems.Where(ItemRules.PreorderReward).ToArray(),
                     customizable = availableItems.Where(ItemRules.CanCustomize).ToArray(),
                     actions = MapAction.All.Select((a, n) => new { n, a.Mode, keys = a.CountKeys ?? a.Keys }),
                     levels = KnowledgeCatalog.Shared.LevelCounts.Where(p=>KnowledgeCatalog.Shared.ItemPaths.ContainsKey(p.Key) &&
@@ -312,6 +313,8 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
             case "add":
+                if (ItemRules.PreorderReward(a.Key()) && !ReadKeys("items").Contains(a.Key()))
+                    throw new InvalidDataException(Lang.Pick("本机目录中没有该预购奖励。", "Pre-order reward missing from local catalog."));
                 if (DlcContent.Shared.Items.Contains(a.Key()))
                 {
                     DlcContent.Refuse(true);
