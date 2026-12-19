@@ -57,7 +57,7 @@ export async function customize({i,info,art,name,catalog,place,storage,quantity,
   const [table,options] = await Promise.all([
     json('equipment').catch(() => ({})), limit ? api('gemKeys',{key}) : []
   ])
-  if (state.doc.revision !== revision || state.tab !== 'bag' || $('#modal').open) return
+  if (state.doc.revision !== revision || !['bag','loadout'].includes(state.tab) || $('#modal').open) return
   const original = {enchant:i.enchantLevel ?? 0, endurance:i.endurance ?? 65535, sharpness:i.sharpness ?? 0,
     locked:i.locked ?? false, unlocked:i.unlocked ?? 0}
   const gems = Array.from({length:limit},(_,n) => i.gems?.[n] || 0)

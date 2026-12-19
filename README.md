@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.2** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.3** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.2** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.3** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -20,6 +20,20 @@ Pywel **1.4.2** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
 | 验证范围 | 2.07.01、2.07.02、2.07.03 各 2 组存档副本通过编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.3 · 装备栏、坐骑与宠物 / Equipment, mounts and pets
+
+1. 打开 **装备**，在左侧选择存档中已有的角色、坐骑或宠物。可操作角色包括克里夫、德米安和翁卡，按存档中的解锁情况显示。坐骑和宠物按个体区分，同种个体可通过名称和编号辨认。
+2. 在中间选择栏位。右侧 **已持有** 从随身背包或个人仓库取用兼容装备，旧件回到原容器，保留物品编号、强化和镶嵌。**新建装备** 会生成新物品。新建替换和卸下时可以指定旧件去向，目标容器需有空位。支持定制的装备可直接打开 **编辑装备属性**。
+3. 选中坐骑或宠物，点击 **编辑属性**，修改自定义名称、等级、经验值、剩余技能点、当前生命值或当前 MP。只显示记录支持的字段，清空字段恢复默认值。数值按存档原值显示，游戏可能会重新计算。一次提交的多项属性修改可一起撤销。
+
+标有 `*` 的必备栏位只允许替换。剧情、隐藏、备用及联动占用的栏位受保护。若物品已绑定快捷栏，部分跨容器换装需先在游戏内解除绑定。**建议备份并保存至新槽位。** 六组存档副本验证了克里夫和德米安的换装，坐骑用已登记马匹测试，宠物用模拟猫记录测试。翁卡仅核对了槽位目录。尚未在游戏内验证。
+
+1. Open **Equipment** and select a hero, mount or pet from your save. Kliff, Damiane and Oongka appear when available. Names and individual IDs distinguish animals of the same kind.
+2. Select a slot and choose **Owned** to equip a compatible item from Inventory or Personal Storage. The previous item returns to the source container. Swaps preserve item IDs, refinement and sockets. **Create** makes a new item. When creating a replacement or removing gear, select a container with a free slot for the previous item. Use **Edit equipment** on supported gear to customize it.
+3. Select a mount or pet and choose **Edit attributes** to change its name, level, experience, unspent skill points, current HP and current MP where available. Clear a field to restore its default. The game may recalculate raw save values. Each submission is one undoable action.
+
+Required slots marked `*` only accept replacements. Story, hidden, reserve and linked slots are protected. Some transfers require unbinding shortcuts in game first. **Back up and save to a new slot.** Tests covered Kliff and Damiane on six save copies, one registered horse and a simulated cat. Only the slot catalog was checked for Oongka. In-game loading remains unverified.
 
 ## 1.4.2 · 完整物品目录 / Full item catalog
 
@@ -102,7 +116,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.4.2 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used two save pairs each from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+Pywel 1.4.3 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used two save pairs each from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -214,6 +228,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | 地图探索 | 编辑玩家位置、导航目的地、地点发现记录、范围传送点和迷雾。支持画笔、矢量蒙版和可缩放缩略图。 |
 | 任务 | 任务、目标、阶段和挑战，可按名称、编号、状态筛选。支持对适用目标预览及执行重启、回退和跳过检查点。 |
 | 背包 | 分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
+| 装备 | 按角色、坐骑或宠物换装、卸下或新建装备。可直接修改坐骑与宠物的名称和属性。 |
 | 知识 | 浏览 13 个游戏大类，可搜索、逐项编辑，或按大类和子类批量习得、遗忘、升至满级。 |
 | 技能树 | 切换克里夫、翁卡和德米安，缩放技能树，单独调整技能、标记观察习得，或按角色一键满级、重置技能。 |
 | [研究树](#研究项目与领地管理) | 编辑 6 所研究机构的 44 个项目，以及嘟嘟鸟系列的 31 项制作知识。查看前置关系、线索及制作材料，支持分支与整树操作。 |
@@ -227,6 +242,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | [Map](#map-controls) | Move the player, set a destination, edit discoveries and change waypoints within a radius. Navigate with the zoomable minimap and edit fog with a [brush or vector masks](#brush-and-vector-masks). |
 | [Quests](#quests-and-challenges) | Filter quests, objectives, stages and challenges by name, ID or status. Preview and apply checkpoint actions for supported objectives. |
 | [Inventory](#inventory-and-personal-storage) | Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
+| Equipment | Equip, remove or create compatible gear for individual heroes, mounts and pets. Edit mount and pet names and attributes. |
 | [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
 | [Skills](#knowledge-and-character-skills) | Switch between Kliff, Oongka and Damiane. Zoom the skill tree, adjust ranks, mark skills as observed, or maximize and reset skills for one character. |
 | [Research](#research-and-territory) | Edit 44 projects at six institutes and 31 Kuku entries. Review prerequisites, clues and ingredients, or change a branch or an entire tree. |

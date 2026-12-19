@@ -187,6 +187,8 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     taken = map.Discoveries.Where(p => p.Value.Completed == 1).Select(p => p.Key),
                     levels = map.Knowledge
                 };
+            case "equipment": return ReadEquipment(Doc);
+            case "animals": return Animals.Read(Doc, ItemsForMode().Keys);
             case "inventory":
                 return Doc.Items.Select((i, index) => new
                 {
@@ -318,6 +320,8 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "setTree": Explorer.SetJson(d, a.Str("path"), a.Str("value")); break;
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
+            case "wear": Wear(d, a); break;
+            case "editAnimal": Animals.Edit(d, a, ItemsForMode().Keys); break;
             case "add": AddCatalogItem(d, a); break;
             case "customize": d.Customize(Item(), Attributes(a.GetProperty("attributes"))); break;
             case "delete": d.Delete([Item()]); break;

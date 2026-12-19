@@ -1,0 +1,238 @@
+import { $, esc, icon, api, json, change, dialog, confirmBox, state } from './app.js'
+import { t, english } from './i18n.js'
+import { itemIndex, itemQuery } from './item-search.js'
+import { gearSummary, customize } from './gear.js'
+
+let view = {}
+const identity = a => a.group + '/' + a.key + '/' + a.number
+const title = (name,entry) => name(entry.key) + (entry.enchantLevel ? ' +' + entry.enchantLevel : '')
+const container = bag => bag === 8 ? t('个人仓库','Personal Storage') : t('随身背包','Inventory')
+const short = value => `<span class="eq-text" title="${esc(value)}">${esc(value)}</span>`
+const count = a => a.slots.filter(s => s.item).length + ' / ' + a.slots.length
+const categories = () => [
+  [t('可操作角色','Heroes'), 'swords', ['hero']],
+  [t('坐骑','Mounts'), 'shield', ['horse','special','dedicated']],
+  [t('宠物','Pets'), 'heart', ['pet']],
+  [t('载具','Vehicles'), 'waves', ['wagon','ship']]
+]
+function sections(a) {
+  if (a.group !== 'hero') return [[t('装备栏','Equipment'),a.slots]]
+  return [
+    [t('武器与工具','Weapons & tools'),[0,1,2,12,13,14]],
+    [t('防具与外观','Armor & attire'),[3,4,5,6,16,17,18,19]],
+    [t('饰品与提灯','Accessories & lantern'),[7,8,9,10,11,15]],
+    [t('特殊与备用','Special & reserve'),[20,21,22,23,24]]
+  ].map(([label,ids]) => [label,ids.map(n => a.slots.find(s => s.slot === n)).filter(Boolean)])
+}
+
+async function editStats(actor, name, base) {
+  const revision = state.doc.revision
+  const def = t('游戏默认','Game default')
+  const answer = dialog(t('编辑属性','Edit attributes') + ' · ' + name,
+    `<div class="eq-fields">
+      <label>${t('自定义名称','Custom name')}<input maxlength="64" name="alias" value="${esc(actor.name)}" placeholder="${esc(base)}"></label>
+      ${actor.stats.map(s => `<label>${esc(s.label)}<input name="${s.id}" inputmode="numeric" maxlength="19" value="${esc(s.value)}" placeholder="${def}"></label>`).join('')}
+      <small role="status"></small>
+    </div><p class="eq-tip">${t('这里显示存档原值，游戏可能会重新计算。清空某一项即可恢复默认值。','These are raw save values. The game may recalculate them. Clear a field to restore its default.')}</p>`,
+    [['',t('取消','Cancel')],['apply',t('应用修改','Apply changes'),'primary']], 'settings-2')
+  const form = $('#modal .eq-fields'), apply = $('#modal [data-close=apply]')
+  const data = {number:actor.number,key:actor.key,action:'stats'}
+  function validate() {
+    const alias = $('input[name=alias]',form).value.trim()
+    if (alias !== actor.name) data.name = alias
+    else delete data.name
+    data.stats = {}
+    let error = ''
+    for (const s of actor.stats) {
+      const field = $('input[name='+s.id+']',form)
+      const value = field.value.trim()
+      // Keep 64-bit fields as decimal strings across the WebView boundary.
+      const ok = !value || (/^\d+$/.test(value) && BigInt(value) >= BigInt(s.min) && BigInt(value) <= BigInt(s.max))
+      field.setAttribute('aria-invalid',String(!ok))
+      if (!ok) error ||= s.label + ' · ' + s.min + ' – ' + s.max
+      else if (value !== s.value) data.stats[s.id] = value ? BigInt(value).toString() : ''
+    }
+    $('small',form).textContent = error
+    apply.disabled = !!error || (data.name === undefined && !Object.keys(data.stats).length)
+  }
+  form.oninput = validate
+  validate()
+  if (await answer === 'apply' && !apply.disabled && revision === state.doc.revision)
+    await change('editAnimal',data,name + t(' · 编辑属性',' · Edit attributes'))
+}
+
+export async function loadout(root) {
+  const [heroes,animals,inventory,local,people] = await Promise.all([
+    api('equipment'),api('animals'),api('inventory'),json('items'),json('characters')
+  ])
+  const actors = [...heroes,...animals]
+  const {catalog,byKey} = itemIndex(local,state.config,english())
+  const name = k => catalog[k]?.name || catalog[k]?.code || '#' + k
+  function art(k,size=26) {
+    const path = catalog[k]?.icon
+    return /^catalog\/icons\/\d+\.webp$/.test(path)
+      ? `<img alt="" loading="lazy" draggable="false" src="https://catalog.pywel.local/${path.slice(8)}">`
+      : icon('package',size)
+  }
+  function base(a) {
+    const ch = people[a.key]
+    return (english() && ch?.en) || ch?.name || ch?.en || '#' + a.key
+  }
+  const label = a => a.name || base(a)
+  const path = state.doc.file.path
+  if (view.path !== path || !actors.some(a => identity(a) === view.actor))
+    view = {path,actor:actors.length ? identity(actors[0]) : null,bag:2}
+  if (!state.doc.storageAvailable) view.bag = 2
+  root.innerHTML = `<div class="eq-page"><aside class="eq-roster"></aside><section class="eq-board"></section><aside class="eq-detail"></aside></div>`
+  const roster = $('.eq-roster',root), board = $('.eq-board',root), panel = $('.eq-detail',root)
+  let actor,slot
+  function drawRoster() {
+    roster.innerHTML = categories().map(([heading,glyph,groups]) => {
+      const group = actors.filter(a => groups.includes(a.group))
+      if (!group.length && groups.includes('wagon')) return ''
+      return `<h3>${icon(glyph,16)}${heading}<small>${group.length}</small></h3>` + (group.length ? group.map(a => {
+        const level = a.stats?.find(s => s.id === 'level')?.value
+        const sub = [a.main ? (a.group === 'hero' ? t('主控','Active') : t('当前','Main')) : '',
+          a.name ? base(a) : '',level && 'Lv. ' + level,a.dead ? t('已死亡','Dead') : ''].filter(Boolean)
+        return `<button data-actor="${actors.indexOf(a)}" aria-pressed="${a===actor}" title="${esc(label(a))} ${esc(a.number)}">
+          <span>${short(label(a))}<small>${esc(sub.join(' · ') || t('已装备 ','Equipped ') + count(a))}</small></span>
+          ${icon(a.readOnly ? 'lock' : 'chevron-right',16)}</button>`
+      }).join('') : `<p>${t('在游戏中取得并保存后显示。','Appears after you acquire one and save in game.')}</p>`)
+    }).join('')
+    roster.onscroll = () => {view.scrollRoster = roster.scrollTop}
+    roster.scrollTop = view.scrollRoster || 0
+  }
+  function drawBoard() {
+    const animal = actor.group !== 'hero'
+    board.innerHTML = `<div class="eq-heading">
+      <div><small>${esc(animal ? base(actor) + ' · ' + actor.number : t('角色装备','Hero equipment'))}</small>
+      <h2>${short(label(actor))}</h2></div>
+      <span>${t('已装备','Equipped')} <b>${count(actor)}</b></span>
+      ${animal && !actor.readOnly ? `<button class="primary eq-edit">${icon('settings-2',16)}${t('编辑属性','Edit attributes')}</button>` : ''}
+    </div>
+    ${actor.readOnly ? `<p>${t('请切换到未知征途模式后编辑。','Switch to DLC mode to edit.')}</p>` : ''}
+    ${animal ? `<div class="eq-stats">${actor.stats.map(s => `<div><small>${esc(s.label)}</small>${short(s.value || t('默认','Default'))}</div>`).join('')}</div>` : ''}
+    ${!actor.slots.length ? `<p>${t('此记录没有可识别的装备栏。','No recognized equipment slots for this record.')}</p>` : ''}
+    ${sections(actor).map(([heading,slots]) => `<h3>${heading}</h3><div class="eq-grid">${slots.map(s =>
+      `<button data-slot="${s.slot}" aria-pressed="${s===slot}">
+        <span class="eq-art ${s.item?'':'vacant'}">${s.item ? art(s.item.key) : icon(s.readOnly ? 'lock' : 'plus',18)}</span>
+        <span><small>${s.readOnly ? icon('lock',12) : ''}${esc(s.label)}${s.required && !s.readOnly?' *':''}</small>
+        ${short(s.item ? title(name,s.item) : t('未装备','Empty'))}</span>
+      </button>`).join('')}</div>`).join('')}`
+    const edit = $('.eq-edit',board)
+    if (edit) edit.onclick = () => editStats(actor,label(actor),base(actor))
+    board.onscroll = () => {view.scrollBoard = board.scrollTop}
+    board.scrollTop = view.scrollBoard || 0
+  }
+  async function equip(next) {
+    const previous = slot.item
+    const bag = next?.bag ?? view.bag
+    const action = !next ? t('卸下','Unequip') : next.number ? t('换装','Equip') : t('新建并装备','Create & equip')
+    const note = [label(actor) + ' · ' + slot.label,
+      (previous ? title(name,previous) : t('空栏','Empty')) + ' → ' + (next ? title(name,next) : t('空栏','Empty')),
+      next?.number && t('取自','From ') + container(bag),
+      previous && t('原装备放回','Return previous item to ') + container(bag)]
+    if (!await confirmBox(action,note.filter(Boolean).join('\n'),action)) return
+    const data = {number:actor.number,key:actor.key,slot:slot.slot,previous:previous?.number ?? '',
+      item:next?.key ?? 0,source:next?.number ?? '',bag}
+    const text = `${label(actor)} · ${slot.label} · ${action} ${title(name,next || previous)}`
+    if (actor.group === 'hero') await change('wear',data,text)
+    else await change('editAnimal',{...data,action:'gear'},text)
+  }
+
+  function drawPanel() {
+    if (!slot) { panel.replaceChildren(); return }
+    const entry = slot.item, item = entry && inventory[entry.index]
+    const custom = item?.customizable && !slot.readOnly && item.number === entry.number
+    const info = catalog[entry?.key] || {}
+    const note = slot.note || (slot.readOnly ? t('当前装备受保护，仅供查看。','Protected equipment is view-only.') :
+      slot.required ? t('必备栏位，只能替换。','Required slot. Replace only.') : '')
+    if (view.create === undefined) view.create = !slot.owned.length
+    panel.innerHTML = `<div class="eq-focus">
+      <h3>${esc(slot.label)}${entry ? `<small>#${entry.key}</small>` : ''}</h3>
+      <div class="eq-item"><span class="eq-art">${entry ? art(entry.key,38) : icon('shield',30)}</span>
+        <b>${esc(entry ? title(name,entry) : t('未装备','Empty'))}</b></div>
+      ${custom ? gearSummary(item,info,art,name) : ''}
+      ${note ? `<p>${esc(note)}</p>` : ''}
+      ${entry && !slot.readOnly ? `<div class="eq-return">
+        <label><span></span><select>${[2,8].filter(k => k === 2 || state.doc.storageAvailable).map(k =>
+          `<option value="${k}" ${view.bag===k?'selected':''}>${container(k)}</option>`).join('')}</select></label>
+        ${slot.required ? '' : `<button class="eq-off">${t('卸下','Unequip')}</button>`}
+      </div>` : ''}</div>
+      ${slot.readOnly ? '' : `<div class="eq-filter">
+        <div class="eq-switch"><button data-create="0">${t('已持有','Owned')} · ${slot.owned.length}</button>
+          <button data-create="1">${t('新建装备','Create')} · ${slot.choices.length}</button></div>
+        <p></p>
+        <label>${icon('search',15)}<input type="search" placeholder="${t('搜索适用装备名称或编号','Filter compatible gear by name or ID')}" value="${esc(view.q)}"></label>
+      </div><div class="eq-options"></div>`}`
+    panel.scrollTop = 0
+    if (slot.readOnly) return
+    if (custom) $('.gear-open',panel).onclick = async () => {
+      const result = await customize({i:item,info,art,name,catalog,place:slot.label,storage:false,quantity:1,available:0})
+      if (result) await change('customize',{index:item.index,attributes:result.attributes},
+        label(actor) + ' · ' + slot.label + t(' · 编辑装备属性',' · Edit equipment'))
+    }
+    if (entry) {
+      $('select',panel).onchange = e => {view.bag = Number(e.target.value)}
+      if (!slot.required) $('.eq-off',panel).onclick = () => equip(null)
+    }
+    const options = $('.eq-options',panel)
+    const search = $('.eq-filter input',panel)
+    function results() {
+      for (const b of panel.querySelectorAll('[data-create]'))
+        b.setAttribute('aria-pressed',String(Number(b.dataset.create) === Number(view.create)))
+      $('.eq-filter p',panel).textContent = view.create
+        ? (entry ? t('新建一件装备，旧件放入所选容器。','Create an item. Previous gear goes to the selected container.') : t('从目录生成一件新装备。','Create a new item from the catalog.'))
+        : t('从背包或个人仓库取用，旧件放回原容器。','Swap with Inventory or Personal Storage. Old gear returns to the source container.')
+      if (entry) {
+        $('.eq-return',panel).hidden = !view.create && slot.required
+        $('.eq-return label span',panel).textContent = view.create ? t('旧件去向','Return to') : t('卸下至','Unequip to')
+      }
+      const matches = itemQuery(view.q || '')
+      const rows = (view.create ? slot.choices.map(key => ({key})) : slot.owned)
+        .filter(row => matches(row,byKey.get(row.key)))
+      options.innerHTML = rows.map((row,i) => `<button data-choice="${i}">
+        <span class="eq-art">${art(row.key)}</span>
+        <span>${short(title(name,row))}<small>${row.number ? container(row.bag) + ' · ' + t('格 ','Slot ') + (inventory[row.index].slot+1) + ' · ' : ''}#${row.key}</small></span>
+        ${icon(view.create ? 'plus' : 'arrow-right',16)}</button>`).join('') ||
+        `<p>${view.q ? t('未找到匹配的装备。','No matches.') : view.create ? t('没有可直接创建的适用装备。','No compatible items can be created here.') :
+        t('背包和个人仓库中没有适用的装备。','No compatible items in Inventory or Personal Storage.')}</p>`
+      options.scrollTop = view.scrollList || 0
+      options.onscroll = () => {view.scrollList = options.scrollTop}
+      options.onclick = event => {
+        const button = event.target.closest('[data-choice]')
+        if (button) equip(rows[Number(button.dataset.choice)])
+      }
+    }
+    for (const b of panel.querySelectorAll('[data-create]')) b.onclick = () => {
+      view.create = b.dataset.create === '1'
+      view.scrollList = 0
+      results()
+    }
+    search.oninput = () => {view.q = search.value; view.scrollList = 0; results()}
+    results()
+  }
+  function select(a,n) {
+    actor = a
+    slot = a.slots.find(s => s.slot === n) || a.slots[0]
+    if (view.actor !== identity(a)) view.scrollBoard = 0
+    if (view.actor !== identity(a) || view.slot !== slot?.slot)
+      Object.assign(view,{actor:identity(a),slot:slot?.slot,create:undefined,q:'',scrollList:0})
+    drawRoster()
+    drawBoard()
+    drawPanel()
+  }
+  roster.onclick = event => {
+    const button = event.target.closest('[data-actor]')
+    if (button) select(actors[Number(button.dataset.actor)])
+  }
+  board.onclick = event => {
+    const button = event.target.closest('[data-slot]')
+    if (button) select(actor,Number(button.dataset.slot))
+  }
+  if (actors.length) select(actors.find(a => identity(a) === view.actor),view.slot)
+  else {
+    drawRoster()
+    board.innerHTML = `<p>${t('当前存档中未找到可用的角色、坐骑或宠物。','No heroes, mounts or pets found in this save.')}</p>`
+  }
+}

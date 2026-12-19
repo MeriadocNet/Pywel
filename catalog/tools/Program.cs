@@ -33,8 +33,11 @@ void Save<K,T>(string name, Dictionary<K, T> data) where K : notnull
 Dictionary<uint, ClientRecord> Records(string name) =>
     ClientTables.Records(game.Tables(name), name == "stringinfo");
 // Keep restrictions separate from item visibility. Use the installed tables for both modes.
-void SaveLayouts(Dictionary<uint, ClientRecord> records)
+Dictionary<uint,string> ItemStrings() => Records("stringinfo").ToDictionary(p => p.Key,
+    p => new ClientReader(p.Value.Bytes, p.Value.Prefix).Text().ToLowerInvariant());
+void SaveLayouts(Dictionary<uint, ClientRecord> records, Dictionary<uint,string> names)
 {
+    Save("equipment-slots", PlayerSlots.Build(Records("equipslotinfo"), Records("characterinfo"), records, names));
     Save("item-layouts", records.ToDictionary(p => p.Key, p =>
     {
         var fields = ClientTables.Item(p.Key, p.Value);
@@ -47,7 +50,7 @@ void SaveLayouts(Dictionary<uint, ClientRecord> records)
 }
 if (onlyLayouts)
 {
-    SaveLayouts(Records("iteminfo"));
+    SaveLayouts(Records("iteminfo"), ItemStrings());
     return 0;
 }
 if (onlyEquipment)
@@ -239,8 +242,7 @@ var items = Records("iteminfo");
 var equipment = new Equipment(items, Records("statusinfo"), Records("buffinfo"));
 var itemText = Texts("item");
 var itemEn = Texts("item", true);
-var strings = Records("stringinfo").ToDictionary(p => p.Key,
-    p => new ClientReader(p.Value.Bytes, p.Value.Prefix).Text().ToLowerInvariant());
+var strings = ItemStrings();
 var paths = new Dictionary<string, GameArchive>(StringComparer.OrdinalIgnoreCase);
 foreach (var archive in game.Layers("0012"))
     foreach (string path in archive.Index.Entries.Keys.Where(p => p.EndsWith(".dds"))) paths[path] = archive;
@@ -284,7 +286,7 @@ Parallel.ForEach(iconTasks, new ParallelOptions { MaxDegreeOfParallelism = 4 }, 
     File.Move(target + ".tmp", target, true);
 });
 Save("items", catalog);
-SaveLayouts(items);
+SaveLayouts(items, strings);
 Save("equipment", equipment.Data);
 return 0;
 
