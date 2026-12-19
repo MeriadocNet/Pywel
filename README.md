@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.3** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.4** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.3** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.4** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -18,18 +18,34 @@ Pywel **1.4.3** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | --- | --- |
 | 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 2.07.01、2.07.02、2.07.03 各 2 组存档副本通过编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 验证范围 | 1.4.4 使用 4 组 2.07.03 存档副本验证。此前版本也通过了 2.07.01 和 2.07.02 的编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.4 · 伙伴管理与技能 / Companions and abilities
+
+- **登记与删除**　打开 **装备与伙伴**，点击左侧坐骑或宠物旁的 **添加**。用中文名、英文名或 `#编号` 搜索。新伙伴会自动选中。首只宠物使用存档中玩家在主世界的位置和朝向，后续宠物沿用已有宠物的出生点。唯一伙伴不可重复登记。
+- **回收装备**　选中个体，点击 **删除**，确认名称、编号和退回背包的件数。背包容量不足时会取消整个操作。主坐骑、剧情专属坐骑、任务关联、仍在召唤或载有货物的个体受保护。需先在游戏中处理可解除的关联。
+- **坐骑与宠物技能**　选择成长等级可预览将解锁或失去的技能。确认后同步更改该个体等级，清空当前级经验。游戏将同级技能绑定在一起，种族固有被动仅供查看。装备特技可直接穿戴或卸下对应符咒和套装，优先使用持有物品，缺件会在确认框中列出。整套装备只记一步。能力禁用标记 `_isBlockedAbility` 作用于个体，实际效果尚未在游戏中验证。
+- **佣兵**　编辑姓名、等级、经验、技能点、生命值和 MP，查看各级工作技能和升级条件。支持为适用的战斗佣兵复制玩家装备外观与染色、选用目录外观或复原。可招募灰色 0 号，DLC 下还可招募节庆客座劳工。解雇仅限可移除、无指派及物品关联的劳工。商店雇员仅供查看。
+- **验证范围**　使用四组 `2.07.03` 存档的临时副本验证本体和 DLC 模式。首宠和装备特技使用在副本中新增的宠物验证。未在游戏中读档验证。建议先备份，再使用 **保存至新槽位**。
+
+### Managing companions
+
+- In **Gear & Party**, click **Add** beside Mounts or Pets. Search by Chinese or English name, or use `#ID`. The new individual is selected automatically. The first pet uses the player's saved position and facing in the main world. Later pets reuse an existing pet's spawn. Unique companions can only be registered once.
+- Select **Remove** and check the name, individual ID and number of items returning to Inventory. If the items will not fit, the operation is cancelled. Main mounts, dedicated story mounts, quest-linked or summoned animals and those carrying cargo are protected.
+- Choose a growth level to preview the abilities gained or lost. Applying it changes the individual's level and resets experience within that level. The game grants skills together by level. Species passives are view-only. Equip or remove compatible sigils and sets from **Gear abilities**. Owned items are used first and any new pieces are listed before confirmation. A complete set takes one undo step. The per-animal `_isBlockedAbility` flag is editable. Its effect in game remains unverified.
+- Select a **mercenary** to edit their name, level, experience, skill points, HP and MP, and review work skills by level. Eligible fighters can copy the look and dyes of your gear, wear catalog looks or reset their outfit. Recruit Grey-0 or, with the DLC, festival guest workers. Only eligible workers without assignments or item links may be dismissed. Shop staff are view-only.
+- Both modes were tested on temporary copies of four `2.07.03` save pairs, including pets added to those copies. In-game loading remains unverified. **Back up and save to a new slot.**
 
 ## 1.4.3 · 装备栏、坐骑与宠物 / Equipment, mounts and pets
 
-1. 打开 **装备**，在左侧选择存档中已有的角色、坐骑或宠物。可操作角色包括克里夫、德米安和翁卡，按存档中的解锁情况显示。坐骑和宠物按个体区分，同种个体可通过名称和编号辨认。
+1. 打开 **装备与伙伴**，在左侧选择存档中已有的角色、坐骑或宠物。可操作角色包括克里夫、德米安和翁卡，按存档中的解锁情况显示。坐骑和宠物按个体区分，同种个体可通过名称和编号辨认。
 2. 在中间选择栏位。右侧 **已持有** 从随身背包或个人仓库取用兼容装备，旧件回到原容器，保留物品编号、强化和镶嵌。**新建装备** 会生成新物品。新建替换和卸下时可以指定旧件去向，目标容器需有空位。支持定制的装备可直接打开 **编辑装备属性**。
 3. 选中坐骑或宠物，点击 **编辑属性**，修改自定义名称、等级、经验值、剩余技能点、当前生命值或当前 MP。只显示记录支持的字段，清空字段恢复默认值。数值按存档原值显示，游戏可能会重新计算。一次提交的多项属性修改可一起撤销。
 
 标有 `*` 的必备栏位只允许替换。剧情、隐藏、备用及联动占用的栏位受保护。若物品已绑定快捷栏，部分跨容器换装需先在游戏内解除绑定。**建议备份并保存至新槽位。** 六组存档副本验证了克里夫和德米安的换装，坐骑用已登记马匹测试，宠物用模拟猫记录测试。翁卡仅核对了槽位目录。尚未在游戏内验证。
 
-1. Open **Equipment** and select a hero, mount or pet from your save. Kliff, Damiane and Oongka appear when available. Names and individual IDs distinguish animals of the same kind.
+1. Open **Gear & Party** and select a hero, mount or pet from your save. Kliff, Damiane and Oongka appear when available. Names and individual IDs distinguish animals of the same kind.
 2. Select a slot and choose **Owned** to equip a compatible item from Inventory or Personal Storage. The previous item returns to the source container. Swaps preserve item IDs, refinement and sockets. **Create** makes a new item. When creating a replacement or removing gear, select a container with a free slot for the previous item. Use **Edit equipment** on supported gear to customize it.
 3. Select a mount or pet and choose **Edit attributes** to change its name, level, experience, unspent skill points, current HP and current MP where available. Clear a field to restore its default. The game may recalculate raw save values. Each submission is one undoable action.
 
@@ -116,7 +132,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.4.3 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used two save pairs each from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+Pywel 1.4.4 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used four 2.07.03 save pairs. Earlier releases were also tested on 2.07.01 and 2.07.02. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -228,7 +244,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | 地图探索 | 编辑玩家位置、导航目的地、地点发现记录、范围传送点和迷雾。支持画笔、矢量蒙版和可缩放缩略图。 |
 | 任务 | 任务、目标、阶段和挑战，可按名称、编号、状态筛选。支持对适用目标预览及执行重启、回退和跳过检查点。 |
 | 背包 | 分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
-| 装备 | 按角色、坐骑或宠物换装、卸下或新建装备。可直接修改坐骑与宠物的名称和属性。 |
+| 装备与伙伴 | 按角色、坐骑或宠物换装，增删坐骑和宠物，调整技能与属性，管理佣兵成长、招募、解雇和外观。 |
 | 知识 | 浏览 13 个游戏大类，可搜索、逐项编辑，或按大类和子类批量习得、遗忘、升至满级。 |
 | 技能树 | 切换克里夫、翁卡和德米安，缩放技能树，单独调整技能、标记观察习得，或按角色一键满级、重置技能。 |
 | [研究树](#研究项目与领地管理) | 编辑 6 所研究机构的 44 个项目，以及嘟嘟鸟系列的 31 项制作知识。查看前置关系、线索及制作材料，支持分支与整树操作。 |
@@ -242,7 +258,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | [Map](#map-controls) | Move the player, set a destination, edit discoveries and change waypoints within a radius. Navigate with the zoomable minimap and edit fog with a [brush or vector masks](#brush-and-vector-masks). |
 | [Quests](#quests-and-challenges) | Filter quests, objectives, stages and challenges by name, ID or status. Preview and apply checkpoint actions for supported objectives. |
 | [Inventory](#inventory-and-personal-storage) | Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
-| Equipment | Equip, remove or create compatible gear for individual heroes, mounts and pets. Edit mount and pet names and attributes. |
+| [Gear & Party](#managing-companions) | Equip heroes, mounts and pets. Add or remove animals and edit their abilities and stats. Manage mercenary recruitment, dismissal, progression and outfits. |
 | [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
 | [Skills](#knowledge-and-character-skills) | Switch between Kliff, Oongka and Damiane. Zoom the skill tree, adjust ranks, mark skills as observed, or maximize and reset skills for one character. |
 | [Research](#research-and-territory) | Edit 44 projects at six institutes and 31 Kuku entries. Review prerequisites, clues and ingredients, or change a branch or an entire tree. |
@@ -489,7 +505,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 
 | 命令 | 检查内容 | 前提 |
 | --- | --- | --- |
-| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备定制与齿轮兼容、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
+| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
 | `node .\Tests\item-search.mjs` | 按两种语言逐项核对名称、分类、编号、内部代码，检查特典与废案搜索 | Node.js、本地物品目录 |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |

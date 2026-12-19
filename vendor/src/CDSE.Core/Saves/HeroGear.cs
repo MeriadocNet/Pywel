@@ -5,6 +5,20 @@ namespace CDSE.Core.Saves;
 
 public sealed partial class SaveDocument
 {
+    // Apply a complete skill-granting outfit against a private copy. Half a set must
+    // never reach the session if another piece won't fit or its source has changed.
+    internal void ChangeCompanionSet(Action<SaveDocument> apply)
+    {
+        var staged = new SaveDocument(SourcePath, originalFile, blob.ToArray(), Layout, DamagedRows)
+        {
+            lobbyFile = this.lobbyFile,
+            ItemPushTime = this.ItemPushTime
+        };
+        apply(staged);
+        if (staged.Position == 0) return;
+        Transact(staged.blob, ["InventorySaveData", "MercenaryClanSaveData"]);
+    }
+
     internal bool CanMoveGear(InventoryItem item) => item.Number is not (0 or ulong.MaxValue) && item.Quantity == 1 &&
         !item.HoldsContents && ItemRules.Visible(item.Key) && Items.Count(i => i.Number == item.Number) == 1;
 

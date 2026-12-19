@@ -188,6 +188,9 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     levels = map.Knowledge
                 };
             case "equipment": return ReadEquipment(Doc);
+            case "animalRoster": return AnimalRoster.Read(Doc);
+            case "animalSkills": return AnimalSkills.Read(Doc, home);
+            case "mercenaries": return Mercenaries.Read(Doc, home);
             case "animals": return Animals.Read(Doc, ItemsForMode().Keys);
             case "inventory":
                 return Doc.Items.Select((i, index) => new
@@ -321,6 +324,10 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
             case "wear": Wear(d, a); break;
+            case "rosterAnimal": AnimalRoster.Edit(d, a); break;
+            case "animalSkill": AnimalSkills.Edit(d, a, home); break;
+            case "animalSkillGear": Animals.EditSkillGear(d, a, home, ItemsForMode().Keys); break;
+            case "editMercenary": Mercenaries.Edit(d, a, home); break;
             case "editAnimal": Animals.Edit(d, a, ItemsForMode().Keys); break;
             case "add": AddCatalogItem(d, a); break;
             case "customize": d.Customize(Item(), Attributes(a.GetProperty("attributes"))); break;

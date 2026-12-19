@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync,readFileSync} from 'node:fs'
 
 globalThis.document = {documentElement:{}}
 const store = new Map()
@@ -86,5 +86,36 @@ test('knowledge groups and all three skill trees retain their structure',()=>{
       assert.doesNotMatch([s.name,s.group,l.title,l.description].join(' '),/\p{Script=Han}/u)
       assert.deepEqual(l.routes,source.skills[id].levels[l.level-1].routes)
     }
+  }
+})
+
+test('companion levels, work skill translations and ability gear agree with the selected game mode', () => {
+  for (const mode of ['','expansion/']) {
+    const dir = new URL('../'+mode+'catalog/',import.meta.url)
+    if (mode && !existsSync(new URL('items.json',dir))) continue
+    const read = file => JSON.parse(readFileSync(new URL(file+'.json',dir)))
+    const merc = read('mercenary-levels'), animals = read('animal-skills')
+    const zh=read('knowledge'), en=read('knowledge-en'), items=read('items')
+    assert.ok(Object.keys(merc).length >= (mode ? 277 : 39))
+    assert.deepEqual(merc[1000006].filter(row=>row.skills.length).map(row=>row.level),[1,3,5])
+    for (const levels of Object.values(merc)) {
+      assert.deepEqual(levels.map(l=>l.level),levels.map((_,i)=>i+1))
+      for (const l of levels) {
+        assert.equal(l.exp===0,l.level===levels.length)
+        for (const k of l.skills) assert.ok(zh[k] && en[k],mode+' work skill '+k)
+      }
+    }
+    assert.ok(animals.characters[30007].skills.some(s=>s.skill===11840))
+    assert.equal(animals.characters[1001173].max,5)
+    assert.ok(animals.characters[1001173].skills.some(s=>s.level===5))
+    for (const [item,id] of Object.entries(animals.gear)) {
+      assert.ok(items[item]?.name && items[item]?.en)
+      assert.ok([9136,9137,9138,9139,11860].includes(id))
+    }
+    assert.equal(animals.gear[1003929],9136)
+    assert.equal(animals.gear[1004287],9137)
+    assert.equal(animals.gear[1004315],9138)
+    assert.equal(Object.values(animals.gear).filter(id=>id===11860).length,mode ? 4 : 0)
+    assert.equal(Object.values(animals.gear).filter(id=>id===9139).length,mode ? 3 : 0)
   }
 })

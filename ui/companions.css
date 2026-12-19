@@ -1,0 +1,60 @@
+/* Roster and registration */
+.eq-page{grid-template-columns:clamp(202px,17vw,276px) minmax(0,1fr) clamp(312px,26vw,410px)}
+.cp-find{display:flex;align-items:center;position:sticky;top:0;z-index:1;background:var(--panel);padding:14px 0 9px;border-bottom:1px solid var(--line)}
+.cp-find svg{position:absolute;left:10px;color:var(--muted)}
+.cp-find input{width:100%;padding-left:32px;font-size:13px}
+.cp-members h3{font-size:13px;gap:5px;margin:16px 1px 6px}
+.cp-members h3 small{font-size:12px}
+.cp-members button[data-actor]{scroll-margin-top:63px}
+.cp-members button.cp-add{width:auto;height:27px;min-height:0;margin-left:3px;padding:0 6px;gap:2px;font-size:12px;border-color:#65543c;background:#332c22;color:var(--gold)}
+.cp-members button.cp-add svg{color:inherit}
+.cp-members p{padding:5px 8px;font-size:12px}
+#modal:has(.cp-pick){width:min(720px,94vw);max-height:95vh}
+.cp-pick{display:grid;gap:12px}
+.cp-pick small{display:block;color:var(--muted);font-size:13px;line-height:1.65}
+.cp-query{display:flex;gap:10px}
+.cp-query input{flex:1}
+.cp-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;overflow:auto;gap:7px;height:min(42vh,430px);padding-right:4px;overscroll-behavior:contain}
+.cp-list button{justify-content:flex-start;gap:10px;height:auto;min-height:62px;text-align:left;padding:10px;background:var(--panel);white-space:normal;overflow-wrap:anywhere}
+.cp-list button svg{color:#8f9292}
+.cp-list button[aria-pressed=true],.cp-list button[aria-pressed=true] svg{border-color:#9a7844;color:#f3cd8c;background:#3d3021}
+.cp-list button small{font-size:12px;margin-top:5px}
+.cp-summary{font-size:13px;color:var(--gold);min-height:21px}
+.cp-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:11px 0;border-bottom:1px solid var(--line)}
+.cp-actions small{flex:1}
+.cp-actions button,.cp-flag button{height:30px;padding:0 9px;font-size:13px;flex:none}
+.cp-actions button.cp-remove{color:#f4aa9e;border-color:#68423d;background:#372625}
+.cp-actions button.cp-remove:disabled{background:transparent;border-color:var(--line);color:var(--muted)}
+.cp-work,.cp-skills{padding:16px 0 4px}
+.cp-skills h3:first-child{margin-top:0}
+.cp-skills h3 span{color:var(--muted);font:13px var(--mono)}
+.cp-skills p,.cp-work p{margin:9px 0}
+.cp-work>strong{color:var(--gold)}
+.cp-work>small{display:inline;margin-left:12px}
+.cp-chips{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0}
+.cp-chips span{border:1px solid #484438;border-radius:4px;background:#292822;padding:6px 10px;font-size:13px;color:#e9ce9a}
+.cp-levels,.cp-kits{display:grid;gap:6px}
+.cp-levels button,.cp-kits button{white-space:normal;min-height:45px;line-height:1.65;height:auto;gap:12px;padding:9px 12px;background:#212426}
+.cp-levels button span,.cp-kits button span{overflow-wrap:anywhere}
+.cp-levels button[aria-pressed=true]:disabled{opacity:1}
+.cp-levels button>b{font:14px var(--mono);min-width:40px}
+.cp-levels button small,.cp-levels button>b,.cp-kits em{flex:none}
+.cp-levels button small,.cp-kits em{font-size:12px;font-style:normal;color:var(--gold)}
+.cp-levels button[aria-pressed=false] svg{color:#a29a8a}
+.cp-kits{grid-template-columns:repeat(auto-fit,minmax(min(100%,256px),1fr))}
+.cp-kits button small{margin-top:3px}
+.cp-kits .eq-art{width:38px;height:38px}
+.cp-skills details summary{cursor:pointer;font-size:13px;color:#d8bea0}
+.cp-flag{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.cp-flag code{font-family:var(--mono)}
+.cp-empty{text-align:center;padding-top:50px;color:var(--muted)}
+.cp-empty h3{margin:15px 0 8px;justify-content:center;overflow-wrap:anywhere}
+.eq-heading>div>small{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.eq-heading button{flex:none}
+@media(max-width:1180px){
+ .eq-heading:has(.eq-edit)>span{display:none}
+ .cp-actions{flex-wrap:wrap}
+ .cp-actions small{min-width:145px}
+ .cp-members h3>svg{display:none}
+ .cp-levels button{font-size:13px;gap:7px}
+}

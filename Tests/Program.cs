@@ -53,6 +53,9 @@ try
     var dlcHome = LocalAssets.Root(home, true);
     AnimalTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     HeroGearTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    AnimalRosterTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    AnimalSkillTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    MercenaryTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     if (LocalAssets.Installed(home)?.HasDlc == true)
     {
         Check(LocalAssets.Ready(home), "complete base and expansion resources");
@@ -61,6 +64,8 @@ try
             DlcContent.Hidden = false;
             var path = Path.Combine(chosen, "save.save");
             HeroGearTests.Run(path, dlcHome, temp.FullName);
+            AnimalRosterTests.Run(path, dlcHome, temp.FullName);
+            AnimalSkillTests.Run(path, dlcHome, temp.FullName);
             var progress = new Session(dlcHome, backupHome: temp.FullName);
             progress.Open(path);
             DlcProgressTests.Run(progress);

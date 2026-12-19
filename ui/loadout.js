@@ -2,8 +2,11 @@ import { $, esc, icon, api, json, change, dialog, confirmBox, state } from './ap
 import { t, english } from './i18n.js'
 import { itemIndex, itemQuery } from './item-search.js'
 import { gearSummary, customize } from './gear.js'
+import { abilityPanel, bindAbilities, bindWorker, chooseCompanion, personMatches, personName,
+  removal, removeCompanion, role, workerInfo } from './companions.js'
 
 let view = {}
+const mercenary = a => a.group === 'mercenary'
 const identity = a => a.group + '/' + a.key + '/' + a.number
 const title = (name,entry) => name(entry.key) + (entry.enchantLevel ? ' +' + entry.enchantLevel : '')
 const container = bag => bag === 8 ? t('个人仓库','Personal Storage') : t('随身背包','Inventory')
@@ -13,9 +16,11 @@ const categories = () => [
   [t('可操作角色','Heroes'), 'swords', ['hero']],
   [t('坐骑','Mounts'), 'shield', ['horse','special','dedicated']],
   [t('宠物','Pets'), 'heart', ['pet']],
+  [t('佣兵','Mercenaries'), 'user-round', ['mercenary']],
   [t('载具','Vehicles'), 'waves', ['wagon','ship']]
 ]
 function sections(a) {
+  if (mercenary(a)) return a.slots.length ? [[t('佣兵外观','Mercenary outfit'),a.slots]] : []
   if (a.group !== 'hero') return [[t('装备栏','Equipment'),a.slots]]
   return [
     [t('武器与工具','Weapons & tools'),[0,1,2,12,13,14]],
@@ -47,25 +52,33 @@ async function editStats(actor, name, base) {
       const field = $('input[name='+s.id+']',form)
       const value = field.value.trim()
       // Keep 64-bit fields as decimal strings across the WebView boundary.
-      const ok = !value || (/^\d+$/.test(value) && BigInt(value) >= BigInt(s.min) && BigInt(value) <= BigInt(s.max))
+      const bounded = actor.levels?.length && s.id==='level'
+      const min = bounded ? 1 : s.min, max = bounded ? actor.levels.length : s.max
+      const ok = value===s.value || !value || (/^\d+$/.test(value) && BigInt(value) >= BigInt(min) && BigInt(value) <= BigInt(max))
       field.setAttribute('aria-invalid',String(!ok))
-      if (!ok) error ||= s.label + ' · ' + s.min + ' – ' + s.max
+      if (!ok) error ||= s.label + ' · ' + min + ' – ' + max
       else if (value !== s.value) data.stats[s.id] = value ? BigInt(value).toString() : ''
     }
-    $('small',form).textContent = error
+    if (actor.levels?.length && data.stats.level!==undefined && data.stats.exp===undefined) {
+      data.stats.exp = ''
+    }
+    $('small',form).textContent = error || (data.stats.exp==='' && data.stats.level!==undefined ?
+      t('更改等级将清空当前级经验。','This level change resets current experience.') : '')
     apply.disabled = !!error || (data.name === undefined && !Object.keys(data.stats).length)
   }
   form.oninput = validate
   validate()
   if (await answer === 'apply' && !apply.disabled && revision === state.doc.revision)
-    await change('editAnimal',data,name + t(' · 编辑属性',' · Edit attributes'))
+    await change(mercenary(actor)?'editMercenary':'editAnimal',data,name + t(' · 编辑属性',' · Edit attributes'))
 }
 
 export async function loadout(root) {
-  const [heroes,animals,inventory,local,people] = await Promise.all([
-    api('equipment'),api('animals'),api('inventory'),json('items'),json('characters')
+  const [heroes,animals,inventory,local,people,rosterData,workers,abilities,knowledge] = await Promise.all([
+    api('equipment'),api('animals'),api('inventory'),json('items'),json('characters'),
+    api('animalRoster'),api('mercenaries'),api('animalSkills'),json('knowledge')
   ])
-  const actors = [...heroes,...animals]
+  const actors = [...heroes,...animals,...workers.members]
+  const skillInfo = new Map(abilities.map(a=>[a.number,a]))
   const {catalog,byKey} = itemIndex(local,state.config,english())
   const name = k => catalog[k]?.name || catalog[k]?.code || '#' + k
   function art(k,size=26) {
@@ -74,51 +87,99 @@ export async function loadout(root) {
       ? `<img alt="" loading="lazy" draggable="false" src="https://catalog.pywel.local/${path.slice(8)}">`
       : icon('package',size)
   }
-  function base(a) {
-    const ch = people[a.key]
-    return (english() && ch?.en) || ch?.name || ch?.en || '#' + a.key
-  }
+  const base = a => personName(people,a.key)
   const label = a => a.name || base(a)
   const path = state.doc.file.path
-  if (view.path !== path || !actors.some(a => identity(a) === view.actor))
-    view = {path,actor:actors.length ? identity(actors[0]) : null,bag:2}
+  if (view.path !== path) view = {path,bag:2}
+  let focus = false
+  if (view.adding) {
+    const added = actors.find(a => a.key === view.adding.key && !view.adding.before.has(a.number))
+    if (added) {
+      view = {path,bag:view.bag,actor:identity(added)}
+      focus = true
+    } else delete view.adding
+  }
+  if (!actors.some(a=>identity(a)===view.actor)) {
+    const replacement = actors.find(a=>a.group===view.actor?.split('/')[0]) || actors[0]
+    view = {path,bag:view.bag,actor:replacement && identity(replacement)}
+    focus = true
+  }
   if (!state.doc.storageAvailable) view.bag = 2
-  root.innerHTML = `<div class="eq-page"><aside class="eq-roster"></aside><section class="eq-board"></section><aside class="eq-detail"></aside></div>`
+  root.innerHTML = `<div class="eq-page"><aside class="eq-roster">
+    <label class="cp-find">${icon('search',15)}<input type="search" value="${esc(view.search)}" placeholder="${t('搜索伙伴或编号','Find companion or ID')}"></label>
+    <div class="cp-members"></div></aside><section class="eq-board"></section><aside class="eq-detail"></aside></div>`
   const roster = $('.eq-roster',root), board = $('.eq-board',root), panel = $('.eq-detail',root)
   let actor,slot
+  const members = $('.cp-members',roster)
+  $('.cp-find input',roster).oninput = event => {
+    view.search = event.target.value
+    view.scrollRoster = 0
+    drawRoster()
+  }
   function drawRoster() {
-    roster.innerHTML = categories().map(([heading,glyph,groups]) => {
+    members.innerHTML = categories().map(([heading,glyph,groups]) => {
       const group = actors.filter(a => groups.includes(a.group))
       if (!group.length && groups.includes('wagon')) return ''
-      return `<h3>${icon(glyph,16)}${heading}<small>${group.length}</small></h3>` + (group.length ? group.map(a => {
+      const counts = new Map()
+      for (const a of group) counts.set(label(a),1+(counts.get(label(a))||0))
+      const kind = groups[0]
+      const add = ['horse','pet','mercenary'].includes(kind)
+      const visible = group.filter(a=>personMatches(people,a,view.search || ''))
+      const action = kind==='mercenary' ? t('招募','Recruit') : t('添加','Add')
+      return `<h3>${icon(glyph,16)}${heading}<small>${group.length}</small>
+        ${add?`<button class="cp-add" data-add="${kind}" title="${action} ${heading}" aria-label="${action} ${heading}">${icon('plus',15)}${action}</button>`:''}</h3>` + (visible.length ? visible.map(a => {
         const level = a.stats?.find(s => s.id === 'level')?.value
-        const sub = [a.main ? (a.group === 'hero' ? t('主控','Active') : t('当前','Main')) : '',
+        const same = counts.get(label(a)) > 1
+        const sub = [same && '…' + a.number.slice(-6), mercenary(a) ? role(a) : a.main ? (a.group === 'hero' ? t('主控','Active') : t('当前','Main')) : '',
           a.name ? base(a) : '',level && 'Lv. ' + level,a.dead ? t('已死亡','Dead') : ''].filter(Boolean)
         return `<button data-actor="${actors.indexOf(a)}" aria-pressed="${a===actor}" title="${esc(label(a))} ${esc(a.number)}">
           <span>${short(label(a))}<small>${esc(sub.join(' · ') || t('已装备 ','Equipped ') + count(a))}</small></span>
           ${icon(a.readOnly ? 'lock' : 'chevron-right',16)}</button>`
-      }).join('') : `<p>${t('在游戏中取得并保存后显示。','Appears after you acquire one and save in game.')}</p>`)
+      }).join('') : `<p>${view.search ? t('无匹配结果','No matches') : add ? t('尚未登记','None registered') : t('在游戏中取得并保存后显示。','Appears after you acquire one and save in game.')}</p>`)
     }).join('')
     roster.onscroll = () => {view.scrollRoster = roster.scrollTop}
     roster.scrollTop = view.scrollRoster || 0
+    if (focus) {
+      $('[data-actor][aria-pressed=true]',roster)?.scrollIntoView?.({block:'nearest'})
+      focus = false
+    }
   }
   function drawBoard() {
     const animal = actor.group !== 'hero'
+    const worker = mercenary(actor)
+    const record = removal(actor,rosterData)
+    const skill = skillInfo.get(actor.number)
+    const reset = worker && actor.slots.some(s=>s.item) && !actor.slots.some(s=>s.item && s.readOnly)
     board.innerHTML = `<div class="eq-heading">
       <div><small>${esc(animal ? base(actor) + ' · ' + actor.number : t('角色装备','Hero equipment'))}</small>
       <h2>${short(label(actor))}</h2></div>
-      <span>${t('已装备','Equipped')} <b>${count(actor)}</b></span>
+      ${actor.slots.length?`<span>${worker ? t('外观','Looks') : t('已装备','Equipped')} <b>${count(actor)}</b></span>`:''}
       ${animal && !actor.readOnly ? `<button class="primary eq-edit">${icon('settings-2',16)}${t('编辑属性','Edit attributes')}</button>` : ''}
     </div>
-    ${actor.readOnly ? `<p>${t('请切换到未知征途模式后编辑。','Switch to DLC mode to edit.')}</p>` : ''}
+    ${record || reset ? `<div class="cp-actions">
+      ${record?.blocked ? `<small>${icon('lock',13)} ${esc(record.blocked)}</small>` : ''}
+      ${reset ? `<button class="cp-reset">${icon('rotate-ccw',15)}${t('复原外观','Reset outfit')}</button>` : ''}
+      ${record && !actor.readOnly ? `<button class="cp-remove" ${record.blocked?'disabled':''}>${icon('trash-2',14)}${worker ? t('解雇','Dismiss') : t('删除','Remove')}</button>` : ''}
+    </div>` : ''}
+    ${actor.readOnly && !record ? `<p>${t('请切换到未知征途模式后编辑。','Switch to DLC mode to edit.')}</p>` : ''}
     ${animal ? `<div class="eq-stats">${actor.stats.map(s => `<div><small>${esc(s.label)}</small>${short(s.value || t('默认','Default'))}</div>`).join('')}</div>` : ''}
-    ${!actor.slots.length ? `<p>${t('此记录没有可识别的装备栏。','No recognized equipment slots for this record.')}</p>` : ''}
+    ${worker ? workerInfo(actor,knowledge) : abilityPanel(actor,skill,name,art)}
+    ${!actor.slots.length && !worker ? `<p>${t('此记录没有可识别的装备栏。','No recognized equipment slots for this record.')}</p>` : ''}
     ${sections(actor).map(([heading,slots]) => `<h3>${heading}</h3><div class="eq-grid">${slots.map(s =>
       `<button data-slot="${s.slot}" aria-pressed="${s===slot}">
         <span class="eq-art ${s.item?'':'vacant'}">${s.item ? art(s.item.key) : icon(s.readOnly ? 'lock' : 'plus',18)}</span>
         <span><small>${s.readOnly ? icon('lock',12) : ''}${esc(s.label)}${s.required && !s.readOnly?' *':''}</small>
         ${short(s.item ? title(name,s.item) : t('未装备','Empty'))}</span>
       </button>`).join('')}</div>`).join('')}`
+    if (worker) bindWorker(board,actor,label(actor),knowledge)
+    if (skill) bindAbilities(board,actor,skill,label(actor),name)
+    const remove = $('.cp-remove',board), restore = $('.cp-reset',board)
+    if (remove) remove.onclick = () => removeCompanion(actor,record,label(actor))
+    if (restore) restore.onclick = async () => {
+      const title = t('复原外观','Reset outfit')
+      if (await confirmBox(title,label(actor) + t(' · 移除全部自定义外观，保留玩家装备。',' · Clear all custom looks. Your gear stays in place.')))
+        await change('editMercenary',{key:actor.key,number:actor.number,action:'reset'},label(actor)+' · '+title)
+    }
     const edit = $('.eq-edit',board)
     if (edit) edit.onclick = () => editStats(actor,label(actor),base(actor))
     board.onscroll = () => {view.scrollBoard = board.scrollTop}
@@ -126,6 +187,16 @@ export async function loadout(root) {
   }
   async function equip(next) {
     const previous = slot.item
+    if (mercenary(actor)) {
+      const title = next ? t('应用外观','Apply look') : t('移除外观','Clear look')
+      const note = [label(actor)+' · '+slot.label,next && name(next.key),
+        next?.number ? t('复制该物品的外观及染色，原件保留。','Copy the look and dyes. The original stays in place.') :
+        next ? t('使用目录中的默认配色。','Use the default colors.') : ''].filter(Boolean)
+      if (await confirmBox(title,note.join('\n')))
+        await change('editMercenary',{action:'outfit',key:actor.key,number:actor.number,slot:slot.slot,
+          previous:previous?.key ?? 0,item:next?.key ?? 0,source:next?.number ?? ''},label(actor)+' · '+slot.label+' · '+title)
+      return
+    }
     const bag = next?.bag ?? view.bag
     const action = !next ? t('卸下','Unequip') : next.number ? t('换装','Equip') : t('新建并装备','Create & equip')
     const note = [label(actor) + ' · ' + slot.label,
@@ -141,9 +212,14 @@ export async function loadout(root) {
   }
 
   function drawPanel() {
-    if (!slot) { panel.replaceChildren(); return }
+    const outfit = mercenary(actor)
+    if (!slot) {
+      panel.innerHTML = `<div class="eq-focus cp-empty">${icon(outfit?'user-round':'shield',38)}
+        <h3>${esc(label(actor))}</h3><p>${outfit?t('该佣兵没有可替换的外观栏位。','No outfit slots are available for this mercenary.'):t('此个体没有装备栏位。','This companion has no gear slots.')}</p></div>`
+      return
+    }
     const entry = slot.item, item = entry && inventory[entry.index]
-    const custom = item?.customizable && !slot.readOnly && item.number === entry.number
+    const custom = !outfit && item?.customizable && !slot.readOnly && item.number === entry.number
     const info = catalog[entry?.key] || {}
     const note = slot.note || (slot.readOnly ? t('当前装备受保护，仅供查看。','Protected equipment is view-only.') :
       slot.required ? t('必备栏位，只能替换。','Required slot. Replace only.') : '')
@@ -155,13 +231,13 @@ export async function loadout(root) {
       ${custom ? gearSummary(item,info,art,name) : ''}
       ${note ? `<p>${esc(note)}</p>` : ''}
       ${entry && !slot.readOnly ? `<div class="eq-return">
-        <label><span></span><select>${[2,8].filter(k => k === 2 || state.doc.storageAvailable).map(k =>
+        <label ${outfit?'hidden':''}><span></span><select>${[2,8].filter(k => k === 2 || state.doc.storageAvailable).map(k =>
           `<option value="${k}" ${view.bag===k?'selected':''}>${container(k)}</option>`).join('')}</select></label>
-        ${slot.required ? '' : `<button class="eq-off">${t('卸下','Unequip')}</button>`}
+        ${slot.required ? '' : `<button class="eq-off">${outfit?t('移除外观','Clear look'):t('卸下','Unequip')}</button>`}
       </div>` : ''}</div>
       ${slot.readOnly ? '' : `<div class="eq-filter">
         <div class="eq-switch"><button data-create="0">${t('已持有','Owned')} · ${slot.owned.length}</button>
-          <button data-create="1">${t('新建装备','Create')} · ${slot.choices.length}</button></div>
+          <button data-create="1">${outfit?t('目录','Catalog'):t('新建装备','Create')} · ${slot.choices.length}</button></div>
         <p></p>
         <label>${icon('search',15)}<input type="search" placeholder="${t('搜索适用装备名称或编号','Filter compatible gear by name or ID')}" value="${esc(view.q)}"></label>
       </div><div class="eq-options"></div>`}`
@@ -181,7 +257,8 @@ export async function loadout(root) {
     function results() {
       for (const b of panel.querySelectorAll('[data-create]'))
         b.setAttribute('aria-pressed',String(Number(b.dataset.create) === Number(view.create)))
-      $('.eq-filter p',panel).textContent = view.create
+      $('.eq-filter p',panel).textContent = outfit ?
+        (view.create ? t('使用默认外观，不会生成背包物品。','Use default colors without creating items.') : t('复制已持有物品的外观和染色。','Copy the look and dyes from owned gear.')) : view.create
         ? (entry ? t('新建一件装备，旧件放入所选容器。','Create an item. Previous gear goes to the selected container.') : t('从目录生成一件新装备。','Create a new item from the catalog.'))
         : t('从背包或个人仓库取用，旧件放回原容器。','Swap with Inventory or Personal Storage. Old gear returns to the source container.')
       if (entry) {
@@ -193,7 +270,7 @@ export async function loadout(root) {
         .filter(row => matches(row,byKey.get(row.key)))
       options.innerHTML = rows.map((row,i) => `<button data-choice="${i}">
         <span class="eq-art">${art(row.key)}</span>
-        <span>${short(title(name,row))}<small>${row.number ? container(row.bag) + ' · ' + t('格 ','Slot ') + (inventory[row.index].slot+1) + ' · ' : ''}#${row.key}</small></span>
+        <span>${short(title(name,row))}<small>${row.equipped ? t('主控装备','Hero gear')+' · ' : row.number ? container(row.bag) + ' · ' + t('格 ','Slot ') + (inventory[row.index].slot+1) + ' · ' : ''}#${row.key}</small></span>
         ${icon(view.create ? 'plus' : 'arrow-right',16)}</button>`).join('') ||
         `<p>${view.q ? t('未找到匹配的装备。','No matches.') : view.create ? t('没有可直接创建的适用装备。','No compatible items can be created here.') :
         t('背包和个人仓库中没有适用的装备。','No compatible items in Inventory or Personal Storage.')}</p>`
@@ -222,7 +299,15 @@ export async function loadout(root) {
     drawBoard()
     drawPanel()
   }
-  roster.onclick = event => {
+  roster.onclick = async event => {
+    const add = event.target.closest('[data-add]')
+    if (add) {
+      const choice = await chooseCompanion(add.dataset.add,rosterData,workers,people,actors)
+      if (!choice) return
+      view.adding = {key:choice.data.key,before:new Set(actors.map(a=>a.number))}
+      if (!await change(choice.op,choice.data,choice.label)) delete view.adding
+      return
+    }
     const button = event.target.closest('[data-actor]')
     if (button) select(actors[Number(button.dataset.actor)])
   }

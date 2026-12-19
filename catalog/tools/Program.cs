@@ -37,7 +37,11 @@ Dictionary<uint,string> ItemStrings() => Records("stringinfo").ToDictionary(p =>
     p => new ClientReader(p.Value.Bytes, p.Value.Prefix).Text().ToLowerInvariant());
 void SaveLayouts(Dictionary<uint, ClientRecord> records, Dictionary<uint,string> names)
 {
-    Save("equipment-slots", PlayerSlots.Build(Records("equipslotinfo"), Records("characterinfo"), records, names));
+    var characters = Records("characterinfo");
+    Save("equipment-slots", PlayerSlots.Build(Records("equipslotinfo"), characters, records, names));
+    var skills = Records("skill");
+    Save("animal-skills", AnimalSkillCatalog.Build(characters, skills, Records("knowledgeinfo"), records));
+    Save("mercenary-levels", MercenaryCatalog.Build(characters, skills));
     Save("item-layouts", records.ToDictionary(p => p.Key, p =>
     {
         var fields = ClientTables.Item(p.Key, p.Value);

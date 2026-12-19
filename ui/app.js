@@ -19,7 +19,7 @@ export function icon(name,size=18){
 export const state={doc:null,tab:'atlas',config:null}
 const modes={
   atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],
-  bag:['背包','backpack',bag,'Inventory'],loadout:['装备','shield',loadout,'Equipment'],
+  bag:['背包','backpack',bag,'Inventory'],loadout:['装备与伙伴','shield',loadout,'Gear & Party'],
   knowledge:['知识','book-open',knowledge,'Knowledge'],
   skills:['技能树','network',skills,'Skills'],research:['研究树','flask-conical',research,'Research'],
   realm:['领地','castle',realm,'Territory'],dlcProgress:['未知征途','waves',dlcProgress,'DLC'],fields:['全部字段','database',fields,'All Fields']

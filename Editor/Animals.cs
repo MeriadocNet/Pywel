@@ -16,9 +16,9 @@ internal static class Animals
     static GearCatalog Gear => GearCatalog.Shared;
     static bool Animal(Companion c) => c.Group is "horse" or "special" or "dedicated" or "pet" or "wagon" or "ship";
     static bool ReadOnly(Companion c) => DlcContent.Hidden && DlcContent.Shared.Characters.Contains(c.Key);
-    static InvalidOperationException Invalid() => new(Pick("请选择有效的坐骑或宠物并核对属性。", "Check the selected mount or pet and its attributes."));
+    static InvalidOperationException Invalid() => new(Pick("请重新选择坐骑、宠物或佣兵并核对属性。", "Check the selected mount, pet or mercenary and its attributes."));
     static InvalidOperationException InvalidGear() => new(Pick("装备或栏位不兼容，或物品已移动。请重新选择。", "The gear is incompatible or has moved. Select a compatible item again."));
-    static InvalidDataException Unsupported() => new(Pick("坐骑或宠物的存档结构不受支持。", "Unsupported mount or pet record format."));
+    static InvalidDataException Unsupported() => new(Pick("不支持此伙伴的存档结构。", "Unsupported companion record format."));
 
     static Dictionary<ulong, SaveField> Roster(byte[] raw, ParcLayout layout) =>
         SaveRecords.Read(raw, layout, Block).Fields.Named("_mercenaryDataList").Elements("MercenarySaveData")
@@ -71,6 +71,13 @@ internal static class Animals
     static bool CanTake(InventoryItem i) => i.Source == ItemSource.Inventory &&
         i.Bag is SaveDocument.InventoryBag or SaveDocument.StorageBag && i.Quantity == 1;
 
+    internal static object[] Stats(SaveDocument doc, SaveField row) => Available(row).Select(p => new
+        {
+            id = p.Stat.Id, label = Pick(p.Stat.Zh, p.Stat.En),
+            value = p.Field.Present ? p.Field.Scalar(doc.blob, p.Stat.Type, p.Stat.Size).ToString(Culture) : "",
+            min = "0", max = p.Stat.Max.ToString(Culture)
+        }).ToArray();
+
     internal static object[] Read(SaveDocument doc, IEnumerable<uint> keys)
     {
         if (!doc.Layout.Blocks.Any(b => b.Name == Block)) return [];
@@ -102,12 +109,7 @@ internal static class Animals
                     owned = locked ? [] : owned.Where(i => compatible.Contains(i.Key)).Select(Entry).ToArray()
                 };
             }).ToArray();
-            var stats = Available(rows[c.Number]).Select(p => new
-            {
-                id = p.Stat.Id, label = Pick(p.Stat.Zh, p.Stat.En),
-                value = p.Field.Present ? p.Field.Scalar(doc.blob, p.Stat.Type, p.Stat.Size).ToString(Culture) : "",
-                min = "0", max = p.Stat.Max.ToString(Culture)
-            }).ToArray();
+            var stats = Stats(doc, rows[c.Number]);
             return new
             {
                 number = c.Number.ToString(Culture), key = c.Key, group = c.Group, name = c.Name ?? "",
@@ -160,7 +162,39 @@ internal static class Animals
         doc.ChangeWornItem(c, slot, previous, item, source, bag, current.Required);
     }
 
-    static void EditStats(SaveDocument doc, Companion c, JsonElement a)
+    internal static void EditSkillGear(SaveDocument doc, JsonElement a, string home, IEnumerable<uint> keys)
+    {
+        ulong number = Serial(a, "number");
+        var c = doc.ReadCompanions().SingleOrDefault(row => row.Number == number && row.Key == a.Key());
+        if (c == null || !Animal(c)) throw Invalid();
+        DlcContent.Refuse(ReadOnly(c));
+        uint skill = a.Key("skill");
+        bool enable = a.GetProperty("enable").GetBoolean();
+        var set = AnimalSkills.GearFor(home, c.Key, skill);
+        if (set.Length == 0 || set.Select(x => x.slot).Distinct().Count() != set.Length)
+            throw InvalidGear();
+        var slots = doc.GearOf(c).ToDictionary(s => s.Number);
+        var changes = a.GetProperty("parts").EnumerateArray().ToDictionary(p => p.Int("slot"));
+        // Only change slots whose current gear differs from the requested set state.
+        var needed = set.Where(x => slots.TryGetValue(x.slot, out var s) && (s.Item?.Key == x.item) != enable).ToArray();
+        if (needed.Length == 0 || changes.Count != needed.Length || set.Any(x => !slots.ContainsKey(x.slot))) throw InvalidGear();
+        doc.ChangeCompanionSet(staged =>
+        {
+            foreach (var (slot, item) in needed)
+            {
+                if (!changes.TryGetValue(slot, out var part) || part.Key("item") != (enable ? item : 0)) throw InvalidGear();
+                Edit(staged, JsonSerializer.SerializeToElement(new
+                {
+                    number = c.Number.ToString(Culture), key = c.Key, action = "gear", slot,
+                    previous = part.Str("previous"), source = part.Str("source"), item = part.Key("item"), bag = part.Int("bag")
+                }), keys);
+            }
+            var after = staged.GearOf(c).ToDictionary(s => s.Number);
+            if (set.Any(x => (after[x.slot].Item?.Key == x.item) != enable)) throw InvalidGear();
+        });
+    }
+
+    internal static void EditStats(SaveDocument doc, Companion c, JsonElement a)
     {
         var raw = doc.blob;
         var row = Roster(raw, doc.Layout)[c.Number];
