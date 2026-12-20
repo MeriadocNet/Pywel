@@ -20,6 +20,7 @@ if (!(Test-Path -LiteralPath $icon -PathType Leaf)) {
     throw 'Missing game icon. Run prepare.ps1 -GamePath or tools/ImportGameIcon.ps1 -Executable before packaging.'
 }
 & (Join-Path $root 'prepare.ps1') -CoreOnly
+& (Join-Path $PSScriptRoot 'BuildRewardGuard.ps1')
 & (Join-Path $PSScriptRoot 'PackSource.ps1')
 $scratch = [IO.Directory]::CreateTempSubdirectory('Pywel-release-')
 try {
@@ -51,7 +52,7 @@ try {
     Publish-PywelComponent 'catalog/tools-skills/SkillTree.csproj' 'SkillTree'
     Publish-PywelComponent 'world/tools/GroundTiles.csproj' 'GroundTiles'
     Publish-PywelComponent 'world/tools-nodes/Nodes.csproj' 'Nodes'
-    foreach ($pattern in 'ui/*.html','ui/*.css','ui/*.js','vendor/licenses/*.txt','vendor/LICENSE','vendor/LICENSES.md',
+    foreach ($pattern in 'tools/PywelRewardGuard.asi','ui/*.html','ui/*.css','ui/*.js','vendor/licenses/*.txt','vendor/LICENSE','vendor/LICENSES.md',
         'vendor/src/CDSE.Core/Saves/ParcLayout.cs','vendor/src/CDSE.Core/Saves/SaveContainer.cs','README.md') {
         foreach ($file in Get-ChildItem -Path (Join-Path $root $pattern) -File) {
             Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stage ([IO.Path]::GetRelativePath($root,$file.FullName)))

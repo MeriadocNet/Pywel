@@ -1,4 +1,4 @@
-import { $, esc, icon, api, json, change, dialog, confirmBox, state } from './app.js'
+import { $, esc, icon, api, json, change, dialog, confirmBox, state, openTab } from './app.js'
 import { t, english } from './i18n.js'
 import { itemIndex, itemQuery } from './item-search.js'
 import { gearSummary, customize } from './gear.js'
@@ -17,7 +17,8 @@ const categories = () => [
   [t('坐骑','Mounts'), 'shield', ['horse','special','dedicated']],
   [t('宠物','Pets'), 'heart', ['pet']],
   [t('佣兵','Mercenaries'), 'user-round', ['mercenary']],
-  [t('载具','Vehicles'), 'waves', ['wagon','ship']]
+  [t('马车','Wagons'), 'boxes', ['wagon']],
+  [t('船只','Ships'), 'waves', ['ship']]
 ]
 function sections(a) {
   if (mercenary(a)) return a.slots.length ? [[t('佣兵外观','Mercenary outfit'),a.slots]] : []
@@ -92,6 +93,11 @@ export async function loadout(root) {
   const path = state.doc.file.path
   if (view.path !== path) view = {path,bag:2}
   let focus = false
+  if (state.vehicleTarget) {
+    const a = actors.find(a=>a.number===state.vehicleTarget)
+    if (a) { view={path,actor:identity(a),bag:2}; focus=true }
+    delete state.vehicleTarget
+  }
   if (view.adding) {
     const added = actors.find(a => a.key === view.adding.key && !view.adding.before.has(a.number))
     if (added) {
@@ -119,11 +125,11 @@ export async function loadout(root) {
   function drawRoster() {
     members.innerHTML = categories().map(([heading,glyph,groups]) => {
       const group = actors.filter(a => groups.includes(a.group))
-      if (!group.length && groups.includes('wagon')) return ''
+      if (!group.length && groups.includes('ship') && !state.config.dlc) return ''
       const counts = new Map()
       for (const a of group) counts.set(label(a),1+(counts.get(label(a))||0))
       const kind = groups[0]
-      const add = ['horse','pet','mercenary'].includes(kind)
+      const add = ['horse','pet','mercenary','wagon','ship'].includes(kind)
       const visible = group.filter(a=>personMatches(people,a,view.search || ''))
       const action = kind==='mercenary' ? t('招募','Recruit') : t('添加','Add')
       return `<h3>${icon(glyph,16)}${heading}<small>${group.length}</small>
@@ -147,6 +153,7 @@ export async function loadout(root) {
   function drawBoard() {
     const animal = actor.group !== 'hero'
     const worker = mercenary(actor)
+    const vehicle = ['wagon','ship'].includes(actor.group)
     const record = removal(actor,rosterData)
     const skill = skillInfo.get(actor.number)
     const reset = worker && actor.slots.some(s=>s.item) && !actor.slots.some(s=>s.item && s.readOnly)
@@ -156,8 +163,9 @@ export async function loadout(root) {
       ${actor.slots.length?`<span>${worker ? t('外观','Looks') : t('已装备','Equipped')} <b>${count(actor)}</b></span>`:''}
       ${animal && !actor.readOnly ? `<button class="primary eq-edit">${icon('settings-2',16)}${t('编辑属性','Edit attributes')}</button>` : ''}
     </div>
-    ${record || reset ? `<div class="cp-actions">
+    ${record || reset || vehicle ? `<div class="cp-actions">
       ${record?.blocked ? `<small>${icon('lock',13)} ${esc(record.blocked)}</small>` : ''}
+      ${vehicle ? `<button class="cp-cargo">${icon('boxes',15)}${t('管理货舱','Manage cargo')}</button>` : ''}
       ${reset ? `<button class="cp-reset">${icon('rotate-ccw',15)}${t('复原外观','Reset outfit')}</button>` : ''}
       ${record && !actor.readOnly ? `<button class="cp-remove" ${record.blocked?'disabled':''}>${icon('trash-2',14)}${worker ? t('解雇','Dismiss') : t('删除','Remove')}</button>` : ''}
     </div>` : ''}
@@ -171,6 +179,10 @@ export async function loadout(root) {
         <span><small>${s.readOnly ? icon('lock',12) : ''}${esc(s.label)}${s.required && !s.readOnly?' *':''}</small>
         ${short(s.item ? title(name,s.item) : t('未装备','Empty'))}</span>
       </button>`).join('')}</div>`).join('')}`
+    if (vehicle) $('.cp-cargo',board).onclick = () => {
+      state.freightTarget = 'v'+actor.number
+      return openTab('freight')
+    }
     if (worker) bindWorker(board,actor,label(actor),knowledge)
     if (skill) bindAbilities(board,actor,skill,label(actor),name)
     const remove = $('.cp-remove',board), restore = $('.cp-reset',board)

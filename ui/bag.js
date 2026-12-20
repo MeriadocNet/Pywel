@@ -1,4 +1,4 @@
-import { $, esc, icon, api, json, change, dialog, confirmBox, raw, state, toast } from './app.js'
+import { $, esc, icon, api, json, change, dialog, confirmBox, raw, state, toast, openTab } from './app.js'
 import { gearSummary, customize } from './gear.js'
 import { t, locale, english } from './i18n.js'
 import { itemIndex, itemQuery, inGroup, rewards } from './item-search.js'
@@ -6,13 +6,17 @@ import { itemIndex, itemQuery, inGroup, rewards } from './item-search.js'
 const places = {
   1:['钱袋','Coin Pouch','coins'], 2:['随身背包','Inventory','backpack'],
   4:['特殊物品','Special Items','star'], 5:['任务物品','Quest Items','book-open'],
+  6:['马车货舱','Wagon Cargo','boxes'], 21:['船只货舱','Ship Cargo','waves'],
+  11:['饲料桶','Feed Bin','package'], 17:['纪念品仓库','Keepsake Storage','archive'],
+  22:['沙马卡岛仓库','Xamaca Island Storage','archive'], 23:['斯帕诺拉海岛仓库','Spagnola Island Storage','archive'],
+  24:['德朗加岛仓库','Drangar Island Storage','archive'],
   8:['个人仓库','Personal Storage','archive'], 9:['贸易仓库','Trade Storage','boxes'],
   10:['银行','Bank','coins'], 13:['嘟嘟鸟铁锅','Kuku Pot','flask-conical'],
   14:['默认装备','Default Gear','shield'], 15:['衣橱','Wardrobe','shirt'],
-  16:['食物仓库','Food Storage','apple'], 18:['收藏品仓库','Collectibles','box'],
+  16:['嘟嘟鸟冰箱','Kuku Cooler','apple'], 18:['收藏品仓库','Collectibles','box'],
   19:['采集仓库','Materials','package'], 20:['喂鸟器','Bird Feeder','apple'],
   Equipment:['已装备','Equipped','swords'], Vendor:['商店回购','Buyback','store'],
-  Mercenary:['佣兵携带','Mercenaries','shield'], all:['全部持有物品','All owned items','layers']
+  Mercenary:['伙伴与载具','Party & Cargo','shield'], all:['全部持有物品','All owned items','layers']
 }
 const location = i => i.source === 'Inventory' ? String(i.bag) : i.source
 const place = k => {
@@ -135,7 +139,7 @@ export async function bag(root) {
       <div class="bag-label">${t('其他位置','Other locations')}</div>
       <div class="bag-places">${groups.filter(k => counts[k]).map(k =>
         `<button data-place="${esc(k)}">${icon(place(k)[1])}${esc(place(k)[0])}<small>${counts[k] || 0}</small></button>`).join('')}</div>
-      <div class="bag-rail-bottom"><button class="primary bag-add">${icon('plus')}<span></span></button></div>
+      <div class="bag-rail-bottom"><button class="bag-stores">${icon('archive',16)}${t('管理仓库与货舱','Storage & cargo')}</button><button class="primary bag-add">${icon('plus')}<span></span></button></div>
     </aside>
     <section class="bag-center">
       <header class="bag-head">
@@ -178,6 +182,10 @@ export async function bag(root) {
     setup()
     search.focus()
   }
+  click('.bag-stores', () => {
+    state.freightTarget = 'b'+(places[list.place] && +list.place >= 8 ? list.place : 8)
+    return openTab('freight')
+  })
   click('.bag-add', () => openPicker(!!list.query.trim()))
   click('.bag-find-all', () => openPicker(true))
   click('.bag-clear', () => {
@@ -257,7 +265,7 @@ export async function bag(root) {
     grid.replaceChildren()
     drawn = 0
     if (!item) {
-      const empty = unavailable() ? t('此存档暂无可用的个人仓库，请先在游戏中启用并存档。','Unlock Personal Storage in the game and save first.')
+      const empty = unavailable() ? t('此存档暂无个人仓库。可前往「仓储」登记。','Personal Storage is missing. Register it under Storage.')
         : list.place === '8' ? t('仓库为空，可点击左下角「添加到个人仓库」。','Storage is empty. Choose “Add to Personal Storage” below.') : t('此处还没有物品','No items here yet')
       grid.innerHTML = `<div class="bag-empty">${icon(source.length ? 'search' : place(list.place)[1],26)}<p>${source.length ? t('没有符合条件的物品','No matching items') : empty}</p></div>`
       details.innerHTML = ''
@@ -369,7 +377,7 @@ export async function bag(root) {
     })
     if (writable && unavailable()) {
       details.querySelectorAll('button,input').forEach(e=>e.disabled=true)
-      details.insertAdjacentHTML('afterbegin',`<p class="bag-note">${t('请先在游戏中开启个人仓库，或切换至随身背包。','Unlock Personal Storage in game or switch to Inventory.')}</p>`)
+      details.insertAdjacentHTML('afterbegin',`<p class="bag-note">${t('请先在「仓储」登记个人仓库，或切换至随身背包。','Register Personal Storage under Storage or switch to Inventory.')}</p>`)
       return
     }
     if (i.customizable) click('.gear-open',async () => {

@@ -7,7 +7,7 @@ using static CDSE.Core.Saves.Lang;
 
 namespace Pywel;
 
-// Mounts and pets share MercenarySaveData with workers and story characters.
+// Mounts, pets and vehicles share MercenarySaveData with workers and story characters.
 // Only the explicitly supported groups and their own gear sets are editable.
 internal static class Animals
 {
@@ -16,7 +16,7 @@ internal static class Animals
     static GearCatalog Gear => GearCatalog.Shared;
     static bool Animal(Companion c) => c.Group is "horse" or "special" or "dedicated" or "pet" or "wagon" or "ship";
     static bool ReadOnly(Companion c) => DlcContent.Hidden && DlcContent.Shared.Characters.Contains(c.Key);
-    static InvalidOperationException Invalid() => new(Pick("请重新选择坐骑、宠物或佣兵并核对属性。", "Check the selected mount, pet or mercenary and its attributes."));
+    static InvalidOperationException Invalid() => new(Pick("请重新选择伙伴或载具并核对属性。", "Check the selected companion or vehicle and its attributes."));
     static InvalidOperationException InvalidGear() => new(Pick("装备或栏位不兼容，或物品已移动。请重新选择。", "The gear is incompatible or has moved. Select a compatible item again."));
     static InvalidDataException Unsupported() => new(Pick("不支持此伙伴的存档结构。", "Unsupported companion record format."));
 
@@ -68,6 +68,12 @@ internal static class Animals
     static bool ValidItem(uint key, HashSet<uint> installed) =>
         installed.Contains(key) && ItemRules.Visible(key) && ItemRules.Stack(key) == 1;
 
+    // Wagon parts have standard, unstacked item rows but are not listed in
+    // the general equipment factory. Check the active client's layout as well
+    // as the vehicle-specific fit (WearablesFor on read, CanWear on write).
+    static bool CanMake(Companion c, uint key, IReadOnlyDictionary<uint, string>? access) =>
+        c.Group == "wagon" ? access?.GetValueOrDefault(key) is "normal" or "experimental" : Gear.CanMake(key);
+
     static bool CanTake(InventoryItem i) => i.Source == ItemSource.Inventory &&
         i.Bag is SaveDocument.InventoryBag or SaveDocument.StorageBag && i.Quantity == 1;
 
@@ -78,7 +84,7 @@ internal static class Animals
             min = "0", max = p.Stat.Max.ToString(Culture)
         }).ToArray();
 
-    internal static object[] Read(SaveDocument doc, IEnumerable<uint> keys)
+    internal static object[] Read(SaveDocument doc, IEnumerable<uint> keys, IReadOnlyDictionary<uint, string>? access = null)
     {
         if (!doc.Layout.Blocks.Any(b => b.Name == Block)) return [];
         var installed = keys.ToHashSet();
@@ -105,7 +111,7 @@ internal static class Animals
                 {
                     slot = s.Number, label = SlotLabel(s), required = s.Required, readOnly = locked,
                     item = s.Item == null ? null : Entry(s.Item),
-                    choices = locked ? [] : compatible.Where(k => k != s.Item?.Key && Gear.CanMake(k)).Order().ToArray(),
+                    choices = locked ? [] : compatible.Where(k => k != s.Item?.Key && CanMake(c, k, access)).Order().ToArray(),
                     owned = locked ? [] : owned.Where(i => compatible.Contains(i.Key)).Select(Entry).ToArray()
                 };
             }).ToArray();
@@ -125,7 +131,7 @@ internal static class Animals
         return ulong.TryParse(text, NumberStyles.None, Culture, out ulong n) && n is not (0 or ulong.MaxValue) ? n : throw Invalid();
     }
 
-    internal static void Edit(SaveDocument doc, JsonElement a, IEnumerable<uint> keys)
+    internal static void Edit(SaveDocument doc, JsonElement a, IEnumerable<uint> keys, IReadOnlyDictionary<uint, string>? access = null)
     {
         ulong number = Serial(a, "number");
         var c = doc.ReadCompanions().SingleOrDefault(row => row.Number == number);
@@ -154,7 +160,7 @@ internal static class Animals
             if (!ValidItem(item, keys.ToHashSet()) || !Gear.CanWear(c.Key, slot, item)) throw InvalidGear();
             if (source == 0)
             {
-                if (item == current.Item?.Key || !Gear.CanMake(item)) throw InvalidGear();
+                if (item == current.Item?.Key || !CanMake(c, item, access)) throw InvalidGear();
             }
             else if (!doc.Items.Any(i => CanTake(i) && i.Number == source && i.Key == item && i.Bag == bag &&
                      doc.CanMoveGear(i))) throw InvalidGear();

@@ -210,7 +210,7 @@ internal sealed class EditorWindow : Form
     {
         "The bag does not have enough empty slots." => Lang.Pick("背包空位不足，请减少数量或先清理背包。", "Not enough inventory space. Reduce the quantity or free up slots."),
         "Personal storage does not have enough empty slots." => Lang.Pick("个人仓库空位不足，请减少数量或先清理仓库。", "Not enough personal storage space. Reduce the quantity or free up slots."),
-        "Personal storage is unavailable." => Lang.Pick("此存档尚无可用的个人仓库，请先在游戏中启用仓库并存档。", "Unlock Personal Storage in the game and save before adding items here."),
+        "Personal storage is unavailable." => Lang.Pick("此存档尚无可用的个人仓库。可在「仓储」页面登记。", "Register Personal Storage under Storage before adding items here."),
         "Quantity must be 1–999,999,999." => Lang.Pick("物品总数须在 1 到 999,999,999 之间。", "Quantity must be between 1 and 999,999,999."),
         "This item cannot be added." => Lang.Pick("这个物品不支持直接添加。", "This item cannot be added directly."),
         "DLC content cannot be added to a game without the DLC installed." => Lang.Pick("请先切换到「未知征途」模式。", "Switch to Charting the Unknown mode first."),
@@ -226,6 +226,13 @@ internal sealed class EditorWindow : Form
     {
         switch (op)
         {
+            case "rewardGuard":
+                return RewardGuard.Inspect(home);
+            case "installRewardGuard":
+                var guard = RewardGuard.Inspect(home);
+                if (guard.installed || guard.needsLoader != arg.GetProperty("loader").GetBoolean() ||
+                    !guard.bin.Equals(arg.GetProperty("bin").GetString(), StringComparison.OrdinalIgnoreCase)) return guard;
+                return await RewardGuard.Install(guard);
             case "setContentMode":
                 if (hasFogPreview || session.Active?.Dirty == true)
                     throw new InvalidOperationException(Lang.Pick("请先退出迷雾预览并保存当前修改。", "Finish the fog preview and save your changes before switching."));
@@ -281,5 +288,3 @@ internal sealed class EditorWindow : Form
         }
     }
 }
-
-

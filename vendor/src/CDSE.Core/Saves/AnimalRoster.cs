@@ -55,7 +55,7 @@ public sealed partial class SaveDocument
         AppendCompanion(before, record with { Values = record.Values.Concat(spawn).ToDictionary() }, "Pet verification failed.");
     }
 
-    internal static bool RosterAnimal(Companion companion) => companion.Group is "pet" or "horse" or "special";
+    internal static bool RosterAnimal(Companion companion) => companion.Group is "pet" or "horse" or "special" or "wagon" or "ship";
 
     // Evaluate the same restrictions for the picker and the write. Parse quest,
     // faction and shortcut references once for the entire list.
@@ -71,19 +71,22 @@ public sealed partial class SaveDocument
         string Block(Companion c, SaveField[] fields, int count)
         {
             if (DlcContent.Hidden && DlcContent.Shared.Characters.Contains(c.Key))
-                return Pick("需要启用扩展内容。", "Enable the expansion to edit this animal.");
+                return Pick("需要启用扩展内容。", "Enable the expansion to edit this entry.");
             switch (ReleaseBlock(c, quests))
             {
-                case "main": return Pick("请先在游戏中更换主坐骑。", "Choose a different main mount in game first.");
-                case "quest": return Pick("任务仍在引用此坐骑或宠物。", "A quest still references this animal.");
-                case "cargo": return Pick("请先取出携带的物品。", "Empty its cargo in game first.");
+                case "main": return c.Group is "wagon" or "ship"
+                    ? Pick("请先在游戏中更换主载具。", "Choose a different main vehicle in game first.")
+                    : Pick("请先在游戏中更换主坐骑。", "Choose a different main mount in game first.");
+                case "quest": return Pick("剧情专属或任务关联，无法移除。", "Story and quest-linked entries cannot be removed.");
+                case "cargo": return Pick("请先清空货舱和携带的物品。", "Empty the cargo and carried items first.");
+                case "crew": return Pick("请先在游戏中解除船员岗位。", "Clear ship station assignments in game first.");
                 case null: break;
-                default: return Pick("此类型无法移除。", "This animal cannot be removed.");
+                default: return Pick("此类型无法移除。", "This entry cannot be removed.");
             }
             if (workers.Contains(c.Number) || fields.Any(f => f.Present && f.Name is "_workPlaceFactionNodeKey" or
                     "_fieldNPCSaveDataKey" or "_useItemReserveSlotSaveList" or "_recoveryItemNo") ||
                 fields.Named("_lastSummoned") is { Present: true } summoned && summoned.Scalar(blob, "bool", 1) != 0)
-                return Pick("此坐骑或宠物仍被召唤或关联其他记录。", "This animal is summoned or linked to other records.");
+                return Pick("该个体仍被召唤或关联其他记录。", "This entry is summoned or linked to other records.");
             var gear = equipment[c.Number];
             if (gear.Count() != count || gear.Any(i => !CanMoveGear(i) || ItemRules.Stack(i.Key) != 1 ||
                 !GearCatalog.Shared.CanWear(c.Key, i.Slot, i.Key) || referenced.Contains(i.Number)))

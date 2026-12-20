@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using CDSE.Core.Catalogs;
 using CDSE.Core.Saves;
 using static CDSE.Core.Saves.Lang;
 
@@ -7,13 +8,15 @@ namespace Pywel;
 
 internal static class AnimalRoster
 {
-    static readonly string[] Groups = ["horse", "special", "pet"];
+    static readonly string[] Groups = ["horse", "special", "pet", "wagon", "ship"];
     static bool Available(SaveDocument d) => d.Layout.Blocks.Any(b => b.Name == "MercenaryClanSaveData");
     static InvalidOperationException Invalid() => new(Pick("名单已变化或此类型不可增删，请重新选择。",
         "The roster changed or this type cannot be added or removed. Select again."));
 
     static string Blocked(SaveDocument d, string group, bool firstPet)
     {
+        if (group == "ship" && DlcContent.Hidden)
+            return Pick("船只需要启用「未知征途」模式。", "Ships require Charting the Unknown mode.");
         if (firstPet && !d.CanSpawnFirstPet)
             return Pick("请先在主世界保存游戏以确定首只宠物的位置。", "Save in the main world to set the first pet's location.");
         if (!firstPet && !d.CanAddTo(group))
@@ -30,9 +33,14 @@ internal static class AnimalRoster
         {
             bool firstPet = group == "pet" && !roster.Any(c => c.Group == "pet");
             string blocked = Blocked(d, group, firstPet);
+            bool firstVehicle = group is "wagon" or "ship" && !roster.Any(c => c.Group == group);
             var choices = SaveDocument.CompanionChoices(group, roster).Order()
-                .Select(key => new { key, unique = CompanionTypes.Shared.Single.Contains(key) }).ToArray();
-            return new { group, choices, blocked, firstPet };
+                .Select(key => new
+                {
+                    key, unique = CompanionTypes.Shared.Single.Contains(key),
+                    gear = GearCatalog.Shared.Comes.GetValueOrDefault(key, [])
+                }).ToArray();
+            return new { group, choices, blocked, firstPet, firstVehicle };
         }).ToArray();
         var owned = roster.Where(SaveDocument.RosterAnimal).Select(c => new
         {

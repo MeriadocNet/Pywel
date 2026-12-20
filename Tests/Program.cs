@@ -56,6 +56,10 @@ try
     AnimalRosterTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     AnimalSkillTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     MercenaryTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    VehicleRosterTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    VehicleCargoTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    WarehouseTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
+    RewardGuardTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     if (LocalAssets.Installed(home)?.HasDlc == true)
     {
         Check(LocalAssets.Ready(home), "complete base and expansion resources");
@@ -66,6 +70,9 @@ try
             HeroGearTests.Run(path, dlcHome, temp.FullName);
             AnimalRosterTests.Run(path, dlcHome, temp.FullName);
             AnimalSkillTests.Run(path, dlcHome, temp.FullName);
+            VehicleRosterTests.Run(path, dlcHome, temp.FullName);
+            VehicleCargoTests.Run(path, dlcHome, temp.FullName);
+            WarehouseTests.Run(path, dlcHome, temp.FullName);
             var progress = new Session(dlcHome, backupHome: temp.FullName);
             progress.Open(path);
             DlcProgressTests.Run(progress);

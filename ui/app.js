@@ -2,6 +2,8 @@ import icons from './icons.js'
 import { t, english, locale, setLocale, englishView } from './i18n.js'
 import {atlas, resetMap} from './atlas.js'
 import {bag} from './bag.js'
+import {freight} from './freight.js'
+import {addingReward,protectRewards} from './reward-guard.js'
 import {loadout} from './loadout.js'
 import {journal} from './journal.js'
 import {skills} from './skills.js'
@@ -19,7 +21,7 @@ export function icon(name,size=18){
 export const state={doc:null,tab:'atlas',config:null}
 const modes={
   atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],
-  bag:['背包','backpack',bag,'Inventory'],loadout:['装备与伙伴','shield',loadout,'Gear & Party'],
+  bag:['背包','backpack',bag,'Inventory'],freight:['仓储','archive',freight,'Storage'],loadout:['装备与伙伴','shield',loadout,'Gear & Party'],
   knowledge:['知识','book-open',knowledge,'Knowledge'],
   skills:['技能树','network',skills,'Skills'],research:['研究树','flask-conical',research,'Research'],
   realm:['领地','castle',realm,'Territory'],dlcProgress:['未知征途','waves',dlcProgress,'DLC'],fields:['全部字段','database',fields,'All Fields']
@@ -180,6 +182,11 @@ export async function change(command,data={},label=t('修改记录','Edit')){
     if(command==='undo'||command==='redo')return state.fogEdit.history(command==='undo')
     return fogWarning()
   }
+  if (addingReward(command,data)) {
+    switching = true
+    try { if (!await protectRewards(true)) return }
+    finally { switching = false }
+  }
   busy(true)
   const old=state.doc
   try{
@@ -240,7 +247,12 @@ async function history(){
 async function backups(){
   if(state.fogEdit)return fogWarning()
   const list=await api('backups')
-  const choice=await dialog(t('备份与恢复','Backups and restore'),`<p>${list.length?t('选择写入前的备份，可恢复该次修改前的完整存档。','Select a backup to restore the entire save as it was before that write.'):t('当前存档还没有备份。每次写入前，编辑器会将原文件保存在程序目录的 backups 文件夹中。','No backups yet. Before writing, the editor copies the original files to the backups folder in the editor directory.')}</p>${list.map((path,i)=>`<button class="choice" title="${esc(path)}" data-close="${i}">${icon('file-clock')}${esc(path.split('\\').pop().slice(0,19).replace('_',' '))}<span>${t('恢复','Restore')}</span></button>`).join('')}`,[['',t('关闭','Close')]],'history')
+  const choice=await dialog(t('备份与恢复','Backups and restore'),
+    `<p>${list.length?t('恢复将替换当前整个槽位。写入前会再次备份。','Restoring replaces the entire slot. A backup will be made first.'):t('此存档还没有备份。','No backups yet.')}</p>
+    ${list.map((path,i)=>`<button class="choice" title="${esc(path)}" data-close="${i}">${icon(path.endsWith('_reward')?'shield-check':'file-clock')}${esc(path.split('\\').pop().slice(0,19).replace('_',' '))}
+    ${path.endsWith('_reward')?t('特典保护','Reward Guard'):''}<span>${t('恢复','Restore')}</span></button>`).join('')}`,
+    [['guard',t('特典保护','Reward Guard')],['',t('关闭','Close')]],'history')
+  if(choice==='guard')return protectRewards(false)
   if(choice)await save('restore',list[+choice])
 }
 async function save(op,backup,slot){
@@ -258,7 +270,7 @@ async function save(op,backup,slot){
     const title=!copy && s.title ? slotTitle(s,...await Promise.all(['missions','quests'].map(key=>json(key).catch(()=>({}))))) : ''
     const target=copy?'':`<div class="bulk-scope">${esc(slotName(s.file))}${title?' · '+esc(title):''}<br>${s.gameDate?t('游戏读档时间　','In-game save date  ')+esc(s.gameDate):t('无法读取游戏列表时间','In-game save date unavailable')}</div>`
     const message=created?t('原槽位保持不变。请在游戏中按上方时间读取新档。','The original slot is unchanged. Look for the date above in the game’s Load menu.'):copy?t('原存档未改动，当前修改仍保留在编辑器中。副本已保存到','The original save is unchanged. Your edits are still in the editor. The exported copy is in'):t('请按上方槽位和时间读取游戏。写入前的文件已备份到','Load the slot and date shown above. The previous files were backed up to')
-    const click=await dialog(heading,`${target}<p>${message}\n${esc(result.folder||result)}</p>`,[['folder',t('打开文件夹','Open folder')],['',t('完成','Done'),'primary']],'shield-check')
+    const click=await dialog(heading,`${target}<p>${message}\n${esc(result.folder||result)}</p>${result.protection?`<p class="guard-info">${esc(result.protection)}</p>`:''}`,[['folder',t('打开文件夹','Open folder')],['',t('完成','Done'),'primary']],'shield-check')
     if(click==='folder')await api('showFolder')
   }finally{busy(false)}
 }
@@ -285,4 +297,3 @@ async function start(){
   }catch(e){busy(false);await render();fail(e)}
 }
 start()
-

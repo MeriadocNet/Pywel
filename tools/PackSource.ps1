@@ -12,7 +12,7 @@ $archivePath = Join-Path $dist $archiveName
 $patterns = @(
     '.gitignore', 'README.md', 'build.ps1', 'prepare.ps1',
     'docs/images/pywel-map.png',
-    'tools/ImportGameIcon.ps1', 'tools/PackSource.ps1', 'tools/PackRelease.ps1',
+    'guard/RewardGuard.cpp', 'tools/BuildRewardGuard.ps1', 'tools/ImportGameIcon.ps1', 'tools/PackSource.ps1', 'tools/PackRelease.ps1',
     'Editor/*.cs', 'Editor/Pywel.csproj', 'Editor/Pywel.ico',
     'ui/*.css', 'ui/*.html', 'ui/*.js', 'examples/fog/*.svg',
     'Tests/*.cs', 'Tests/*.mjs', 'Tests/Tests.csproj',

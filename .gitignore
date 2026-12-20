@@ -17,6 +17,7 @@ node_modules/
 /world/*.webp
 /world/*.json
 /vendor/resources/data/*.json
+/tools/PywelRewardGuard.asi
 /CrimsonDesertEditor.exe
 /CrimsonDesertEditor-*.exe
 /expansion/

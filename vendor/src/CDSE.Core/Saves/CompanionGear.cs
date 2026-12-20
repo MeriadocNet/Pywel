@@ -5,7 +5,7 @@ namespace CDSE.Core.Saves;
 /// <summary>One gear slot of a pet or mount: what it takes and what is worn there. A required slot is never emptied, only swapped.</summary>
 public sealed record GearSlot(int Number, uint[] Types, InventoryItem? Item, bool Required = false);
 
-// Pets and mounts: adding and letting go of them, and what they wear.
+// Registration and equipment for pets, mounts and vehicles.
 public sealed partial class SaveDocument
 {
     /// <summary>The groups an addition or removal works on. The story gives the dedicated mounts (Blackstar, A.T.A.G.).</summary>
@@ -23,9 +23,11 @@ public sealed partial class SaveDocument
         return GearCatalog.Shared.Addable.GetValueOrDefault(group, []).Where(k => k != StoryShip && (allowOverLimit || CompanionTypes.Shared.Repeats(k, present))
             && !(DlcContent.Hidden && DlcContent.Shared.Characters.Contains(k))).ToArray();
     }
-    // The story opens wagons and ships, so a save has to have one first; a pet, fish or insect stands where one already does.
-    public bool CanAddTo(string group) => Residents.Contains(group) ? CanAddWorkers && Home(group) is not null : AddableGroups.Contains(group) && CanAddWorkers && MercenaryList(blob, Layout).Present &&
-        (group is not ("wagon" or "ship") || ReadCompanions().Any(c => c.Group == group));
+    // A stored vehicle can be registered before its first summon. No stage,
+    // harbor, wagon yard or story grant is created as part of registration.
+    public bool CanAddTo(string group) => AddableGroups.Contains(group) && CanAddWorkers &&
+        MercenaryList(blob, Layout).Present && (!Residents.Contains(group) || Home(group) is not null) &&
+        (group != "ship" || !DlcContent.Hidden && Layout.Types.Any(t => t.Name == "ItemSaveData"));
 
     /// <summary>Adds a pet or mount. A mount starts as one never called out: the record of a recruit and, for a ship, the gear it
     /// comes with, which is what saves hold for such mounts; a pet also takes a place to stand (see AddPet).</summary>
@@ -36,7 +38,7 @@ public sealed partial class SaveDocument
         if (group is "fish" or "insect") return AddResident(key, group, ResidentChoices(group, ReadCompanions(), allowOverLimit));
         var before = ReadCompanions();
         if (!CompanionChoices(group, before, allowOverLimit).Contains(key)) throw new InvalidOperationException("This character cannot be added or is already in the roster.");
-        if (!CanAddTo(group)) throw new InvalidOperationException("This save's format has no room for a new mount yet. Get one in the game first.");
+        if (!CanAddTo(group)) throw new InvalidOperationException("This save does not support registration of this companion.");
         // Each piece it comes with goes to the first slot that takes it and holds nothing yet.
         var taken = new HashSet<int>();
         var gear = GearCatalog.Shared.Comes.GetValueOrDefault(key, []).Select(k =>
@@ -76,14 +78,20 @@ public sealed partial class SaveDocument
     /// without a name, and the game leaves the number of sold livestock in them.</summary>
     public HashSet<ulong> QuestLinked() => QuestLinks(blob, Layout).Where(l => !GearCatalog.Shared.Services.Contains(l.Stage)).Select(l => l.Number).ToHashSet();
 
-    /// <summary>Why a companion cannot be removed ("kind", "main", "quest", "cargo"), or null when it can.</summary>
+    /// <summary>Why a companion cannot be removed ("kind", "main", "quest", "cargo", "crew"), or null when it can.</summary>
     public string? ReleaseBlock(Companion companion, IReadOnlySet<ulong>? questLinked = null)
     {
         if (!AddableGroups.Contains(companion.Group)) return "kind";
         var fields = CompanionRow(companion).ChildFields;
         bool Flag(string name) => fields.Named(name) is { Present: true } f && f.Scalar(blob, "bool", 1) != 0;
-        return Flag("_isMainMercenary") ? "main" : companion.Key == StoryShip || (questLinked ?? QuestLinked()).Contains(companion.Number) ? "quest"
-            : fields.Named("_inventoryItemList").Present || fields.Named("_sealedDropResultSubSaveItemList").Present ? "cargo" : null;
+        // An emptied hold may still have a serialized empty list header.
+        static bool OccupiedList(SaveField f) => f.Present &&
+            (f.MetaKind != 6 || f.ListElements.Length != 0 || f.EndOffset - f.StartOffset != ParcReader.ListHeaderSize);
+        if (Flag("_isMainMercenary")) return "main";
+        if (companion.Key == StoryShip || (questLinked ?? QuestLinked()).Contains(companion.Number)) return "quest";
+        if (OccupiedList(fields.Named("_inventoryItemList")) || OccupiedList(fields.Named("_sealedDropResultSubSaveItemList"))) return "cargo";
+        if (companion.Group == "ship" && fields.Any(f => f.Name == "_shipStationSaveList" && OccupiedList(f))) return "crew";
+        return null;
     }
 
     /// <summary>Removes a pet or mount that nothing else names, with what it wears.</summary>
@@ -139,7 +147,7 @@ public sealed partial class SaveDocument
     private RecordLists.Nested NewGear(uint key, ulong number, int slot)
     {
         ulong charges = GearCatalog.Shared.Parts.GetValueOrDefault(key, 1u);
-        return With(PlainRow(key, 1), ("_itemNo", Bytes(number, 8)), ("_slotNo", Bytes((ulong)slot, 2)), ("_timeWhenPushItem", Bytes((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 8)),
+        return With(PlainRow(key, 1), ("_itemNo", Bytes(number, 8)), ("_slotNo", Bytes((ulong)slot, 2)), ("_timeWhenPushItem", Bytes(ItemPushTime ?? (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 8)),
             ("_maxChargeUseableCount", Bytes(charges, 4)), ("_chargedUseableCount", Bytes(charges, 8)));
     }
 

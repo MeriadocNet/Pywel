@@ -9,6 +9,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../tools/PywelRewardGuard.asi" Condition="Exists('../tools/PywelRewardGuard.asi')" LogicalName="PywelRewardGuard.asi" />
     <ProjectReference Include="../vendor/src/CDSE.Core/CDSE.Core.csproj" />
     <Compile Include="../Editor/*.cs" Exclude="../Editor/Program.cs;../Editor/GameGuard.cs" />
   </ItemGroup>

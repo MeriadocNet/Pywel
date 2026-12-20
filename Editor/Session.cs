@@ -148,7 +148,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         string path = GameSlot().SaveAsNewSlot(id);
         var data = Open(path);
         LastFolder = Path.GetDirectoryName(path);
-        return new { data, folder = LastFolder };
+        return new { data, folder = LastFolder, protection = RewardGuard.AfterSave(backupHome ?? home, Current) };
     }
 
     public object Commit(string? restore)
@@ -157,7 +157,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         Active = next;
         Revision++;
         edits = restore == null ? edits.Select(c => c with { Native = null, SavedEnabled = c.Enabled }).ToList() : [];
-        return new { data = Summary(), folder = LastFolder };
+        return new { data = Summary(), folder = LastFolder, protection = restore == null ? RewardGuard.AfterSave(backupHome ?? home, Current) : null };
     }
 
     public object Read(string op, JsonElement arg)
@@ -187,11 +187,13 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     taken = map.Discoveries.Where(p => p.Value.Completed == 1).Select(p => p.Key),
                     levels = map.Knowledge
                 };
+            case "warehouses": return Warehouses.Read(Doc, home);
+            case "vehicleCargo": return VehicleCargo.Read(Doc, home);
             case "equipment": return ReadEquipment(Doc);
             case "animalRoster": return AnimalRoster.Read(Doc);
             case "animalSkills": return AnimalSkills.Read(Doc, home);
             case "mercenaries": return Mercenaries.Read(Doc, home);
-            case "animals": return Animals.Read(Doc, ItemsForMode().Keys);
+            case "animals": return Animals.Read(Doc, ItemsForMode().Keys, ItemsForMode());
             case "inventory":
                 return Doc.Items.Select((i, index) => new
                 {
@@ -323,12 +325,14 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "setTree": Explorer.SetJson(d, a.Str("path"), a.Str("value")); break;
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
+            case "editWarehouse": Warehouses.Edit(d, a, home); break;
+            case "editCargo": VehicleCargo.Edit(d, a, home); break;
             case "wear": Wear(d, a); break;
             case "rosterAnimal": AnimalRoster.Edit(d, a); break;
             case "animalSkill": AnimalSkills.Edit(d, a, home); break;
             case "animalSkillGear": Animals.EditSkillGear(d, a, home, ItemsForMode().Keys); break;
             case "editMercenary": Mercenaries.Edit(d, a, home); break;
-            case "editAnimal": Animals.Edit(d, a, ItemsForMode().Keys); break;
+            case "editAnimal": Animals.Edit(d, a, ItemsForMode().Keys, ItemsForMode()); break;
             case "add": AddCatalogItem(d, a); break;
             case "customize": d.Customize(Item(), Attributes(a.GetProperty("attributes"))); break;
             case "delete": d.Delete([Item()]); break;

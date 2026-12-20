@@ -119,3 +119,29 @@ test('companion levels, work skill translations and ability gear agree with the 
     assert.equal(Object.values(animals.gear).filter(id=>id===9139).length,mode ? 3 : 0)
   }
 })
+
+test('vehicle capacity and storage filters use the active game catalog', () => {
+  for (const mode of ['','expansion/']) {
+    const dir = new URL('../'+mode+'catalog/',import.meta.url)
+    if (mode && !existsSync(new URL('items.json',dir))) continue
+    const read = file => JSON.parse(readFileSync(new URL(file+'.json',dir)))
+    const {capacity,goods} = read('cargo'), stores = read('warehouses')
+    const layouts = read('item-layouts'), people = read('characters')
+    assert.deepEqual([1001108,1000288,1000715].map(k=>capacity[k]), [6,9,12])
+    assert.equal(capacity[1004538],mode ? 14 : undefined)
+    for (const [key,slots] of Object.entries(capacity)) {
+      assert.ok(people[key] && slots>0 && slots<=36)
+    }
+    assert.ok(Object.keys(goods).length>0)
+    for (const [key,g] of Object.entries(goods)) {
+      assert.ok([16,61,62].includes(g.kind))
+      assert.equal(layouts[key].stack,g.max)
+    }
+    for (const id of [22,23,24]) assert.equal(!!stores[id],!!mode)
+    for (const b of Object.values(stores)) {
+      assert.ok(b.initial>0 && b.initial<=b.maximum)
+      assert.equal(new Set(b.items).size,b.items.length)
+      assert.ok(b.items.every(k=>layouts[k]))
+    }
+  }
+})

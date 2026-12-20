@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.4** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.5** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.4** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.5** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -18,8 +18,38 @@ Pywel **1.4.4** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | --- | --- |
 | 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 1.4.4 使用 4 组 2.07.03 存档副本验证。此前版本也通过了 2.07.01 和 2.07.02 的编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 验证范围 | 1.4.5 使用 4 组 2.07.03 存档副本验证。此前版本也通过了 2.07.01 和 2.07.02 的编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.5 · 载具、仓储与特典保护 / Vehicles, storage and Reward Guard
+
+### 马车、船只与仓库
+
+1. 在 **装备与伙伴** 选择 **马车** 或 **船只**，点击 **添加**。当前版本支持登记 3 款马车和 15 款「未知征途」船只。选中载具即可改名、编辑等级和生命等属性、换装或卸下部件。新载具以未召唤状态登记，剧情、车站与港口的开放条件保持不变。
+2. 点击 **管理货舱** 或打开 **仓储**，按载具编号选择货舱。可直接添加、改数量或删除兼容货物，也可从随身背包、个人仓库或贸易仓库装货。每次最多装一叠，满舱时仍可补足已有堆叠。卸货会移出整条记录。鱼获和散装货物放入背包或个人仓库，打包贸易品放入贸易仓库。
+3. 删除载具前先卸空货舱并在游戏内解除召唤和船员岗位。剧情或任务关联的记录受保护。装备会退回背包，空位不足时取消整次删除。
+4. 在 **仓储** 选择具体仓库，搜索中英文名称或 `#编号`，添加、调整、删除物品，或把整叠物品移动到兼容的仓库。**添加仓库** 只列出当前模式缺少的可登记类型，每种限一座。DLC 支持沙马卡岛、斯帕诺拉海岛和德朗加岛仓库。仓库显示的是容量上限，请按游戏内已开放的格数使用。银行和收藏品保管箱在此页只读，收藏品仍从背包目录添加。
+
+### 可选的特典存档保护
+
+- 退出游戏。添加特典时可选择安装、仅添加物品或取消。也可从 **备份与恢复 → 特典保护** 安装。编辑器检查 `bin64` 和常见插件子目录的 [DMM 运行组件](https://www.nexusmods.com/crimsondesert/articles/64)及 ASI 加载器。两者均未识别时，确认后才联网下载 [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4)，校验压缩包 SHA-256 后安装为 `bin64\winmm.dll`。冲突文件会保留。
+- 安装后，使用编辑器写入含特典的本机游戏槽位，每个槽位只保留最后一次标记。下次游戏启动且加载器调用 `InitializeASI` 时，[保护插件](./guard/RewardGuard.cpp) 核对 `save.save` 和 `lobby.save`，两者均匹配才在 `%LOCALAPPDATA%\PywelEditor\RewardGuard` 建立副本。启动过游戏后，请退出并重新打开该槽位，在 **备份与恢复** 确认是否出现 **特典保护** 副本。手动恢复会回退整个槽位，恢复前会先备份当前文件。
+- **插件只备份存档。** 游戏仍可能隐藏或清除不符合当前版本的物品。检测到加载器文件无法证明插件已运行。请保留独立备份，优先 **保存至新槽位**。如需卸载，退出游戏后只移除 `bin64\PywelRewardGuard.asi`，其他插件可能共用加载器。
+
+### Wagons, ships and storage
+
+1. In **Gear & Party**, select **Wagons** or **Ships** and click **Add**. Choose from three wagons and, in Charting the Unknown mode, 15 ships. Edit names, levels, health and other attributes, equip parts or remove them. Newly registered vehicles start unsummoned. Quest, stable and harbor access stays unchanged.
+2. Open **Manage cargo** or select a hold by vehicle ID under **Storage**. Add compatible cargo directly, change quantities or remove entries. Load up to one stack at a time, including topping up partial stacks in a full hold. Unloading moves an entire entry. Fish and loose goods use Inventory or Personal Storage. Packed goods use Trade Storage.
+3. Empty the hold, dismiss the vehicle in game and clear crew assignments before removal. Story and quest links can also prevent removal. Equipped parts return to Inventory. Removal stops if there is too little room.
+4. Search **Storage** by name or `#ID`. Add, edit, remove or move stacks between compatible stores. **Add storage** lists missing, supported types. Each type can be registered once. The DLC includes Xamaca, Spagnola and Drangar island storage. The meter shows maximum capacity. Respect the slots unlocked in game. Bank and Collectibles Chest are view-only here. Use Inventory to add collectibles.
+
+### Optional Reward Guard
+
+- Close the game. When adding an edition bonus, choose to install the plugin, add without it or cancel. You can also use **Backups and restore → Reward Guard**. Pywel checks for [DMM runtime files](https://www.nexusmods.com/crimsondesert/articles/64) and ASI loaders. When neither is detected, the installer offers to download [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), verify the archive SHA-256 and install `bin64\winmm.dll`. Conflicting files are preserved.
+- Saving a local slot with bonuses marks its latest file pair. When the loader calls `InitializeASI` on the next game launch, the [plugin](./guard/RewardGuard.cpp) checks `save.save` and `lobby.save` against both fingerprints before copying them to `%LOCALAPPDATA%\PywelEditor\RewardGuard`. Exit the game, reopen that slot and check **Backups and restore** for a **Reward Guard** snapshot. Restoring replaces the entire slot after backing up the current files.
+- **Backup only.** The game may still hide or remove unsupported items. File detection cannot confirm that a loader ran the plugin. Keep independent backups and use **Save to a new slot**. To uninstall, close the game and remove only `bin64\PywelRewardGuard.asi`. Other mods may share the loader.
+
+Both modes were tested on copies of four `2.07.03` save pairs. Vehicles and island stores were created on those copies. The native plugin was tested in isolation. In-game loading and native DLC progression remain unverified.
 
 ## 1.4.4 · 伙伴管理与技能 / Companions and abilities
 
@@ -132,7 +162,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.4.4 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used four 2.07.03 save pairs. Earlier releases were also tested on 2.07.01 and 2.07.02. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+Pywel 1.4.5 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used four 2.07.03 save pairs. Earlier releases were also tested on 2.07.01 and 2.07.02. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -145,6 +175,8 @@ Pywel 1.4.4 was tested with Steam build `27471360` for Windows x64. It supports 
 .\prepare.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\Crimson Desert'
 .\build.ps1
 ~~~
+
+To include Reward Guard, install Visual Studio with the MSVC x64 C++ build tools and a Windows SDK and run `.\tools\BuildRewardGuard.ps1` before `.\build.ps1`. The release packaging script builds the plugin automatically. Without it, ordinary editing remains available.
 
 ### 槽位选择器
 
@@ -192,6 +224,7 @@ You can still adjust history after saving. Save again to write those changes to 
 
 | 组件 | 要求与用途 |
 | --- | --- |
+| 特典保护插件 | 需要 Visual Studio 的 MSVC x64 C++ 工具和 Windows SDK。普通构建可先运行 [`.\tools\BuildRewardGuard.ps1`](./tools/BuildRewardGuard.ps1) 再执行 `.\build.ps1`。未构建插件时仍可编辑存档。`PackRelease.ps1` 会自动编译并嵌入插件。 |
 | 操作系统与命令行 | Windows x64，建议使用 PowerShell 7。在包含 [build.ps1](./build.ps1) 的项目根目录执行构建。 |
 | .NET | .NET 10 SDK（x64）或支持该目标的更新版本。桌面项目使用 WinForms，目标框架 `net10.0-windows`，运行时标识 `win-x64`。 |
 | NuGet | `Microsoft.Web.WebView2` 版本 `1.0.4022.49`、`K4os.Compression.LZ4` 版本 `1.3.8`，资源工具还使用 `Magick.NET-Q8-x64` 版本 `15.0.0`。首次还原未缓存的依赖需要访问包源。 |
@@ -244,7 +277,8 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | 地图探索 | 编辑玩家位置、导航目的地、地点发现记录、范围传送点和迷雾。支持画笔、矢量蒙版和可缩放缩略图。 |
 | 任务 | 任务、目标、阶段和挑战，可按名称、编号、状态筛选。支持对适用目标预览及执行重启、回退和跳过检查点。 |
 | 背包 | 分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
-| 装备与伙伴 | 按角色、坐骑或宠物换装，增删坐骑和宠物，调整技能与属性，管理佣兵成长、招募、解雇和外观。 |
+| 仓储 | 管理多座仓库，登记缺失仓库，跨仓转移物品，编辑马车和船只的货舱并装卸货物。 |
+| 装备与伙伴 | 增删马车和船只，编辑载具属性和装备。按角色、坐骑或宠物换装，增删坐骑和宠物，调整技能与属性，管理佣兵成长、招募、解雇和外观。 |
 | 知识 | 浏览 13 个游戏大类，可搜索、逐项编辑，或按大类和子类批量习得、遗忘、升至满级。 |
 | 技能树 | 切换克里夫、翁卡和德米安，缩放技能树，单独调整技能、标记观察习得，或按角色一键满级、重置技能。 |
 | [研究树](#研究项目与领地管理) | 编辑 6 所研究机构的 44 个项目，以及嘟嘟鸟系列的 31 项制作知识。查看前置关系、线索及制作材料，支持分支与整树操作。 |
@@ -258,7 +292,8 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | [Map](#map-controls) | Move the player, set a destination, edit discoveries and change waypoints within a radius. Navigate with the zoomable minimap and edit fog with a [brush or vector masks](#brush-and-vector-masks). |
 | [Quests](#quests-and-challenges) | Filter quests, objectives, stages and challenges by name, ID or status. Preview and apply checkpoint actions for supported objectives. |
 | [Inventory](#inventory-and-personal-storage) | Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
-| [Gear & Party](#managing-companions) | Equip heroes, mounts and pets. Add or remove animals and edit their abilities and stats. Manage mercenary recruitment, dismissal, progression and outfits. |
+| Storage | Register missing stores, manage stock, transfer stacks and edit, load or unload vehicle cargo. |
+| [Gear & Party](#managing-companions) | Add and remove wagons and ships, edit vehicle stats and change parts. Equip heroes, mounts and pets. Add or remove animals and edit their abilities and stats. Manage mercenary recruitment, dismissal, progression and outfits. |
 | [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
 | [Skills](#knowledge-and-character-skills) | Switch between Kliff, Oongka and Damiane. Zoom the skill tree, adjust ranks, mark skills as observed, or maximize and reset skills for one character. |
 | [Research](#research-and-territory) | Edit 44 projects at six institutes and 31 Kuku entries. Review prerequisites, clues and ingredients, or change a branch or an entire tree. |
@@ -322,7 +357,7 @@ Select a quest, objective, stage or challenge to see the available states on the
 - **实验性 · 含废案** 会列出原先没有添加标记、但符合普通物品记录格式的条目。可搜「废案」或「测试」。这些条目也包含任务道具和未验证物品。**使用试加前请备份，另存新槽位。** 游戏可能忽略物品、影响任务或无法读档。
 - **收藏箱** 只能逐件放入未持有的收藏品，不自动习得知识。尚未开放收藏箱、已有重要文件冲突或不支持任务文件时会阻止写入。依赖其他容器、充能或冷却记录的物品会说明只读原因。旧版编号仅供查找。
 - **随身背包** 在右上角调整总格数，基础 50 格，最高 240 格。最低可选值还要容纳已有物品的占用格数和最靠后的物品位置。
-- **个人仓库** 单独显示已用格数，空仓时也能选择。仓库可用容量随营地扩建变化，编辑器仅校验 1,000 格上限，请按游戏内实际开放格数添加。若存档尚无仓库记录，请先在游戏内启用并存档。
+- **个人仓库** 单独显示已用格数，空仓时也能选择。仓库可用容量随营地扩建变化，编辑器仅校验 1,000 格上限，请按游戏内实际开放格数添加。缺少仓库记录时，可通过 **仓储 → 添加仓库** 登记。
 - **佣兵携带** 的物品不支持修改数量或删除。
 
 #### Inventory and personal storage
@@ -330,7 +365,7 @@ Select a quest, objective, stage or challenge to see the available states on the
 - **Experimental / unused** shows previously excluded items with a standard inventory layout. Search **unused** or **test**. Some are quest items or unverified records. **Back up and save to a new slot before testing.** The game may ignore an item, break a quest or fail to load the save.
 - **Collection box** accepts one missing item at a time without granting knowledge. A locked box, conflicting important documents or unsupported quest records block the edit. Items that need special containers, charge or cooldown data show why they are view-only. Archived IDs are searchable for reference.
 - **Inventory** starts with 50 slots and supports up to 240. Click **Adjust capacity** in the upper right. The minimum must cover both the number of occupied slots and the position of the last item.
-- **Personal Storage** has a separate usage count and can be selected even when empty. Camp upgrades determine the capacity available in the game. Pywel checks only the 1,000-slot ceiling, so keep additions within your unlocked capacity. If the save has no storage record yet, unlock storage in the game and save first.
+- **Personal Storage** has a separate usage count and can be selected even when empty. Camp upgrades determine the capacity available in the game. Pywel checks only the 1,000-slot ceiling, so keep additions within your unlocked capacity. Use **Storage → Add storage** to register a missing store.
 - **Mercenaries** lists items carried by mercenaries. You cannot change their quantities or delete them.
 
 ### 装备属性
@@ -505,7 +540,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 
 | 命令 | 检查内容 | 前提 |
 | --- | --- | --- |
-| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库及容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
+| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库登记与转移、载具与货舱、特典保护、容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
 | `node .\Tests\item-search.mjs` | 按两种语言逐项核对名称、分类、编号、内部代码，检查特典与废案搜索 | Node.js、本地物品目录 |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |
@@ -522,4 +557,3 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 ## 游戏内效果
 
 ![《红色沙漠》世界地图中的迷雾与已探索区域](./docs/images/pywel-map.png)
-

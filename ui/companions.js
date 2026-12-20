@@ -17,12 +17,13 @@ export function personMatches(people,actor,word) {
 
 export async function chooseCompanion(kind,roster,workers,people,actors) {
   const hire = kind === 'mercenary'
-  const action = hire ? t('招募佣兵','Recruit worker') : kind === 'pet' ? t('添加宠物','Add pet') : t('添加坐骑','Add mount')
+  const vehicle = kind==='ship' || kind==='wagon'
+  const action = vehicle ? (kind==='ship'?t('添加船只','Add ship'):t('添加马车','Add wagon')) : hire ? t('招募佣兵','Recruit worker') : kind === 'pet' ? t('添加宠物','Add pet') : t('添加坐骑','Add mount')
   const groups = hire ? [{group:kind,choices:workers.recruits.map(key=>({key}))}] :
-    roster.groups.filter(g => kind === 'pet' ? g.group === 'pet' : ['horse','special'].includes(g.group))
+    roster.groups.filter(g => vehicle ? g.group===kind : kind === 'pet' ? g.group === 'pet' : ['horse','special'].includes(g.group))
   const all = groups.flatMap(g => g.choices.map(c => ({...c,group:g.group,blocked:g.blocked})))
   const names = {horse:t('马匹','Horses'),special:t('特殊坐骑','Special mounts')}
-  const note = hire ? (state.config.dlc ?
+  const note = vehicle ? t('将登记未召唤的载具。不会解锁相关剧情、车站或港口。','Register an unsummoned vehicle. Quests, stables and harbors remain unchanged.') : hire ? (state.config.dlc ?
       t(`已招募客座劳工 ${workers.count} / ${workers.limit}。灰色 0 号不占用该名额。`,`Guest workers hired ${workers.count} / ${workers.limit}. Grey-0 is exempt.`) :
       t('本体可招募灰色 0 号。节庆客座劳工需要未知征途。','Grey-0 is available in the base game. Festival recruits require the DLC.')) :
     groups.some(g => g.firstPet) ? t('首次登记的宠物将出现在主世界存档中的玩家位置。','The first pet will spawn at the saved player location in the main world.') :
@@ -50,7 +51,7 @@ export async function chooseCompanion(kind,roster,workers,people,actors) {
     if (!rows.includes(selected)) selected = undefined
     list.innerHTML = rows.map(c=>{
       const owned = actors.filter(a=>a.key===c.key).length
-      const details = [names[c.group],c.unique && t('唯一','Unique'),owned && t('已有 ','Owned ') + owned].filter(Boolean)
+      const details = [names[c.group],c.gear?.length && t('自带装备 ','Starting gear ') + c.gear.length,c.unique && t('唯一','Unique'),owned && t('已有 ','Owned ') + owned].filter(Boolean)
       return `<button data-key="${c.key}" aria-pressed="${selected===c}">
         ${icon(c.blocked ? 'lock' : selected===c ? 'circle-check' : 'circle',16)}
         <span>${esc(personName(people,c.key))}<small>#${c.key}　${details.join(' · ')}</small></span></button>`
@@ -81,7 +82,8 @@ export function removal(actor,roster) {
 }
 export async function removeCompanion(actor,record,label) {
   if (!record || record.blocked) return
-  const action = record.hire ? t('解雇佣兵','Dismiss worker') : actor.group === 'pet' ? t('删除宠物','Remove pet') : t('删除坐骑','Remove mount')
+  const action = actor.group==='ship' ? t('删除船只','Remove ship') : actor.group==='wagon' ? t('删除马车','Remove wagon') :
+    record.hire ? t('解雇佣兵','Dismiss worker') : actor.group === 'pet' ? t('删除宠物','Remove pet') : t('删除坐骑','Remove mount')
   const note = [label + ' · ' + actor.number,
     record.gear && t(`已穿戴的 ${record.gear} 件装备会退回随身背包。`,`Equipped items returned to Inventory: ${record.gear}.`),
     t('将移除此个体及其成长记录。写入前可在操作记录中撤销。','This removes the individual and its progress. You can undo it in session history before saving.')]

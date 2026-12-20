@@ -111,9 +111,17 @@ internal sealed partial class Slot
             throw new IOException(Lang.Pick("磁盘上的存档已经变化。请先导出副本保留修改，然后重新打开存档。", "The save has changed on disk. Export a copy of your edits first, then reopen the save."));
     }
 
-    public string[] Backups() => !Directory.Exists(backupRoot) ? [] :
+    internal void MarkRewardPair(string root)
+    {
+        CheckDisk();
+        RewardGuard.Mark(root,source,lobbySource ?? throw new InvalidDataException());
+    }
+
+    public string[] Backups() => (Directory.Exists(backupRoot) ?
         Directory.GetDirectories(backupRoot).Where(dir => File.Exists(Path.Combine(dir, "save.save")) &&
-        File.Exists(Path.Combine(dir,"lobby.save")) == (Lobby != null)).OrderDescending(StringComparer.Ordinal).ToArray();
+        File.Exists(Path.Combine(dir,"lobby.save")) == (Lobby != null)) : [])
+        .Concat(Lobby == null ? [] : RewardGuard.Snapshots(FileName))
+        .OrderByDescending(p => Path.GetFileName(p),StringComparer.Ordinal).ToArray();
 
     static string Unique(string root, string prefix = "")
     {
@@ -188,6 +196,7 @@ internal sealed partial class Slot
             VerifyPair(restore);
             main = SaveContainer.ReadFile(Path.Combine(restore, "save.save"));
             lobby = Lobby == null ? null : SaveContainer.ReadFile(Path.Combine(restore, "lobby.save"));
+            RewardGuard.Verify(restore,main,lobby);
         }
         // Prepare and parse both files before changing either destination.
         string staging = Unique(Path.GetDirectoryName(FileName)!, ".pywel_");

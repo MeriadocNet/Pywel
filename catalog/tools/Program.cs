@@ -39,6 +39,8 @@ void SaveLayouts(Dictionary<uint, ClientRecord> records, Dictionary<uint,string>
 {
     var characters = Records("characterinfo");
     Save("equipment-slots", PlayerSlots.Build(Records("equipslotinfo"), characters, records, names));
+    Save("cargo", CargoCatalog.Build(game, characters, records));
+    Save("warehouses", WarehouseCatalog.Build(game, records));
     var skills = Records("skill");
     Save("animal-skills", AnimalSkillCatalog.Build(characters, skills, Records("knowledgeinfo"), records));
     Save("mercenary-levels", MercenaryCatalog.Build(characters, skills));
@@ -293,4 +295,3 @@ Save("items", catalog);
 SaveLayouts(items, strings);
 Save("equipment", equipment.Data);
 return 0;
-
