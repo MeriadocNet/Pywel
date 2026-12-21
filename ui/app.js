@@ -182,18 +182,20 @@ export async function change(command,data={},label=t('修改记录','Edit')){
     if(command==='undo'||command==='redo')return state.fogEdit.history(command==='undo')
     return fogWarning()
   }
-  if (addingReward(command,data)) {
-    switching = true
-    try { if (!await protectRewards(true)) return }
-    finally { switching = false }
-  }
   busy(true)
   const old=state.doc
   try{
     state.doc=await api('change',{command,label,revision:old.revision,...data})
     if(state.doc.blocks!==old.blocks || ['editRegion','historyToggle','undo','redo'].includes(command))pathTo('')
+    const added = state.doc.labels.length > old.labels.length
     await render()
-    toast(['undo','redo','historyToggle'].includes(command)?label:state.doc.labels.length===old.labels.length?t('数值未变化','No changes'):t('已暂存 · ','Pending · ')+label)
+    toast(['undo','redo','historyToggle'].includes(command)?label:!added?t('数值未变化','No changes'):t('已暂存 · ','Pending · ')+label)
+    // Rendering releases the busy state. Keep this edit visible and prevent
+    // another edit from opening a dialog while the optional check is pending.
+    if (added && addingReward(command,data)) {
+      busy(true)
+      await protectRewards(true)
+    }
     return true
   }catch(e){fail(e)}
   finally{busy(false)}

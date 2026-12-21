@@ -24,8 +24,10 @@ Pywel **1.4.6** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 ## 1.4.6 · 物品找回与存档写入修复 / Item recovery and save fix
 
 - 打开 **背包 → [找回物品](#从游戏日志找回物品)**，对照本机日志、存档记录和旧档。核对数量后可将物品补回背包或个人仓库，也可在证据充分时恢复原装备的空缺镶嵌。每次确认记为一次可撤销操作。
+- 成功添加或找回特典物品后，未安装特典保护插件时会弹出安装提示。选择 **暂不安装**、关闭弹窗或安装失败都会保留已暂存的物品。若已下载早期的 1.4.6，请重新完整解压程序包，包括 `ui` 目录。
 - 修复部分存档在写入、另存或导出时误报「物品流水号超出范围」的问题。保留物品和装备的特殊编号及其关联，分配新编号时也会考虑已放置的装饰物。
 - Open **Inventory → [Recover items](#recover-items-from-game-logs)** to compare local logs, save records and earlier saves. Review the quantity, then return items to your inventory or personal storage. Matching records can also restore missing Abyss Gear to empty sockets on the original equipment. Each recovery is one undoable action.
+- After a bonus item is added or recovered, Pywel offers to install Reward Guard if it is missing. Choosing **Not now**, closing the prompt or a failed installation keeps the item in your pending changes. If you have an earlier 1.4.6 build, download and extract the full package again, including the `ui` folder.
 - Fixed a false “Item serial number out of range” error when saving, saving to a new slot or exporting. Pywel preserves special item IDs and equipment references and accounts for placed decorations when assigning new IDs.
 
 ## 1.4.5 · 载具、仓储与特典保护 / Vehicles, storage and Reward Guard
@@ -39,7 +41,7 @@ Pywel **1.4.6** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 ### 可选的特典存档保护
 
-- 退出游戏。添加特典时可选择安装、仅添加物品或取消。也可从 **备份与恢复 → 特典保护** 安装。编辑器检查 `bin64` 和常见插件子目录的 [DMM 运行组件](https://www.nexusmods.com/crimsondesert/articles/64)及 ASI 加载器。两者均未识别时，确认后才联网下载 [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4)，校验压缩包 SHA-256 后安装为 `bin64\winmm.dll`。冲突文件会保留。
+- 成功添加或找回特典物品后，如果未安装保护插件，编辑器会询问是否安装。选择 **暂不安装**、关闭弹窗或安装失败都不会撤销物品。安装前请先退出游戏。也可从 **备份与恢复 → 特典保护** 安装或检查加载器。编辑器检查 `bin64` 和常见插件子目录的 [DMM 运行组件](https://www.nexusmods.com/crimsondesert/articles/64)及 ASI 加载器。两者均未识别时，确认后才联网下载 [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4)，校验压缩包 SHA-256 后安装为 `bin64\winmm.dll`。冲突文件会保留。
 - 安装后，使用编辑器写入含特典的本机游戏槽位，每个槽位只保留最后一次标记。下次游戏启动且加载器调用 `InitializeASI` 时，[保护插件](./guard/RewardGuard.cpp) 核对 `save.save` 和 `lobby.save`，两者均匹配才在 `%LOCALAPPDATA%\PywelEditor\RewardGuard` 建立副本。启动过游戏后，请退出并重新打开该槽位，在 **备份与恢复** 确认是否出现 **特典保护** 副本。手动恢复会回退整个槽位，恢复前会先备份当前文件。
 - **插件只备份存档。** 游戏仍可能隐藏或清除不符合当前版本的物品。检测到加载器文件无法证明插件已运行。请保留独立备份，优先 **保存至新槽位**。如需卸载，退出游戏后只移除 `bin64\PywelRewardGuard.asi`，其他插件可能共用加载器。
 
@@ -52,7 +54,7 @@ Pywel **1.4.6** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 ### Optional Reward Guard
 
-- Close the game. When adding an edition bonus, choose to install the plugin, add without it or cancel. You can also use **Backups and restore → Reward Guard**. Pywel checks for [DMM runtime files](https://www.nexusmods.com/crimsondesert/articles/64) and ASI loaders. When neither is detected, the installer offers to download [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), verify the archive SHA-256 and install `bin64\winmm.dll`. Conflicting files are preserved.
+- After you add or recover a bonus item, Pywel asks whether to install Reward Guard if the plugin is missing. Choosing **Not now**, closing the prompt or a failed installation leaves the item in your pending changes. Close the game before installing. You can also install the plugin or check the loader under **Backups and restore → Reward Guard**. Pywel checks for [DMM runtime files](https://www.nexusmods.com/crimsondesert/articles/64) and ASI loaders. When neither is detected, the installer offers to download [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), verify the archive SHA-256 and install `bin64\winmm.dll`. Conflicting files are preserved.
 - Saving a local slot with bonuses marks its latest file pair. When the loader calls `InitializeASI` on the next game launch, the [plugin](./guard/RewardGuard.cpp) checks `save.save` and `lobby.save` against both fingerprints before copying them to `%LOCALAPPDATA%\PywelEditor\RewardGuard`. Exit the game, reopen that slot and check **Backups and restore** for a **Reward Guard** snapshot. Restoring replaces the entire slot after backing up the current files.
 - **Backup only.** The game may still hide or remove unsupported items. File detection cannot confirm that a loader ran the plugin. Keep independent backups and use **Save to a new slot**. To uninstall, close the game and remove only `bin64\PywelRewardGuard.asi`. Other mods may share the loader.
 
@@ -569,6 +571,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 | --- | --- | --- |
 | `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、特殊物品编号与流水号边界、物品日志核对与恢复、仓库登记与转移、载具与货舱、特典保护、容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
+| `node .\Tests\reward-guard.mjs` | 特典添加成功后的安装提示、已安装时跳过、取消与失败后保留物品 | Node.js，使用模拟的编辑器通信接口，无需安装插件 |
 | `node .\Tests\item-search.mjs` | 按两种语言逐项核对名称、分类、编号、内部代码，检查特典与废案搜索 | Node.js、本地物品目录 |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |
 | `node .\Tests\mask-svg.mjs` | SVG 解析、选区推荐、内部引用及不兼容内容拦截 | Node.js、Microsoft Edge 浏览器及测试环境中可加载的 `playwright-core` |
