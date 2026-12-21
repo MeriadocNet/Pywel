@@ -54,11 +54,15 @@ internal static class MercenaryTests
         Check(data.recruits.SequenceEqual([grey]) && data.limit == 100, "base recruitment list");
         Check(data.members.Select(m => m.number).SequenceEqual(roster.Where(c => c.Group == "mercenary")
             .Select(c => c.Number.ToString())), "only mercenaries in roster");
+        // Base-game tables can omit work skills granted only with the DLC.
+        // Check the active level table here and the combined list in DLC mode.
+        var baseLevels = JsonSerializer.Deserialize<Dictionary<uint, Level[]>>(
+            File.ReadAllBytes(Path.Combine(home, "catalog", "mercenary-levels.json")))!;
         foreach (var m in data.members)
         {
             Check(m.removable == (m.blocked == null), "dismissal status");
             if (!m.readOnly)
-                Check(m.levels.Length == 5 && m.skills.SequenceEqual(CompanionTypes.Shared.Skills[m.key]), "work skill order");
+                Check(m.levels.Length == 5 && m.skills.SequenceEqual(baseLevels[m.key].SelectMany(l => l.skills)), "base work skill order");
             if (CompanionTypes.Shared.ShopStaff(m.key))
             {
                 Check(m.readOnly && !m.removable, "shop staff protected");
@@ -150,6 +154,8 @@ internal static class MercenaryTests
                 s = new Session(LocalAssets.Root(home, true), backupHome: backupHome);
                 s.Open(path);
                 var dlc = Read();
+                foreach (var m in dlc.members.Where(m => !m.readOnly && m.levels.Length == 5))
+                    Check(m.skills.SequenceEqual(CompanionTypes.Shared.Skills[m.key]), "DLC work skill order");
                 if (dlc.count < dlc.limit)
                 {
                     uint key = dlc.recruits.First(SaveDocument.IsGuestWorker);

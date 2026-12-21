@@ -44,13 +44,16 @@ try
             summary.GetProperty("storageCapacity").GetInt32() == storage.Total, "storage summary");
         if (chosen == null && space.Used < space.Total && storage.Total - storage.Used >= 2 &&
             Json(s.Read("map", Json(new { }))).GetProperty("canMovePlayer").GetBoolean()) chosen = copy;
+        if (i == 0) SerialNumberTests.Run(Path.Combine(copy, "save.save"), temp.FullName);
         RegionTests.Run(s);
         Console.WriteLine($"PASS {Path.GetFileName(Path.GetDirectoryName(source))} v{summary.GetProperty("version")} {counts} items/quests/discoveries, backpack {space.Used}/{space.Total}, highest slot {highest}");
     }
     if (chosen == null) throw new InvalidOperationException("Need a main-world save with a spare backpack slot and two free storage slots.");
+    RecoveryLogTests.Run(temp.FullName);
     ExerciseRealm(chosen, temp.FullName);
     var home = Path.GetFullPath(Path.Combine(WorldFolder(), ".."));
     var dlcHome = LocalAssets.Root(home, true);
+    ItemRecoveryTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     AnimalTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     HeroGearTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     AnimalRosterTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
@@ -100,6 +103,16 @@ finally
 }
 
 static JsonElement Json(object data) => JsonSerializer.SerializeToElement(data);
+
+// Placed decorations can advance the serial past the stored lobby counter on save.
+static byte[] ExpectedLobby(Slot slot)
+{
+    var lobby = slot.Lobby!;
+    var expected = lobby.blob.ToArray();
+    var serial = SaveRecords.Read(lobby.blob, lobby.Layout, "LobbySaveData").Fields.Named("_generateNo");
+    BitConverter.GetBytes(slot.Main.GeneratedNumber()!.Value).CopyTo(expected, serial.StartOffset);
+    return expected;
+}
 static void ExerciseRealm(string folder, string home)
 {
     var catalog = Directory.CreateDirectory(Path.Combine(home, "catalog")).FullName;
@@ -321,6 +334,7 @@ static void ExerciseSlotStamp(string folder, string home)
     Check(GameDate() == old && !slot.Dirty, "undo slot timestamp");
     Change("redo");
     Check(GameDate() == updated && data.blob.AsSpan().SequenceEqual(expected), "redo slot timestamp");
+    expected = ExpectedLobby(slot);
     s.Commit(null);
     Check(Description().GetProperty("gameDate").GetString() == updated && File.ReadAllBytes(main).AsSpan().SequenceEqual(mainBytes) &&
         SaveContainer.Check(lobby).Blob.AsSpan().SequenceEqual(expected), "commit timestamp preserves the main container");
@@ -459,34 +473,46 @@ static void Exercise(string folder, string home)
     if (originalBag.Used > 50)
         Reject<InvalidOperationException>(() => Change("capacity", new { value = originalBag.Used - 1 }), "below usage");
     if (minimum > 50)
-        Reject<InvalidOperationException>(() => Change("capacity", new { value = minimum - 1 }), "occupied slot lost");
+        Reject<InvalidOperationException>(() => Change("capacity", new { value = Math.Min(240, minimum - 1) }), "occupied slot lost");
     Check(s.Revision == capacityRevision && doc.BlobSha256 == beforeCapacity, "capacity rejections are atomic");
-    Change("capacity", new { value = minimum });
-    Check(doc.BagSpace() == (originalBag.Used, minimum) && Read("inventory").GetRawText() == originalItems,
-        "exact safe minimum preserves all items and slots");
-    string atMinimum = doc.BlobSha256;
-    Change("capacity", new { value = 240 });
-    Check(Json(s.Summary()).GetProperty("capacity").GetInt32() == 240 && doc.BagSpace() == (originalBag.Used, 240) &&
-        Field(bagPath, "_varyExpandSlotCount").GetProperty("value").GetString() == "190", "expansion stored above base");
-    string expanded = doc.BlobSha256;
-    if (minimum < 240)
+    // Sparse legacy inventories may contain occupied slot numbers beyond the
+    // capacity limit. In that case even 240 must be rejected without moving items.
+    if (minimum <= 240)
     {
-        Change("undo");
-        Check(doc.BlobSha256 == atMinimum && doc.BagSpace().Total == minimum, "undo backpack expansion");
-        Change("redo");
+        Change("capacity", new { value = minimum });
+        Check(doc.BagSpace() == (originalBag.Used, minimum) && Read("inventory").GetRawText() == originalItems,
+            "exact safe minimum preserves all items and slots");
+        string atMinimum = doc.BlobSha256;
+        Change("capacity", new { value = 240 });
+        Check(Json(s.Summary()).GetProperty("capacity").GetInt32() == 240 && doc.BagSpace() == (originalBag.Used, 240) &&
+            Field(bagPath, "_varyExpandSlotCount").GetProperty("value").GetString() == "190", "expansion stored above base");
+        string afterResize = doc.BlobSha256;
+        if (minimum < 240)
+        {
+            Change("undo");
+            Check(doc.BlobSha256 == atMinimum && doc.BagSpace().Total == minimum, "undo backpack expansion");
+            Change("redo");
+        }
+        Check(doc.BlobSha256 == afterResize && doc.BagSpace().Total == 240 && doc.BagSpace(8) == originalStorage &&
+            Read("inventory").GetRawText() == originalItems, "redo expansion preserves storage and items");
     }
-    Check(doc.BlobSha256 == expanded && doc.BagSpace().Total == 240 && doc.BagSpace(8) == originalStorage &&
-        Read("inventory").GetRawText() == originalItems, "redo expansion preserves storage and items");
+    else
+    {
+        Check(doc.BagSpace() == originalBag && Read("inventory").GetRawText() == originalItems,
+            "oversized slot numbers survive rejected capacity changes");
+    }
+    string expanded = doc.BlobSha256;
+    int total = minimum <= 240 ? 240 : originalBag.Total;
     Console.WriteLine($"PASS backpack capacity, missing field, limits, safe minimum {minimum} and undo/redo");
 
     var counter = doc.GeneratedNumber()!.Value;
     uint key = Enumerable.Range(1, 100_000).Select(k => (uint)k).First(k => ItemRules.CanAdd(k) &&
         ItemRules.Stack(k) is >= 5 and <= 100 && doc.Items.All(i => i.Key != k));
     // One item record can occupy many visible slots, beyond the last physical row.
-    Change("add", new { key, value = (ulong)(240 - originalBag.Used) * ItemRules.Stack(key) });
-    Check(doc.BagSpace() == (240m, 240) && Json(s.Summary()).GetProperty("capacityMin").GetInt32() == 240,
+    Change("add", new { key, value = (ulong)(total - originalBag.Used) * ItemRules.Stack(key) });
+    Check(doc.BagSpace() == (total, total) && Json(s.Summary()).GetProperty("capacityMin").GetInt32() == Math.Max(minimum, total),
         "new capacity is usable and counts every stack");
-    Reject<InvalidOperationException>(() => Change("capacity", new { value = 239 }), "shrink below stacked usage");
+    Reject<InvalidOperationException>(() => Change("capacity", new { value = total - 1 }), "shrink below stacked usage");
     int filledStack = Index(i => i.Bag == 2 && i.Key == key);
     Reject<InvalidOperationException>(() => Change("quantity", new { index = filledStack, value = doc.Items[filledStack].Quantity + 1 }),
         "stack edit above adjusted capacity");
@@ -612,13 +638,17 @@ static void Exercise(string folder, string home)
     }
     string toggle = Convert.ToBase64String(mask);
     string painted = Convert.ToBase64String(expectedCrop);
-    var beforeTravel = doc.ReadKnowledge();
-    var levels = beforeTravel.ToDictionary();
     var mapped = JsonSerializer.Deserialize<Dictionary<string, uint>>(
         File.ReadAllBytes(Path.Combine(world, "..", "catalog", "nexus.json")))!.Values.ToHashSet();
-    var travel = MapAction.All[21].Keys.Where(k => mapped.Contains(k) && levels.GetValueOrDefault(k) == 0)
-        .Distinct().Take(2).ToArray();
-    Check(travel.Length == 2, "need two undiscovered mapped travel points");
+    var known = doc.ReadKnowledge();
+    var travel = MapAction.All[21].Keys.Where(mapped.Contains).Distinct()
+        .OrderBy(k => known.GetValueOrDefault(k)).Take(2).ToArray();
+    // Late-game copies may already have every mapped point unlocked.
+    foreach (var keyToReset in travel.Where(k => known.GetValueOrDefault(k) > 0))
+        Change("forgetMap", new { key = keyToReset });
+    var beforeTravel = doc.ReadKnowledge();
+    var levels = beforeTravel.ToDictionary();
+    Check(travel.Length == 2 && travel.All(k => levels.GetValueOrDefault(k) == 0), "need two undiscovered mapped travel points");
     foreach (uint k in travel) levels[k] = 1;
     bool ExpectedTravel(SaveDocument d) => d.ReadKnowledge().OrderBy(p => p.Key).SequenceEqual(levels.OrderBy(p => p.Key));
     void CheckBrush(SaveDocument d) => Check(Fog.Overlay(d) == painted && FogGrid(d).AsSpan().SequenceEqual(expectedGrid) &&
@@ -754,7 +784,7 @@ static void Exercise(string folder, string home)
     ulong savedSerial = SaveRecords.Read(export.Lobby!.blob, export.Lobby.Layout, "LobbySaveData")
         .Fields.Named("_generateNo").Scalar(export.Lobby.blob, "int64", 8);
     Check(export.Main.BlobSha256 == doc.BlobSha256 && savedSerial == stored.Number && Hash(folder) == original, "export pair");
-    Check(export.Main.BagSpace() == backpack && backpack.Total == 240, "reopen expanded backpack");
+    Check(export.Main.BagSpace() == backpack && backpack.Total == total, "reopen expanded backpack");
     var reopened = export.Main.Items.Single(Stored);
     Check(reopened.Quantity == limit + 1 && reopened.Number == stored.Number && reopened.Slot == stored.Slot &&
         OtherItems(export.Main) == otherItems, "reopen storage and preserve all other items");
@@ -1266,7 +1296,7 @@ static void ExerciseBatches(string folder, string home)
     session.Open(file);
     SaveDocument Main() => session.Active!.Main;
     JsonElement History() => Json(session.Summary()).GetProperty("history");
-    string lobby = session.Active!.Lobby!.BlobSha256;
+    var expectedLobby = ExpectedLobby(session.Active!);
     string inventory = Json(session.Read("inventory", Json(new { }))).GetRawText();
     void Change(string op, object? args = null)
     {
@@ -1306,8 +1336,8 @@ static void ExerciseBatches(string folder, string home)
     void Exported()
     {
         var fresh = new Slot(Path.Combine((string)session.Export(home), "save.save"), home);
-        Check(fresh.Main.BlobSha256 == Main().BlobSha256 && fresh.Lobby!.BlobSha256 == lobby &&
-            Json(session.Read("inventory", Json(new { }))).GetRawText() == inventory, "reopen batch, unchanged inventory and lobby");
+        Check(fresh.Main.BlobSha256 == Main().BlobSha256 && fresh.Lobby!.blob.AsSpan().SequenceEqual(expectedLobby) &&
+            Json(session.Read("inventory", Json(new { }))).GetRawText() == inventory, "reopen batch, unchanged inventory and synchronized lobby");
     }
     bool Outside(IReadOnlyDictionary<uint, uint> before, IReadOnlyDictionary<uint, uint> after, HashSet<uint> selected) =>
         before.Where(p => !selected.Contains(p.Key)).OrderBy(p => p.Key)

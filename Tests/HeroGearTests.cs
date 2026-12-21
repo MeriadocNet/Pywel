@@ -141,7 +141,7 @@ internal static class HeroGearTests
         }
 
         // Swap in a customized storage item and verify the old piece uses the vacated inventory slot.
-        var armor = roster.First(h => h.key is 1 or 6 && h.slots[4].item != null);
+        var armor = roster.First(h => h.key is 1 or 6 && !h.slots[4].readOnly && h.slots[4].item != null);
         var old = armor.slots[4].item!;
         const uint armorKey = 9102, gem = 1001424;
         ulong number = Doc().GeneratedNumber()!.Value + 1;

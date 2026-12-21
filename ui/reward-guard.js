@@ -2,7 +2,7 @@ import {api, dialog, esc, icon, state, toast} from './app.js'
 import {t} from './i18n.js'
 
 export function addingReward(command,data) {
-  const key = command==='add' || (command==='editWarehouse' && data.action==='add') ? data.key :
+  const key = command==='add' || command==='recoverItem' || (command==='editWarehouse' && data.action==='add') ? data.key :
     (command==='wear' || (command==='editAnimal' && data.action==='gear')) && !data.source ? data.item :
     command==='editCargo' && data.action==='add' ? data.item : 0
   return key && state.config.rewards?.[key]

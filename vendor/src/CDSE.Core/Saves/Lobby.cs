@@ -39,8 +39,21 @@ public sealed partial class SaveDocument
 
     /// <summary>The last number the game handed out: the lobby's counter, or a higher number this save already holds. Null without a lobby.</summary>
     public ulong? GeneratedNumber() => lobbyFile is null ? null : Math.Max(LobbyCounter(lobbyFile).Value, HighestNumber());
-    // Decorations placed from the inventory keep their item, numbered from the counter, in FieldSaveData (a shop import numbers them anew).
-    private ulong HighestNumber() => ObjectNumbers(CountedBlocks, "_itemNo", "_reserveItemNo", "_mercenaryNo").Concat(PlacedItemNumbers(blob, Layout)).Where(n => n != ulong.MaxValue).DefaultIfEmpty(0ul).Max();
+
+    // Object IDs are read as raw bits. Some saves contain valid IDs such as
+    // FFFFFFFF000002A6, including references to equipped items. They are
+    // negative as int64 and cannot belong to the positive lobby sequence.
+    // Keep those IDs intact wherever referenced. Filter only when finding
+    // the allocator floor. The actual lobby counter must still be validated.
+    private static ulong HighestSerial(IEnumerable<ulong> ids) =>
+        ids.Where(n => n is > 0 and <= long.MaxValue).DefaultIfEmpty(0UL).Max();
+
+    private ulong HighestNumber() => HighestSerial(
+        ObjectNumbers(CountedBlocks, "_itemNo", "_reserveItemNo", "_mercenaryNo")
+            .Concat(PlacedItemNumbers(blob, Layout)));
+
+    internal static ulong CheckedSerial(ulong counter) => counter < long.MaxValue ? counter :
+        throw new InvalidDataException(Lang.Pick("物品流水号超出范围。", "Item serial number out of range."));
 
     // Items and mercenaries share one number sequence whose counter sits in the slot's lobby.save, so new records take the
     // next numbers as the game would hand them out, and saving raises the lobby past them. Without a lobby they take the
@@ -50,16 +63,17 @@ public sealed partial class SaveDocument
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (count == 0) return [];
-        const string exhausted = "This save has no free number for a new record.";
+        string exhausted = Lang.Pick("没有足够的可用流水号，无法新增记录。", "This save has no free number for a new record.");
         if (GeneratedNumber() is ulong generated)
         {
-            // The maximum is reserved. Check the whole batch before adding to the counter.
-            if ((ulong)count >= ulong.MaxValue - generated) throw new InvalidOperationException(exhausted);
+            // _generateNo is signed and its maximum is reserved. Check the
+            // whole batch before allocating, even if the input counter is invalid.
+            if (generated >= (ulong)long.MaxValue - (ulong)count) throw new InvalidOperationException(exhausted);
             return Enumerable.Range(1, count).Select(i => generated + (ulong)i).ToArray();
         }
         var numbers = new ulong[count];
         // An inventory with no numbered item leaves nothing to count down from.
-        ulong number = ObjectNumbers(["InventorySaveData"], "_itemNo").Where(n => n != ulong.MaxValue).DefaultIfEmpty(0ul).Max();
+        ulong number = HighestSerial(ObjectNumbers(["InventorySaveData"], "_itemNo"));
         for (int i = 0; i < count; i++)
         {
             do if (number <= 1 || --number == 0) throw new InvalidOperationException(exhausted);
@@ -81,10 +95,10 @@ public sealed partial class SaveDocument
         catch (FileNotFoundException) { current = null; }
         if ((lobbyFile ?? current) is not { } source) return null;
         var (blob, offset, counter) = LobbyCounter(source);
-        ulong next = Math.Max(counter, HighestNumber());
+        ulong next = CheckedSerial(Math.Max(counter, HighestNumber()));
         if (current is not null)
         {
-            ulong onDisk = lobbyFile is null ? counter : LobbyCounter(current).Value;
+            ulong onDisk = lobbyFile is null ? counter : CheckedSerial(LobbyCounter(current).Value);
             if (onDisk >= next && (lobbyFile is null || current.AsSpan().SequenceEqual(lobbyFile))) return current;
             next = Math.Max(next, onDisk);
         }

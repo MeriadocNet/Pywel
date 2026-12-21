@@ -1,4 +1,5 @@
 import { $, esc, icon, api, json, change, dialog, confirmBox, raw, state, toast, openTab } from './app.js'
+import { recover } from './recovery.js'
 import { gearSummary, customize } from './gear.js'
 import { t, locale, english } from './i18n.js'
 import { itemIndex, itemQuery, inGroup, rewards } from './item-search.js'
@@ -139,7 +140,9 @@ export async function bag(root) {
       <div class="bag-label">${t('其他位置','Other locations')}</div>
       <div class="bag-places">${groups.filter(k => counts[k]).map(k =>
         `<button data-place="${esc(k)}">${icon(place(k)[1])}${esc(place(k)[0])}<small>${counts[k] || 0}</small></button>`).join('')}</div>
-      <div class="bag-rail-bottom"><button class="bag-stores">${icon('archive',16)}${t('管理仓库与货舱','Storage & cargo')}</button><button class="primary bag-add">${icon('plus')}<span></span></button></div>
+      <div class="bag-rail-bottom">
+        <button class="bag-recover">${icon('history',16)}${t('找回物品','Recover items')}</button>
+        <button class="bag-stores">${icon('archive',16)}${t('管理仓库与货舱','Storage & cargo')}</button><button class="primary bag-add">${icon('plus')}<span></span></button></div>
     </aside>
     <section class="bag-center">
       <header class="bag-head">
@@ -182,6 +185,14 @@ export async function bag(root) {
     setup()
     search.focus()
   }
+  click('.bag-recover', async () => {
+    const selection = await recover({byKey,name,art})
+    if (!selection) return
+    const {data,label} = selection
+    if (data.bag) pending = {key:data.key,place:String(data.bag)}
+    try { await change('recoverItem',data,label) }
+    finally { pending = null }
+  })
   click('.bag-stores', () => {
     state.freightTarget = 'b'+(places[list.place] && +list.place >= 8 ? list.place : 8)
     return openTab('freight')

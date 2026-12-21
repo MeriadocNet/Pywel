@@ -20,6 +20,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         Active = next;
         Revision++;
         edits.Clear();
+        recovery = null;
         return Summary();
     }
 
@@ -164,6 +165,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
     {
         switch (op)
         {
+            case "recovery": return ScanRecovery(arg);
             case "backups": return Current.Backups();
             case "slotStamp": return SlotMetadata.Read(Current.Lobby).Stamp();
             case "freeSlots": return GameSlot().FreeManualSlots();
@@ -333,6 +335,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "animalSkillGear": Animals.EditSkillGear(d, a, home, ItemsForMode().Keys); break;
             case "editMercenary": Mercenaries.Edit(d, a, home); break;
             case "editAnimal": Animals.Edit(d, a, ItemsForMode().Keys, ItemsForMode()); break;
+            case "recoverItem": ApplyRecovery(d, a); break;
             case "add": AddCatalogItem(d, a); break;
             case "customize": d.Customize(Item(), Attributes(a.GetProperty("attributes"))); break;
             case "delete": d.Delete([Item()]); break;

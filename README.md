@@ -1,8 +1,8 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.5** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.4.6** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.5** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.4.6** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
@@ -18,8 +18,15 @@ Pywel **1.4.5** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | --- | --- |
 | 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 1.4.5 使用 4 组 2.07.03 存档副本验证。此前版本也通过了 2.07.01 和 2.07.02 的编解码与回读测试。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 验证范围 | 1.4.6 在 2.05.00 存档副本上验证了物品找回、原槽写入、另存、导出与恢复。另用 2.07.01、2.07.02 和 2.07.03 的存档副本验证导出与回读。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
+
+## 1.4.6 · 物品找回与存档写入修复 / Item recovery and save fix
+
+- 打开 **背包 → [找回物品](#从游戏日志找回物品)**，对照本机日志、存档记录和旧档。核对数量后可将物品补回背包或个人仓库，也可在证据充分时恢复原装备的空缺镶嵌。每次确认记为一次可撤销操作。
+- 修复部分存档在写入、另存或导出时误报「物品流水号超出范围」的问题。保留物品和装备的特殊编号及其关联，分配新编号时也会考虑已放置的装饰物。
+- Open **Inventory → [Recover items](#recover-items-from-game-logs)** to compare local logs, save records and earlier saves. Review the quantity, then return items to your inventory or personal storage. Matching records can also restore missing Abyss Gear to empty sockets on the original equipment. Each recovery is one undoable action.
+- Fixed a false “Item serial number out of range” error when saving, saving to a new slot or exporting. Pywel preserves special item IDs and equipment references and accounts for placed decorations when assigning new IDs.
 
 ## 1.4.5 · 载具、仓储与特典保护 / Vehicles, storage and Reward Guard
 
@@ -162,7 +169,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.4.5 was tested with Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Round-trip tests used four 2.07.03 save pairs. Earlier releases were also tested on 2.07.01 and 2.07.02. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+Pywel 1.4.6 uses catalogs generated from Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Item recovery, in-place saves, new slots, exports and backup restoration were tested on a 2.05.00 save copy. Export and readback were also tested on copies from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -276,7 +283,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | --- | --- |
 | 地图探索 | 编辑玩家位置、导航目的地、地点发现记录、范围传送点和迷雾。支持画笔、矢量蒙版和可缩放缩略图。 |
 | 任务 | 任务、目标、阶段和挑战，可按名称、编号、状态筛选。支持对适用目标预览及执行重启、回退和跳过检查点。 |
-| 背包 | 分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
+| 背包 | [从游戏日志找回物品](#从游戏日志找回物品)，复原可核实的镶嵌。分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
 | 仓储 | 管理多座仓库，登记缺失仓库，跨仓转移物品，编辑马车和船只的货舱并装卸货物。 |
 | 装备与伙伴 | 增删马车和船只，编辑载具属性和装备。按角色、坐骑或宠物换装，增删坐骑和宠物，调整技能与属性，管理佣兵成长、招募、解雇和外观。 |
 | 知识 | 浏览 13 个游戏大类，可搜索、逐项编辑，或按大类和子类批量习得、遗忘、升至满级。 |
@@ -291,7 +298,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 | --- | --- |
 | [Map](#map-controls) | Move the player, set a destination, edit discoveries and change waypoints within a radius. Navigate with the zoomable minimap and edit fog with a [brush or vector masks](#brush-and-vector-masks). |
 | [Quests](#quests-and-challenges) | Filter quests, objectives, stages and challenges by name, ID or status. Preview and apply checkpoint actions for supported objectives. |
-| [Inventory](#inventory-and-personal-storage) | Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
+| [Inventory](#inventory-and-personal-storage) | [Recover lost items and socketed gear](#recover-items-from-game-logs). Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
 | Storage | Register missing stores, manage stock, transfer stacks and edit, load or unload vehicle cargo. |
 | [Gear & Party](#managing-companions) | Add and remove wagons and ships, edit vehicle stats and change parts. Equip heroes, mounts and pets. Add or remove animals and edit their abilities and stats. Manage mercenary recruitment, dismissal, progression and outfits. |
 | [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
@@ -367,6 +374,26 @@ Select a quest, objective, stage or challenge to see the available states on the
 - **Inventory** starts with 50 slots and supports up to 240. Click **Adjust capacity** in the upper right. The minimum must cover both the number of occupied slots and the position of the last item.
 - **Personal Storage** has a separate usage count and can be selected even when empty. Camp upgrades determine the capacity available in the game. Pywel checks only the 1,000-slot ceiling, so keep additions within your unlocked capacity. Use **Storage → Add storage** to register a missing store.
 - **Mercenaries** lists items carried by mercenaries. You cannot change their quantities or delete them.
+
+### 从游戏日志找回物品
+
+1. 打开可能丢失物品的槽位，在 **背包 → 找回物品** 选择 **自动匹配**。编辑器读取当前存档的物品通知、失物和扣减记录，并在本机查找可识别的物品日志。可以按中英文名称、镶嵌物或 `#编号` 搜索。
+2. 对照来源包括此槽位最近的 32 份编辑器备份与特典保护副本，以及同一游戏账号下的其他槽位。自动匹配跳过时间较新的存档，优先选能核实日志的记录。也可以指定一份旧档，或选择 **仅查看日志**。独立导出的存档不会扫描旁边的其他槽位。
+3. **日志** 显示可供确认的线索。镶嵌物需与对照存档中同一件装备的编号和原插槽顺序相符，且持有量确实减少。**恢复原镶嵌** 只填空槽，保留其他镶嵌。普通物品可选数量，补到背包或个人仓库。只有外部移除记录且不含数量时，最多补发一件。可识别的单件装备可保留基础属性，重新生成的物品使用新编号，不复制染色和镶嵌物。
+4. **差异** 表示持有量下降，可能源于正常消耗、出售或不同周目。编辑器会合计各容器、装备、伙伴、载具及镶嵌物，另列商人回购数量。单独的获得通知、缺少编号的移除事件都不能证明丢失。没有可靠线索时，请在游戏内核对物品和回购记录。
+5. 确认后一次找回记为一步操作，可以撤销。核对结果后退出游戏，建议先 **保存至新槽位**。扫描和预览不会改写存档。确认前如果对照文件或对应的外部记录已变化，请重新扫描。
+
+外部扫描只读取 `%LOCALAPPDATA%\Pearl Abyss\log` 和已配置游戏 `bin64` 下名称可识别的日志文件，支持文本、CSV 和逐行 JSON 等格式。必须有明确的移除事件和物品编号。最多扫描 64 个文件，每个文件最多 2 MiB，总计 12 MiB。日志可能来自不同存档，无法保证找回所有物品。
+
+#### Recover items from game logs
+
+1. Open the affected slot, choose **Inventory → Recover items** and start with **Automatic**. Search by item name, inserted Abyss Gear or `#ID`. Pywel reads the current save’s item history and scans recognized local log files.
+2. Pywel compares up to 32 backups for this slot, including Reward Guard snapshots, and other slots in the same game profile. Automatic matching skips newer saves and favors a reference that corroborates the logs. You can also select a specific save or **Logs only**. Standalone copies do not scan neighboring slots.
+3. Under **Logs**, review the evidence. **Restore sockets** requires the same equipment instance, matching gear order and a drop in the total count. Only empty sockets are filled. Choose a quantity and destination for ordinary items. If a removal log is the only evidence and lacks a count, at most one replacement is offered. A uniquely matched piece may retain supported basic stats. Newly created gear gets a new ID and omits dyes and inserted gear.
+4. **Changes** shows lower counts across inventories, equipment, companions, cargo and sockets. Sales, normal consumption and different playthroughs may explain a difference. Check merchant buyback separately. A notification alone or an entry without an item ID cannot confirm a loss.
+5. Each confirmed recovery is one undoable action. Review the result, close the game and use **Save to New Slot**. Scanning and previewing do not write saves. Rescan if the comparison file or log entry changes.
+
+External scanning checks recognized text, CSV and line-delimited JSON logs in `%LOCALAPPDATA%\Pearl Abyss\log` and the configured game’s `bin64`. It requires a removal event and an explicit item ID. Limits are 64 files, 2 MiB per file and 12 MiB total. Logs may cover other saves and may be incomplete.
 
 ### 装备属性
 
@@ -540,7 +567,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 
 | 命令 | 检查内容 | 前提 |
 | --- | --- | --- |
-| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、仓库登记与转移、载具与货舱、特典保护、容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
+| `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、特殊物品编号与流水号边界、物品日志核对与恢复、仓库登记与转移、载具与货舱、特典保护、容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
 | `node .\Tests\item-search.mjs` | 按两种语言逐项核对名称、分类、编号、内部代码，检查特典与废案搜索 | Node.js、本地物品目录 |
 | `node .\Tests\i18n.mjs` | 中英切换、语言记忆、双语目录键值一致性及技能树关联 | Node.js、完整的双语目录 |

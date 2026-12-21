@@ -137,17 +137,15 @@ internal sealed partial class Slot
         byte[] raw = Lobby.blob.ToArray();
         var f = SaveRecords.Read(raw, Lobby.Layout, "LobbySaveData").Fields.Named("_generateNo");
         ulong current = f.Scalar(raw, "int64", 8);
-        if (current >= long.MaxValue) throw new InvalidDataException(Lang.Pick("物品流水号超出范围。", "Item serial number out of range."));
-        ulong safe = Math.Max(current, Main.GeneratedNumber()!.Value);
-        if (safe >= long.MaxValue) throw new InvalidDataException(Lang.Pick("物品流水号超出范围。", "Item serial number out of range."));
+        ulong safe = SaveDocument.CheckedSerial(Math.Max(current, Main.GeneratedNumber()!.Value));
         BitConverter.GetBytes(safe).CopyTo(raw, f.StartOffset);
         return raw;
     }
 
     public string Export(string root)
     {
-        string dir = Unique(root, Folder + "_");
         var lobby = LobbyBlob();
+        string dir = Unique(root, Folder + "_");
         SaveContainer.Write(source, Main.blob, Path.Combine(dir, "save.save"));
         if (lobby != null) SaveContainer.Write(lobbySource!, lobby, Path.Combine(dir, "lobby.save"));
         VerifyPair(dir);
