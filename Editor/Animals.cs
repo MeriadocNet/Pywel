@@ -14,7 +14,7 @@ internal static class Animals
     const string Block = "MercenaryClanSaveData";
     static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
     static GearCatalog Gear => GearCatalog.Shared;
-    static bool Animal(Companion c) => c.Group is "horse" or "special" or "dedicated" or "pet" or "wagon" or "ship";
+    static bool Animal(Companion c) => c.Group is "horse" or "special" or "experimental" or "dedicated" or "pet" or "wagon" or "ship";
     static bool ReadOnly(Companion c) => DlcContent.Hidden && DlcContent.Shared.Characters.Contains(c.Key);
     static InvalidOperationException Invalid() => new(Pick("请重新选择伙伴或载具并核对属性。", "Check the selected companion or vehicle and its attributes."));
     static InvalidOperationException InvalidGear() => new(Pick("装备或栏位不兼容，或物品已移动。请重新选择。", "The gear is incompatible or has moved. Select a compatible item again."));
@@ -119,7 +119,7 @@ internal static class Animals
             return new
             {
                 number = c.Number.ToString(Culture), key = c.Key, group = c.Group, name = c.Name ?? "",
-                main = detail.Main, dead = detail.Dead, readOnly, slots, stats
+                main = detail.Main, dead = detail.Dead, readOnly, slots, stats, experimental = SaveDocument.ExperimentalMount(c.Key)
             };
         }).ToArray();
     }

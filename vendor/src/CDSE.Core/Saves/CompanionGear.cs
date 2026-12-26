@@ -81,7 +81,7 @@ public sealed partial class SaveDocument
     /// <summary>Why a companion cannot be removed ("kind", "main", "quest", "cargo", "crew"), or null when it can.</summary>
     public string? ReleaseBlock(Companion companion, IReadOnlySet<ulong>? questLinked = null)
     {
-        if (!AddableGroups.Contains(companion.Group)) return "kind";
+        if (!AddableGroups.Contains(companion.Group) && companion.Group != "experimental") return "kind";
         var fields = CompanionRow(companion).ChildFields;
         bool Flag(string name) => fields.Named(name) is { Present: true } f && f.Scalar(blob, "bool", 1) != 0;
         // An emptied hold may still have a serialized empty list header.

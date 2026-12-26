@@ -1,16 +1,44 @@
 # Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
 
-Pywel **1.4.6** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+Pywel **1.5.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
 
-**Pywel 1.4.6** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+**Pywel 1.5.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
 
 **English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
 > 游戏更新或有想要的功能可发邮件至我的邮箱admin@meriadoc.net或添加我的联系方式QQ75019915,我将第一时间拷打GPT进行更新
 >
+> 本项目由ChatGPT 6.3 Astra自主完成
+>
 > —— 项目维护者提供的署名
 
 [游戏版本](#游戏版本) · [快速开始](#快速开始) · [编译环境](#编译环境) · [操作支持](#操作支持) · [矢量图兼容要求](#矢量图兼容要求) · [备份与恢复](#备份与恢复) · [测试与验证](#测试与验证) · [来源与许可](#来源与许可)
+
+## 1.5.0 · 更新内容 / What’s new
+
+**[下载 Windows x64 版](https://github.com/MeriadocNet/Pywel/releases/download/v1.5.0/Pywel-1.5.0-win-x64.zip)** · [完整发布说明](https://github.com/MeriadocNet/Pywel/releases/tag/v1.5.0) · [游戏优化与 DLSS 5](./docs/graphics.md)
+
+升级前请关闭编辑器并保留旧目录。将**整个压缩包**解压到游戏目录以外的新文件夹。首次启动时选择游戏目录，等待生成本地数据。请先备份存档，试验新功能时使用 **保存至新槽位**。
+
+- **任务和知识树**　右键圆点查看详情。按住左键连到同一分支的另一节点，可预览整段修改，确认后一次撤销。知识按 13 个大类展开，隐藏知识单独列出。顶部分类栏在空间不足时分两行显示。
+- **生活与图鉴**　按女巫、首领、剧情人物等分类查找 NPC，逐人修改好感度、重置每日互动或调整分享话题。普通 NPC 尚未生成时可保存本地预设，出现后再应用。新增制作缺料补齐、装备染色、钓鱼纪录、营地池塘、昆虫箱和教学记录编辑。
+- **物品与装备**　支持组合关键词、物品组和详情页链接搜索，修复列表没有滚动条时停止加载的问题。右键查看物品大图。新增嘟嘟鸟铁锅、NPC 服装与跨角色同部位装备选项。原只读及剧情物品需逐次确认风险。
+- **地图与自建房**　首领初次遭遇和复战地点可分别定位。修正传送点写入，旧档可用「补全传送点」检查缺少的记录。支持移动家具，在 DLC 自由建造地块铺路、调整装修和导入导出布局。
+- **游戏优化**　打开编辑器即可预览推荐画质。「自动」显示预估帧率，目标难以达成时列出 GPU、CPU、显存和内存限制。联网查分默认关闭。确认优化后先备份设置，不安装插件。第三方 DLSS 5 模组需要单独确认。
+
+**实验功能**　黄金之星、跨角色装备、首次建立好感度记录和替换分享话题仍需在游戏中验证。游戏可能忽略或清除这些记录，部分修改可能影响读档。启用阿比斯标石还会完成关联挑战。
+
+**[Download for Windows x64](https://github.com/MeriadocNet/Pywel/releases/download/v1.5.0/Pywel-1.5.0-win-x64.zip)** · [Release notes](https://github.com/MeriadocNet/Pywel/releases/tag/v1.5.0) · [Graphics and DLSS 5](./docs/graphics.md)
+
+Close the editor and keep the old folder. Extract the **entire archive** to a new folder outside the game directory. On first launch, select the game folder and let Pywel build its local data. Back up your saves and use **Save to New Slot** when trying new features.
+
+- **Quest and knowledge trees**　Right-click a node for details. Hold and drag between nodes on the same branch to preview a range and undo the confirmed batch in one step. Knowledge has 13 main categories and a separate view for hidden entries. Tabs wrap to a second row when needed.
+- **Life & Journal**　Find witches, bosses, story characters and other NPCs. Edit individual friendships, reset daily interactions or change shared topics. For ordinary NPCs without a saved instance, keep a local preset and apply it after they appear. Add missing crafting ingredients and edit dyes, fishing records, the camp pond, the insect enclosure and tutorial records.
+- **Inventory and gear**　Search by keywords, item group or item link. Short lists keep loading even without a scrollbar. Right-click an item to zoom in. Use the Kuku Pot, browse NPC outfits and try same-slot gear across heroes. Adding previously read-only and story items requires confirmation each time.
+- **Map and homes**　Locate first encounters and boss rematches separately. Waypoint edits now fill missing records. Use **Complete waypoints** to review earlier edits. Move furniture and, on DLC free-build plots, edit paths and finishes or import and export layouts.
+- **Graphics**　Preview settings without loading a save. **Auto** shows the estimated FPS target and explains GPU, CPU, VRAM or RAM limits. Online score lookup is off by default. Optimization backs up settings and installs no plug-ins. The optional third-party DLSS 5 mod requires separate confirmation.
+
+**Experimental features**　Golden Star, cross-character equipment, first-time friendship records and topic replacements still need in-game testing. The game may discard changes or fail to load a modified slot. Activating an Abyss Cresset also completes its linked challenge.
 
 ## 游戏版本
 
@@ -18,7 +46,7 @@ Pywel **1.4.6** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 | --- | --- |
 | 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 1.4.6 在 2.05.00 存档副本上验证了物品找回、原槽写入、另存、导出与恢复。另用 2.07.01、2.07.02 和 2.07.03 的存档副本验证导出与回读。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 验证范围 | 1.5.0 使用 2.07.03 存档副本测试任务、知识、好感度、地图与物品等操作。1.4.6 曾在 2.05.00 存档副本上验证物品找回、原槽写入、另存、导出与恢复。另用 2.07.01、2.07.02 和 2.07.03 的存档副本验证导出与回读。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
 
 ## 1.4.6 · 物品找回与存档写入修复 / Item recovery and save fix
@@ -90,6 +118,21 @@ Both modes were tested on copies of four `2.07.03` save pairs. Vehicles and isla
 
 Required slots marked `*` only accept replacements. Story, hidden, reserve and linked slots are protected. Some transfers require unbinding shortcuts in game first. **Back up and save to a new slot.** Tests covered Kliff and Damiane on six save copies, one registered horse and a simulated cat. Only the slot catalog was checked for Oongka. In-game loading remains unverified.
 
+### NPC 服装与跨角色装备 / NPC outfits and cross-character gear
+
+打开 **背包 → NPC 服装**，按女巫、首领、剧情人物等类别浏览。可以搜索中英文角色名、`#角色编号`、服装名称或物品编号。点击物品会打开目录详情。角色表里的固定服装、相同模型部件提供的线索、武器等其他关联装备分别列出。有些角色的外观由模型提供，找不到独立的服装物品。
+
+- 搜索 **芦苇恶魔** 或 `#55504` 可查到夕阳芦苇系列的盔甲、披风、鞋子和手套。搜索 **金刚力士** 或 `#1001162` 可查到摩斯肯上、下半身分身。
+- 选择 **女巫** 可查看阿蕾希埃尔、埃罗温、钵里和利塞里娅等角色。四位商店女巫都没有固定服装记录。前三位有鞋子的同款外观线索，不能据此推断其他部位也有对应物品。
+- 在 **装备与伙伴** 选择角色和部位。**跨角色** 可取用其他主角的同部位装备，**NPC 试穿** 提供可定位到相同部位的 NPC 服装。可从背包或个人仓库取用，也可新建。支持替换外观的佣兵可跨角色复制同部位外观。仅在存在候选物品时显示对应选项。
+- **先备份，再保存至新槽位。** 非原配装备可能缺少模型、穿模、动作异常、被移除或导致读档失败。编辑器保留受保护栏位和物品引用检查。
+
+Open **Inventory → NPC outfits** to browse witches, bosses, story characters and other groups. Search by Chinese or English name, `#character ID`, item name or item ID. Select an item to inspect it in the catalog. The picker separates recorded clothing, shared visual parts and other gear. Some character models have no standalone outfit items.
+
+- Search for **Reed Devil** or `#55504` to see his armor, cloak, boots and gloves. The record for `#1001162` includes both Muskan body doubles. The four witch vendors have no fixed clothing records. Three have a shoe model in common with an item.
+- In **Gear & Party**, choose a hero and slot. **Cross-character** lists other heroes’ same-slot gear. **NPC trial** lists corresponding NPC clothing. Use an owned item or create a new one. Eligible mercenaries can copy same-slot looks across characters. Options appear when choices are available.
+- **Back up and save to a new slot.** Untested gear can cause missing models, clipping, broken animations, item loss or load failures. Protected slots and linked records remain guarded.
+
 ## 1.4.2 · 完整物品目录 / Full item catalog
 
 **背包 → 在全部目录中查找** 会保留搜索词，并将范围从持有物品扩展到当前模式的全部目录。也可以先选择随身背包或个人仓库，再点击添加。中英文名称、类别、内部代码和编号都能检索。用空格分隔多个关键词，用 `#13604` 精确查找巴尔格兰盾牌。点 **重置筛选** 可清空搜索、类别、来源和 DLC 筛选。
@@ -111,8 +154,8 @@ Required slots marked `*` only accept replacements. Story, hidden, reserve and l
 | 其中可常规添加 / Direct add | 3,072 | 3,836 |
 | 可确认试加 / Experimental | 1,939 | 2,056 |
 | 收藏箱 / Collection box | 1,007 | 1,271 |
-| 专用记录，仅供查找 / Special records, view only | 1,055 | 1,206 |
-| 另列旧版条目，仅供查找 / Additional archived IDs, view only | 31 | 31 |
+| 专用记录，确认后试加 / Special records, high risk | 1,055 | 1,206 |
+| 另列旧版条目，确认后试加 / Additional archived IDs, high risk | 31 | 31 |
 
 **升级**　关闭编辑器并完整解压 Windows 包，保留原目录的备份。首次启动会重新生成本地目录。只替换 EXE 会缺少新版界面和物品记录格式。**Upgrade**　Close the editor, back up the old folder and extract the complete Windows archive. On first launch Pywel rebuilds local catalogs. Updating only the EXE leaves the UI and catalog generator out of date.
 
@@ -139,7 +182,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 | 技能与研究 / Skills & Research | 三名角色各新增 11 项极意技能，另有 10 项共享条件。研究树新增「DLC 制作手册」，按 8 大类、18 子类组织 210 项知识，含船舶部件、海洋 A.T.A.G. 与传说船只。支持单项和整支编辑。 | Each character gains 11 Ascend skills, with 10 shared requirements managed separately. Research → DLC Manuals covers 210 entries in 8 branches and 18 subgroups, including ship parts, marine A.T.A.G. gear and legendary ships. Edit one entry or a whole branch. |
 | 知识 / Knowledge | 新增 594 项。启用「仅未知征途」后，习得、满级和遗忘仅影响选中分类的 DLC 条目。搜索和习得状态只筛选显示。每批记为一次操作。 | 594 new entries. With **DLC only** on, learn, maximize or forget only DLC entries in the selected category. Text and status filters affect display only. One undo restores a batch. |
 | 地图 / Map | 地表范围从 12,000 × 12,000 扩至 21,600 × 21,600。新增 710 个场景标记、139 个专属地点和 16 片海域，包含 27 个阿比斯痕迹和 29 个阿比斯标石。支持海域总览、仅 DLC 标记、陆地贴地定位、画笔、SVG 蒙版和范围传送点。 | The map expands from 12,000 to 21,600 units per side. It adds 710 scene markers, 139 locations and 16 sea regions, including 27 Abyss Nexuses and 29 Abyss Cressets. Use the ocean overview, DLC marker filter, terrain snapping on land, brush, SVG masks and area travel tools. |
-| 未知征途 / DLC | 可激活 15 处住宅地块、登记 409 款家具、补齐 264 件收藏并选择是否习得关联知识。可修改已有 NPC 友好度和提高已有角色羁绊。已营业店铺的知名度与来客数在「领地」内编辑。 | Activate 15 house plots, register 409 furniture designs and add 264 collectibles with optional linked knowledge. Adjust existing friendships and raise existing character bonds. Use Territory to edit renown and customer counts for operating businesses. |
+| 未知征途 / DLC | 可激活 15 处住宅地块、登记 409 款家具、补齐 264 件收藏并选择是否习得关联知识。可逐人调整好感度、编辑知识分享话题和提高已有角色羁绊。已营业店铺的知名度与来客数在「领地」内编辑。 | Activate 15 house plots, register 409 furniture designs and add 264 collectibles with optional linked knowledge. Edit individual friendships and shared topics or raise existing character bonds. Use Territory to edit renown and customer counts for operating businesses. |
 
 **地图与住宅**　DLC 模式的「揭开全部迷雾」会影响整个存档的共用迷雾。激活住宅会写入地点知识、建造状态和小型住宅，操作前请先结束相关派遣。建议先导出副本并保留原存档。
 
@@ -171,7 +214,7 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.4.6 uses catalogs generated from Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. Item recovery, in-place saves, new slots, exports and backup restoration were tested on a 2.05.00 save copy. Export and readback were also tested on copies from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+Pywel 1.5.0 uses catalogs generated from Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. The 1.5.0 tests used copies of 2.07.03 saves for quests, knowledge, friendships, map and inventory edits. The 1.4.6 tests covered item recovery, in-place saves, new slots, exports and backup restoration on a 2.05.00 save copy. Export and readback were also tested on copies from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
 1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
 2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
@@ -283,12 +326,15 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 
 | 页面 | 操作 |
 | --- | --- |
-| 地图探索 | 编辑玩家位置、导航目的地、地点发现记录、范围传送点和迷雾。支持画笔、矢量蒙版和可缩放缩略图。 |
-| 任务 | 任务、目标、阶段和挑战，可按名称、编号、状态筛选。支持对适用目标预览及执行重启、回退和跳过检查点。 |
+| [游戏优化](./docs/graphics.md) | 根据当前显卡、处理器、内存、专用显存、分辨率和 DLSS 能力生成建议。可切换显卡、画质偏好和目标帧率，查看差异、应用或按时间恢复。 |
+| 地图探索 | 移动玩家、设置导航、编辑地点发现、传送点与迷雾。支持首领遭遇和复战标记、可缩放缩略图、画笔、矢量蒙版及补全旧版传送点记录。 |
+| 任务 | 在任务树上右键查看详情，长按左键连线完成同组任务。列表支持任务、目标、阶段和挑战筛选，以及可用检查点的重启、回退和跳过。 |
 | 背包 | [从游戏日志找回物品](#从游戏日志找回物品)，复原可核实的镶嵌。分别向随身背包和个人仓库添加或删除物品，编辑数量，调整背包总容量。可直接修改已有装备，也可[定制新装备](#装备属性)并预览加成。 |
 | 仓储 | 管理多座仓库，登记缺失仓库，跨仓转移物品，编辑马车和船只的货舱并装卸货物。 |
 | 装备与伙伴 | 增删马车和船只，编辑载具属性和装备。按角色、坐骑或宠物换装，增删坐骑和宠物，调整技能与属性，管理佣兵成长、招募、解雇和外观。 |
-| 知识 | 浏览 13 个游戏大类，可搜索、逐项编辑，或按大类和子类批量习得、遗忘、升至满级。 |
+| 知识 | 按 13 个大类浏览知识树，可逐项编辑、连线选取、批量习得、遗忘、满级或清除新标记。另有独立的隐藏知识页。 |
+| 生活与图鉴 | 修改角色生命值与 MP、装备染色、NPC 好感度、羁绊、知识话题、钓鱼纪录、池塘和昆虫箱、收藏、家具、教学指南与提示记录、制作设施、矿点和分类知识。可从制作手册补齐缺料。 |
+| 自建房 | 调整现有住宅家具。扩展模式下可激活地块、创建自由布局、摆放与复制家具、铺路、修改房间和墙面、旋转及导入导出布局。 |
 | 技能树 | 切换克里夫、翁卡和德米安，缩放技能树，单独调整技能、标记观察习得，或按角色一键满级、重置技能。 |
 | [研究树](#研究项目与领地管理) | 编辑 6 所研究机构的 44 个项目，以及嘟嘟鸟系列的 31 项制作知识。查看前置关系、线索及制作材料，支持分支与整树操作。 |
 | [领地](#研究项目与领地管理) | 编辑贡献度、分区通缉、营地、名下产业与经营知名度、王室贸易、遗迹和建筑解锁及敌对占领。 |
@@ -298,12 +344,15 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 
 | Tab | What you can do |
 | --- | --- |
-| [Map](#map-controls) | Move the player, set a destination, edit discoveries and change waypoints within a radius. Navigate with the zoomable minimap and edit fog with a [brush or vector masks](#brush-and-vector-masks). |
-| [Quests](#quests-and-challenges) | Filter quests, objectives, stages and challenges by name, ID or status. Preview and apply checkpoint actions for supported objectives. |
+| [Graphics](./docs/graphics.md) | Preview settings for this PC using the CPU, GPU, RAM, dedicated VRAM, resolution and DLSS features. Compare changes, choose a target, apply the profile or restore a backup. |
+| [Map](#map-controls) | Move the player, set destinations, find boss encounters and rematches, edit discoveries and repair incomplete waypoints. Use the zoomable minimap, area controls, [brush and vector masks](#brush-and-vector-masks). |
+| [Quests](#quests-and-challenges) | Right-click a quest node for details or hold and drag to complete a range. Filter objectives, stages and challenges in list view and preview supported checkpoint actions. |
 | [Inventory](#inventory-and-personal-storage) | [Recover lost items and socketed gear](#recover-items-from-game-logs). Add and remove items in your inventory or personal storage, edit quantities and change inventory capacity. Edit existing equipment or [customize new gear](#equipment-attributes) and preview stat changes. |
 | Storage | Register missing stores, manage stock, transfer stacks and edit, load or unload vehicle cargo. |
 | [Gear & Party](#managing-companions) | Add and remove wagons and ships, edit vehicle stats and change parts. Equip heroes, mounts and pets. Add or remove animals and edit their abilities and stats. Manage mercenary recruitment, dismissal, progression and outfits. |
-| [Knowledge](#knowledge-and-character-skills) | Browse 13 in-game categories, search individual entries, or learn, forget and maximize entire categories and subcategories. |
+| [Knowledge](#knowledge-and-character-skills) | Inspect 13 journal branches or the separate hidden tree. Drag across dots to learn, forget or maximize a range. Edit individual entries or clear new flags by category. |
+| Life & Journal | Edit HP and MP, gear dyes, NPC friendships, bonds and topics, fishing records, camp fish and insects, collections, housing entries, guides, tip history, crafting stations, mining sites and grouped knowledge. Add missing recipe ingredients. |
+| Housing | Move existing furniture. In DLC mode, activate plots, start free construction, add or duplicate decorations, paint paths, edit room and wall finishes, rotate, import and export layouts. |
 | [Skills](#knowledge-and-character-skills) | Switch between Kliff, Oongka and Damiane. Zoom the skill tree, adjust ranks, mark skills as observed, or maximize and reset skills for one character. |
 | [Research](#research-and-territory) | Edit 44 projects at six institutes and 31 Kuku entries. Review prerequisites, clues and ingredients, or change a branch or an entire tree. |
 | [Territory](#research-and-territory) | Edit contribution, bounties, camp, estates, business renown, Royal Trading, ruins, buildings and hostile occupation. |
@@ -311,12 +360,61 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 
 See also [Save slots](#save-slots), [Session history](#session-history) and [Backups and recovery](#backups-and-recovery).
 
+### 游戏优化与独立安装 / Graphics and optional installation
+
+1. 进入「游戏优化」。没有跑分报告时可以直接离线估算，或开启「联网查分」在本机匹配 [CPU-Z 单线程](https://valid.x86.fr/bench/1)、[UL 3DMark](https://benchmarks.ul.com/compare/best-gpus) 和 [NVIDIA DLSS](https://www.nvidia.com/en-us/geforce/technologies/dlss/) 公开资料。界面标明参考分和本地报告。硬件型号及存档不会上传。
+2. 「目标帧率 → 自动」旁会显示预估目标。手动选择其他帧率时仍能看到自动推荐值。出现「预估无法达成」时，检查 GPU、CPU、显存或内存提示。点「预览建议档位」只重新估算。先在游戏内保存一次设置，完全退出后再点「一键优化」。编辑器只调整游戏自带的画质选项，保留输出分辨率和系统设置。估算值不能保证实际帧率。要回退，选择备份时间并确认「恢复配置」，这会还原当时整份游戏设置。
+3. **一键优化不会安装插件。** 可选的第三方 DLSS 5 神经渲染模组仅在单独确认后按需下载或从指定文件夹安装。当前支持的组合限 GeForce RTX 50 系列。仅限离线使用，尚未实机验证。组件来源、版本校验和卸载规则见[双语指南](./docs/graphics.md)。
+
+1. Open **Graphics**. Use the offline hardware estimate or opt in to public CPU-Z, UL and NVIDIA lookups. Pywel matches models locally and distinguishes local benchmark reports from same-model reference scores. It sends neither device IDs nor saves.
+2. **Auto** shows its estimated target even if a manual target is selected. If the target appears out of reach, check the listed GPU, CPU, VRAM or RAM limits. **Preview alternative** only recalculates the plan. Review the changes, save settings once in game and exit before selecting **Optimize**. Estimates do not guarantee frame rates. The output resolution and system settings stay unchanged. Select a backup and **Restore** to recover the entire settings file.
+3. **Optimization installs no plug-ins.** The optional third-party DLSS 5 mod for GeForce RTX 50 series downloads or imports its components only after separate confirmation. Use offline. In-game loading has not been verified. See the [bilingual guide](./docs/graphics.md) for sources, hashes and removal.
+
+### NPC 好感度与话题 / NPC friendship and topics
+
+进入 **生活与图鉴 → 好感度与羁绊**，启用 DLC 后也可从「未知征途」进入。点击姓名或右键查看详情。目录沿用 NPC 服装的分类，女巫、首领、剧情人物、灰鬃与佣兵等标签允许重叠。本体列出 4,566 个模板，含 DLC 共 4,720 个。页面分别显示模板数和当前存档中的记录数。
+
+| 要做的事 | 操作 |
+|---|---|
+| 查找同名人物 | 搜索中英文姓名、内部代码或图鉴分类。用 `#3007` 精确匹配人物，用 `@16` 指定场景个体。`K#` 后接知识编号可查相关 NPC。 |
+| 修改现有记录 | 拖动滑块或输入 0–100 的整数，再点「应用」。个人记录与能唯一对应的场景副本一起更新。普通场景个体独立保存。羁绊按可操作角色区分，仅支持提高已有值。 |
+| 首次建立 | 支持的 2.07 存档可为个人型 NPC 建立 1–100 的记录，须单独确认。只有奖励标记、身份冲突或结构不完整的记录受到保护。 |
+| 等待出现 | 如果普通 NPC 尚未在存档中生成个体，可按模板保存本地预设。出现后重新读档，在「本地预设」中找到对应编号，点「填入预设」后再应用。预设按本体和 DLC 分开，保存在编辑器本地，不随存档撤销。 |
+| 重置每日互动 | 「每日互动」仅列出有计数的场景互动、动作互动、交谈、分享知识和赠礼。勾选要清零的项，保留时间戳、好感度和剧情标记。 |
+| 修改知识分享 | 在「有知识话题」中查看游戏生成的候选列表。相同人物编号共用话题。可逐槽替换已有内容，保留刷新时间、空位和未知记录。也可单独习得缺少的可见知识。 |
+
+**建议另存到新槽位。** 首次建立个人记录和替换分享话题均为实验功能，游戏可能重算或忽略。编辑器不会生成场景人物、触发奖励、推进剧情或更改婚姻状态。目录根据本机角色表和实际存档结构整理。公开数据库的[人物分类](https://crimsondesert.gaming.tools/zh-hans/people)可作查找参考，图鉴人物和场景个体并非一一对应。
+
+Open **Life & Journal → Friendship & bonds** or the DLC page. Select a name or right-click for details. The same overlapping groups as NPC outfits include witches, bosses, story characters, Greymanes and mercenaries. The directory covers 4,566 base templates or 4,720 with the DLC. The number of saved relationships is shown separately.
+
+- Search a name, internal code or group. Use `#3007` for an exact character, `@16` for a field instance or `K#` followed by a knowledge ID. Linked journal entries open directly in the knowledge tree.
+- Set friendship to an integer from 0 to 100. A personal value updates its matching field copies. Independent instances retain separate values. Only existing player-specific bonds can be raised. Reset individual daily interaction counts without changing timestamps or story flags.
+- Supported 2.07 saves allow a confirmed first personal value of 1–100. For an ordinary NPC with no saved instance, store a local preset. Once the NPC appears, reopen the save and use **Local presets → Fill from preset → Apply** for the correct instance. Presets are stored per content mode outside save history.
+- **With topics** shows existing lists shared by character ID. Replace an occupied slot or learn missing visible entries as a separate action. Empty slots, unknown keys and refresh times are preserved. First personal records and topic replacement are experimental. Save to a new slot. The game may refresh or ignore the values. These edits leave spawning, rewards, quests and marital state to the game.
+
+**教学提示记录 / Tip history**　「教学指南」负责图鉴登记。「教学提示记录」单独控制已显示标记，包含临时弹窗，支持单条及跨页筛选批量修改。重置后仍需满足游戏触发条件。任务知识归入「生活与图鉴」的分类知识，修改它不会完成任务。
+
+**Play Guide** controls journal registration. **Tip history** separately manages shown flags, including temporary popups. Edit one record or all filtered results across pages. Reset tips still require their in-game triggers. **Quest knowledge** edits journal entries without completing quests.
+
+### 生活、制作与住宅 / Life, crafting and housing
+
+- **背包 → 嘟嘟鸟铁锅**。选择铁锅或使用物品添加区的快捷按钮，按游戏容器规则筛选可接收的 133 种物品。风险物品仍需逐次确认。
+- **生活与图鉴 → 制作手册**。选择配方变体、替代材料和 1–100 份。只补随身背包的缺口，重复材料合计，已有材料不会被消耗。空间不足、锁定堆叠或风险物品缺口会阻止整批添加。补料可整批撤销和恢复，不会直接合成或解锁工匠。仅有文字说明的手册供查阅。
+- **生活与图鉴**。教学指南和分类知识支持按筛选结果跨页批量操作。钓鱼纪录和装备染色首次建立结构仅对受支持的 2.07 存档开放，属于实验功能。营地池塘与昆虫箱需有可识别的记录。人物上限、领取事件与任务脚本仍由游戏决定。
+- **自建房**。在已有住宅移动家具时使用世界坐标。扩展地块的自由布局使用局部坐标，可绘制 56 × 48 格小径、更换房间地板、吊顶和墙两面材质，或将整体旋转 180°。仅空地可切换为自由建造。导入会替换目标布局，建议先导出原布局并另存新槽位。编辑器不检查游戏里的碰撞和承重。
+
+- **Inventory → Kuku Pot**. Use the pot or the add-item shortcut. The container accepts 133 item types. High-risk additions still require individual confirmation.
+- **Life & Journal → Crafting manuals**. Pick a variant, material alternatives and 1–100 batches. Pywel combines identical ingredients and adds only shortages in the carried bag. Insufficient space, locked stacks or missing restricted items block the batch. Undo or redo the whole addition at once. No items are consumed, no output is crafted and no artisan is unlocked. Text-only manuals are for reference.
+- **Life & Journal**. Guide and knowledge batches include all filtered pages. Adding the first dye or fish-size record is experimental on supported 2.07 saves. The camp pond and insect enclosure require recognized records. Stat limits, rewards and script triggers remain under game control.
+- **Housing**. Existing home furnishings use world coordinates. DLC free-build plots use local coordinates and support a 56 × 48 path grid, floor, ceiling and two-sided wall finishes, plus 180° rotation. Convert only empty plots. Export before replacing a layout and save to a new slot. Collision and structural support are not simulated.
 ### 任务与挑战
 
+任务树用圆点表示任务。右键查看详情和目标分支。在起点按住鼠标左键约 0.3 秒，再拖到同组的终点并松开。正向和反向均包含首尾两项，按日志顺序预览目标与阶段。确认后整段记为一次操作。受限分支和仅支持单项编辑的任务不强行批量完成。
 先选择任务、目标、阶段或挑战，再检查右侧可用状态。支持新增的记录可设为「进行中」或「已完成」。检查点操作会先列出受影响的进度。重启会重新开始当前目标，回退会清除检查点之后的相关进度，跳过会尝试激活后续内容。直接设置完成状态不会触发剧情脚本或补发奖励。
 
 #### Quests and challenges
 
+Each dot represents a quest. Right-click for details and branches. Hold the left mouse button on the first dot for about 0.3 seconds, then drag to another dot in the same group. Both endpoints are included in journal order, in either direction. Review the objectives and stages, then confirm once to record one operation. Restricted branches and single-edit entries remain protected.
 Select a quest, objective, stage or challenge to see the available states on the right. Where the editor supports creating a record, you can set it to **In progress** or **Completed**. Review the affected progress before applying a checkpoint action. **Restart** starts the current objective again. **Roll back** clears related progress made after the checkpoint. **Skip** attempts to activate the next content. Setting a record to **Completed** directly does not run story scripts or grant missed rewards.
 
 ### 地图操作
@@ -327,7 +425,10 @@ Select a quest, objective, stage or challenge to see the available states on the
 - 「玩家位置」显示存档原坐标。在地图上点选位置或修改 X、Z 后，自动用 [地形高度表](./world/ground.md) 计算 Y。点「预览位置」定位，核对后选「设为玩家位置」或「应用玩家位置」。仅支持当前模式主世界的有效陆地坐标。水域及无高度数据的区域不能移动。地形高度无法识别桥面、楼层、洞穴和空中平台，陡坡附近请另选平地。手动 Y 仅用于导航和标注。设为目的地不会移动角色。
 - 迷雾显示可选「覆盖」「阴影」「不显示」。覆盖用不透明灰色遮住未探索地表，点位仍在上层。阴影为半透明。三档都只改变显示。「揭开全部迷雾」会修改存档。
 - 「范围模式」以最初选中的地点为圆心，可选 50、100、250 或 500 米半径。揭开或恢复迷雾与传送点按钮相互独立。分别勾选阿比斯痕迹、阿比斯标石或两者，再选择「启用」「禁用」或「反向」。反向把已启用与未启用的状态互换，不受当前可见图层筛选影响。
-- 阿比斯痕迹使用传送知识，266 处中有 259 处匹配到唯一编号，其余 7 处跳过。画笔和范围操作对 101 处阿比斯标石只修改场景发现记录，保留原有挑战、奖励与任务进度。未完成前置挑战时实际传送仍可能受游戏限制。单独点击标石的「发现并完成挑战」是另一项操作，会要求确认。
+- **阿比斯痕迹**按客户端的场景与知识映射处理，本体 266 处，含 DLC 共 293 处。单点、画笔和范围启用会同时检查知识与场景定位。保留原有有效定位，缺失时按存档样本推定补入局部偏移。该偏移已通过文件回读，仍需在游戏内验证。
+- **阿比斯标石**本体 101 处，含 DLC 共 130 处。启用会完成相应挑战，可能推进谜题。禁用只移除发现记录，保留已完成的挑战。范围操作独立于迷雾。
+- 若旧版改过的痕迹在游戏里仍未激活，打开「补全传送点」，检查并确认选项。按钮仅在有待补记录时显示。标石默认不选，勾选前请确认是否愿意完成挑战。建议另存新槽位后进游戏验证。
+- **首领**图层区分遭遇与复战地点，支持查看详情和导航。它们是固定场景或复战入口，不跟踪实时位置。
 - 地图资源与坐标细节见 [地图说明](./world/README.md)。中英文名称、图标和数据更新方法见 [本地目录说明](./catalog/README.md)。
 
 #### Map controls
@@ -338,7 +439,10 @@ Select a quest, objective, stage or challenge to see the available states on the
 - **Player position** shows the saved coordinates. Pick a point or change X or Z to calculate Y from the [terrain height table](./world/ground.md). Click **Preview position** to check the location, then choose **Move player here** or **Apply position**. Movement requires valid land coordinates on the active world map. Water and areas without height data are unavailable. The terrain model excludes bridges, building floors, caves and floating platforms. Choose level ground away from steep slopes. Manual Y values work only for navigation and pins. Setting a destination leaves the player in place.
 - **Cover** hides unexplored terrain under opaque gray while keeping markers visible. **Shadow** uses translucent shading. **Off** hides the overlay. These modes only affect the display. **Clear all fog** changes the save.
 - **Area controls** use the originally selected point as the center. Choose a radius of 50, 100, 250 or 500 meters. The fog and waypoint controls work independently. Select **Abyss Nexuses**, **Abyss Cressets** or both, then **Enable**, **Disable** or **Invert**. Inverting switches enabled points off and disabled points on, even on hidden layers.
-- Abyss Nexuses use fast travel knowledge. Of 266 sites, 259 have a unique match and 7 are skipped. For the 101 Abyss Cressets, brush and area edits change only discovery records. They preserve challenge, reward and quest progress. The game may still require a prerequisite challenge before allowing travel. Selecting **Discover and complete challenge** on an individual Cresset is a separate action that requires confirmation.
+- **Abyss Nexuses** pair scene positions with knowledge for 266 base-game sites or 293 with DLC. Single, brush and area actions preserve valid pivots and fill missing ones with a local offset inferred from saves. The file round-trip was verified. In-game activation still needs confirmation.
+- **Abyss Cressets** cover 101 base-game sites or 130 with DLC. Enabling a Cresset completes the linked challenge and may advance a puzzle. Disabling it removes discovery but keeps completed challenges. Area changes are independent of fog.
+- For sites changed with an older build, use **Complete waypoints** when incomplete entries are detected. Cressets are opt-in. Review their challenges and verify with a new save slot.
+- **Bosses** have separate encounter and rematch locations for details and navigation. The markers show fixed sites. They do not track live enemies.
 - See the [map notes](./world/README.md) for resources and coordinates and the [local catalog guide](./catalog/README.md) for names, icons and data updates.
 
 ### 画笔和矢量蒙版
@@ -363,16 +467,28 @@ Select a quest, objective, stage or challenge to see the available states on the
 
 ### 背包与个人仓库
 
+- **查找物品** 支持中英文简称、内部名称和编号。搜索「摩斯肯分身」或「摩斯肯上/下半身分身」可找到上半身 `#410011` 和下半身 `#410012`。当前物品栏未持有时，点击「查看目录匹配」可保留关键词切换到完整目录。首批结果不足以出现滚动条时，列表会自动加载下一批，放大窗口或更改筛选后也会重新检查。
+- **按物品组搜索** 例如「武器 摩斯肯」「臂铠 摩斯肯」和「损坏的装备」。分类菜单列出常用组，其余组可直接输入中文或英文。换物品栏时保留关键词，重新打开添加页时清除旧筛选。物品可属于多个组，是否可穿戴、写入仍按原有规则判断。
+- **按链接定位** 从 [gaming.tools 物品库](https://crimsondesert.gaming.tools/zh-hans/items/) 复制单件物品的详情页链接，粘贴到搜索框。编辑器仅在本地匹配链接中的内部名称，不会访问网站。分类页链接不适用。当前模式无对应记录时，可核对游戏版本及 DLC 设置。
+- **查看大图** 右键点击任一物品卡片，或点击详情区的物品图。使用滚轮或加减按钮缩放，放大后拖动查看，双击复位，按 Esc 关闭。预览不会选中另一件物品，也不会提交编辑。优先显示本机游戏提供的大图，缺失时显示缩略图或无图提示。
 - **实验性 · 含废案** 会列出原先没有添加标记、但符合普通物品记录格式的条目。可搜「废案」或「测试」。这些条目也包含任务道具和未验证物品。**使用试加前请备份，另存新槽位。** 游戏可能忽略物品、影响任务或无法读档。
-- **收藏箱** 只能逐件放入未持有的收藏品，不自动习得知识。尚未开放收藏箱、已有重要文件冲突或不支持任务文件时会阻止写入。依赖其他容器、充能或冷却记录的物品会说明只读原因。旧版编号仅供查找。
+- **收藏箱** 只能逐件放入未持有的收藏品，不自动习得知识。尚未开放收藏箱、已有重要文件冲突或不支持任务文件时会阻止写入。直接把收藏品试加到普通物品栏不会登记收藏进度。
+- **原只读及剧情物品** 在添加页筛选「原只读 · 高风险」「旧版条目 · 高风险」或「剧情与任务物品」。选择数量，点击「试加」，核对目标、编号和数量。每次点击 **无视风险继续添加** 后才会暂存，取消不会修改存档。支持背包和个人仓库。原属任务物品栏的条目，在存档已有该栏时还可选「添加到任务物品」。
+- **风险提示** 添加物品不会推进任务或自动习得知识。请先备份并保存至新槽位。重复物品可能卡住剧情，特殊容器、充能、冷却或旧版记录可能无法正常显示、被游戏移除或导致读档失败。已有的任务收藏品不能重复添加。未知编号、格式冲突、容量不足及本体模式下的 DLC 内容仍受限制。
 - **随身背包** 在右上角调整总格数，基础 50 格，最高 240 格。最低可选值还要容纳已有物品的占用格数和最靠后的物品位置。
 - **个人仓库** 单独显示已用格数，空仓时也能选择。仓库可用容量随营地扩建变化，编辑器仅校验 1,000 格上限，请按游戏内实际开放格数添加。缺少仓库记录时，可通过 **仓储 → 添加仓库** 登记。
 - **佣兵携带** 的物品不支持修改数量或删除。
 
 #### Inventory and personal storage
 
+- **Find items** by abbreviated Chinese or English name, internal name or ID. Search for “Muskan Clone” to find the upper and lower body clones (`#410011` and `#410012`). Choose **Catalog matches** to keep the query and see items outside the current inventory. When the first batch fits without a scrollbar, the grid loads more automatically. It checks again after resizing or filtering.
+- **Search across item groups** with queries such as “Gauntlet Muskan” or “Damaged Gear”. The category menu lists common groups. You can search all other group names in English or Chinese. Switching inventories retains the query. Reopening the add panel clears old filters. Additional group matches leave equip and write restrictions unchanged.
+- **Find an item by URL** by pasting a single item link from [gaming.tools](https://crimsondesert.gaming.tools/zh-hans/items/) into the search field. The editor compares the internal name locally, without contacting the website. Category URLs do not identify individual items. If a link has no match, check your game version and DLC mode.
+- **Enlarge an image** by right-clicking any item card or clicking its image in the details panel. Use the wheel or zoom buttons, drag to pan, double-click to reset and press Esc to close. The selection and pending edits stay in place. The viewer uses the larger local image when available, falls back to the thumbnail and indicates when neither exists.
 - **Experimental / unused** shows previously excluded items with a standard inventory layout. Search **unused** or **test**. Some are quest items or unverified records. **Back up and save to a new slot before testing.** The game may ignore an item, break a quest or fail to load the save.
-- **Collection box** accepts one missing item at a time without granting knowledge. A locked box, conflicting important documents or unsupported quest records block the edit. Items that need special containers, charge or cooldown data show why they are view-only. Archived IDs are searchable for reference.
+- **Collection box** accepts one missing item at a time without granting knowledge. A locked box, conflicting important documents or unsupported quest records block the edit. Adding a collectible directly to a regular bag does not register it in the collection.
+- **Formerly read-only and story items** are available through the **Formerly read-only / high risk**, **Archived / high risk** and **Story & quest items** filters. Choose a quantity and select **Try add**. Check the destination, ID and quantity, then select **Ignore risks and add anyway** for each addition. Cancel leaves the session unchanged. Choose Inventory, Personal Storage or, for native quest items in saves with that container, **Add to Quest Items**.
+- **Back up and save to a new slot.** Adding an item does not advance quests or grant knowledge. Duplicates can block progression. Items with special storage, charges or cooldowns and archived records may be invisible, disappear or cause load failures. Duplicate quest collectibles, unknown IDs, incompatible formats, insufficient capacity and DLC items in base mode remain restricted.
 - **Inventory** starts with 50 slots and supports up to 240. Click **Adjust capacity** in the upper right. The minimum must cover both the number of occupied slots and the position of the last item.
 - **Personal Storage** has a separate usage count and can be selected even when empty. Camp upgrades determine the capacity available in the game. Pywel checks only the 1,000-slot ceiling, so keep additions within your unlocked capacity. Use **Storage → Add storage** to register a missing store.
 - **Mercenaries** lists items carried by mercenaries. You cannot change their quantities or delete them.
@@ -397,6 +513,16 @@ Select a quest, objective, stage or challenge to see the available states on the
 
 External scanning checks recognized text, CSV and line-delimited JSON logs in `%LOCALAPPDATA%\Pearl Abyss\log` and the configured game’s `bin64`. It requires a removal event and an explicit item ID. Limits are 64 files, 2 MiB per file and 12 MiB total. Logs may cover other saves and may be incomplete.
 
+### 实验性坐骑 / Experimental mounts
+
+在 **装备与伙伴 → 坐骑 → 添加** 的类型菜单中选择 **实验性坐骑**。本机目录中有 177 匹马、11 个特殊坐骑和单列的 **黄金之星**（`#60007`）。实际名单按本体或 DLC 模式及已登记的唯一伙伴过滤。
+
+黄金之星在游戏数据中是首领，没有常规坐骑登记、装备栏和骑乘技能。试加只写入一条未召唤的伙伴记录，不能保证在游戏中出现或骑乘。游戏可能移除记录或无法载入存档。**先备份，再保存至新槽位**。
+
+In **Gear & Party → Mounts → Add**, choose **Experimental mounts**. The tested catalog includes 177 horses, 11 special mounts and a separate entry for **Golden Star** (`#60007`). The list respects your content mode and hides unique companions you already own.
+
+Golden Star is a boss with no standard mount registration, equipment slots or riding skills. The editor can add an unsummoned roster entry. Summoning and riding are unverified. The game may remove the entry or fail to load the save. **Back up first and use Save to New Slot**.
+
 ### 装备属性
 
 1. 修改已有装备时，在「背包」中选中随身背包、个人仓库或「已装备」中的单件装备，点击右侧「编辑装备属性」。
@@ -419,9 +545,12 @@ External scanning checks recognized text, CSV and line-delimited JSON logs in `%
 
 ### 知识和角色技能
 
-「知识」按游戏中的 [分类层级](./catalog/knowledge-groups.md) 展示本体 4,007 项知识，启用 DLC 后共 4,601 项。点左侧大类后继续点上方子类，点路径可返回上一级。选择「全部知识」可跨分类搜索。额外的地图记录单列，不计入图鉴进度。
+**知识树**沿用任务页的圆点和连线，默认按游戏中的[分类层级](./catalog/knowledge-groups.md)展开。左侧选择大类，中间展开子类，点圆点查看知识等级及相应的游戏说明，右键修改。未习得的说明默认折叠。可从关联人物进入好感度，从有配方的制作手册查看材料。「列表」保留原表格和其他地图记录。
 
-选中大类或任意一级子类后，列表上方会显示批量操作栏。操作覆盖该分类及其全部下级，跨越所有分页，搜索和状态筛选只影响列表显示。选择「全部知识」可一次修改当前内容范围内的图鉴。「仅未知征途」会同步缩小批量范围。「其他地图记录」不参与批量操作。
+- 本体图鉴有 4,007 项，含 DLC 有 4,601 项。输入名称、分类或 `#编号` 查找。可以只看未习得、未满级、已满级或带有新标记的条目。清除新标记不会改变知识等级和学习来源。
+- **连线选取** 长按左键约 0.3 秒，拖到同一分支的另一个圆点。正向、反向均可。松开后预览并选择操作。只处理两端及其间的可见节点。按 **Esc**、离开分支松开或取消预览会放弃修改。
+- **按分类修改** 右栏路径可切换大类、任意一级子类和全部图鉴。批量按钮包含下级和筛选外的条目。「仅未知征途」会缩小批量范围。「其他地图记录」不参与批量操作。
+- **隐藏知识** 另列 2,832 条内部记录，含 DLC 为 3,038 条。关联技能或地图状态的条目引导至专用编辑页。其余 1,602 / 1,720 条可在风险确认后逐项、按分支或连线修改。隐藏项不参加普通图鉴的全选。部分标记可能影响剧情、商店和世界状态，请先另存新槽位。
 
 - **批量习得** 仅将未习得的条目设为 1 级，保留已有等级。
 - **升至满级** 将未习得及未满级的条目提升至各自的等级上限。
@@ -435,9 +564,12 @@ External scanning checks recognized text, CSV and line-delimited JSON logs in `%
 
 #### Knowledge and character skills
 
-**Knowledge** organizes 4,007 base game entries or 4,601 with the DLC using the [game’s category structure](./catalog/knowledge-groups.md). Select a category on the left, then a subcategory above the list. Use the breadcrumb trail to go back up or select **All knowledge** to search across categories. Extra map records appear separately and do not count toward collection progress.
+**Knowledge** opens a quest-style tree with 4,007 base entries or 4,601 with the DLC. Choose a [category](./catalog/knowledge-groups.md), expand a branch, then select a dot for the corresponding level description or right-click to edit. Unlearned descriptions start collapsed. Linked entries lead to NPC friendship or recipe details. **List** keeps the table and separate map records.
 
-Selecting a category or subcategory opens the bulk action bar. Every action covers the selected branch and all its descendants across every page. Search and status filters change only what you see. Choose **All knowledge** to edit the full collection. **Map records** are excluded from bulk actions.
+- Search names, groups or `#ID` and filter by progress or new marks. Marking an entry as read preserves levels and learning sources.
+- Hold the left mouse button for about 0.3 seconds and drag along one branch in either direction. Release to preview the visible entries between the two dots, including both ends. Press **Esc** or release off the branch to cancel.
+- The right pane lets you change the batch scope. Category actions include every descendant, even filtered-out entries. **DLC only** limits both the visible and batch sets. Extra map records are excluded.
+- **Hidden** lists 2,832 internal entries or 3,038 with the DLC. Linked skills and map records direct you to their dedicated editors. The remaining 1,602 or 1,720 entries can be edited individually, by branch or by range after confirmation. Normal journal batches exclude them. These flags can affect stories, shops and world state. Use a new slot.
 
 - **Learn all** sets unlearned entries to level 1 and preserves existing levels.
 - **Max all** raises every unlearned or partially learned entry to its own maximum.
@@ -570,6 +702,8 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 | 命令 | 检查内容 | 前提 |
 | --- | --- | --- |
 | `dotnet run --project .\Tests -c Release` | 读档时间、新槽位另存与占用保护、存档回读、特殊物品编号与流水号边界、物品日志核对与恢复、仓库登记与转移、载具与货舱、特典保护、容量、装备与外观、坐骑和宠物增删、技能与装备套装、佣兵成长及招募、任务、技能与知识批量操作、研究树、贡献度与通缉、营地与产业、王室贸易、地点与敌对占领、地图、位置、迷雾、历史、备份恢复和文件冲突 | .NET SDK、完整项目数据、可用的本机存档，测试写入仅限临时副本。检测到 DLC 时追加扩展编辑、模式隔离和回读验证 |
+| `dotnet run --project .\Tests\Tests.csproj -c Release -- --graphics-only` | 硬件估算、无报告、离线查分逻辑、预览写入和恢复、组件冲突与取消 | .NET 10 SDK，使用合成配置，无需游戏或跑分软件 |
+| `node --test .\Tests\graphics-ui.mjs .\Tests\material-plan.mjs .\Tests\progress-models.mjs` | 双语画质页、补料、任务连线、庭院铺路、跨页批量 | Node.js，完整配方遍历需要本地目录 |
 | `node .\Tests\fog-grid.mjs` | 画笔边界、沿途传送点、图层组合、反相和迷雾数据编码 | Node.js，本机验证版本 `24.13.0` |
 | `node .\Tests\reward-guard.mjs` | 特典添加成功后的安装提示、已安装时跳过、取消与失败后保留物品 | Node.js，使用模拟的编辑器通信接口，无需安装插件 |
 | `node .\Tests\item-search.mjs` | 按两种语言逐项核对名称、分类、编号、内部代码，检查特典与废案搜索 | Node.js、本地物品目录 |
@@ -581,6 +715,7 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 ## 来源与许可
 
 - 存档编解码和部分编辑功能使用 [geonuz/CDSE 1.12.0](https://github.com/geonuz/crimson-desert-save-editor/tree/4d82239e88740faf481f9e5dd9ded4aa24c6e26f) 的 CDSE.Core。随附 [MIT 许可](./vendor/LICENSE)、[许可范围及原作者说明](./vendor/LICENSES.md)、[第三方许可](./vendor/licenses/) 和对应源代码。`SaveContainer.cs` 及 `ParcLayout.cs` 依照 MPL-2.0 保留。项目调整了内部可见性、配套存档的独立解析、物品写入、容量检查、操作重放和构建依赖，未打包上游应用界面。
+- [Crimson Desert Database](https://crimsondesert.gaming.tools/zh-hans) 用作分类和功能对照。物品、人物、知识、配方、首领、指南和住宅目录由本机客户端生成。编辑器只开放能定位到存档记录的操作。
 - 界面图标使用 [Lucide](https://lucide.dev/) 1.92.0 子集，见 [许可文本](./vendor/licenses/Lucide-LICENSE.txt)。WebView2 SDK 许可与声明也在 `vendor/licenses`。
 - 游戏名称、地形、图标、游戏表和翻译归 Pearl Abyss 所有。游戏素材仅供本机个人使用，请勿将此目录中的游戏资源作为自由授权资产再发布。
 

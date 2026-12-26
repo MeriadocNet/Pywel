@@ -1,0 +1,29 @@
+#modal:has(.npc-outfits){width:min(1020px,95vw);max-height:95vh;padding:20px 22px}
+#modal:has(.npc-outfits) .buttons{margin-top:12px}
+.npc-outfits{display:grid;gap:13px}
+.npc-outfits nav,.npc-search,.npc-search label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.npc-outfits nav button{padding-inline:10px;height:31px;font-size:13px}
+.npc-outfits [aria-pressed=true]{color:var(--gold);border-color:#9b7e49;background:#3a3124}
+.npc-search input[type=search]{flex:1;min-width:220px}
+.npc-search label,.npc-search output,.npc-outfits footer{color:var(--muted);font-size:13px}
+.npc-search output{min-width:78px;text-align:right;color:var(--gold)}
+.npc-search input[type=checkbox]{width:16px;height:16px;accent-color:var(--gold)}
+.npc-split{display:grid;grid-template-columns:minmax(210px,29%) minmax(0,1fr);border:1px solid var(--line);border-radius:7px;background:#17191b;height:clamp(230px,calc(91vh - 295px),630px);overflow:hidden}
+.npc-split aside,.npc-split section{overflow-y:auto;min-height:0;padding:10px}
+.npc-split aside{border-right:1px solid var(--line);background:var(--panel)}
+.npc-split section{padding:20px 22px 28px}
+.npc-split button{width:100%;min-height:58px;height:auto;padding:8px;text-align:left;white-space:normal;background:transparent;border-color:transparent;overflow-wrap:anywhere}
+.npc-split button>span:not(.eq-art){flex:1;min-width:0}
+.npc-split small,.npc-split button b,.npc-split button>svg{color:var(--muted);font-weight:400;font-size:12px}
+.npc-split button small{display:block;margin-top:5px;line-height:1.4}
+.npc-split h3{font:600 23px var(--serif);overflow-wrap:anywhere}
+.npc-split h3 small{font:14px var(--mono)}
+.npc-meta{color:var(--gold);font-size:13px;margin:8px 0}
+.npc-refs{font:12px/1.6 var(--mono);color:var(--muted);overflow-wrap:anywhere;user-select:text}
+.npc-split h4{margin:22px 0 9px;font-size:14px;color:var(--gold)}
+#modal .npc-split p{font-size:13px;margin:12px 0;line-height:1.65;color:#b2b4b5}
+.npc-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:7px}
+.npc-pieces button{background:#212427;border-color:#383836}
+.npc-pieces .eq-art{width:46px;height:46px}
+.npc-pieces .eq-art img{width:100%;height:100%;object-fit:contain}
+.bag-scope .bag-wardrobe{border-color:#776446;color:var(--gold);background:#312a20}

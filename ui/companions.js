@@ -9,20 +9,30 @@ export const personName = (people,key) => (english() && people[key]?.en) || peop
 const clean = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')
 export function personMatches(people,actor,word) {
   if (!word.trim()) return true
-  if (/^#\s*\d+$/.test(word.trim())) return Number(word.trim().slice(1)) === actor.key
+  word = word.normalize('NFKC').trim()
+  if (/^#\s*\d+$/.test(word)) return Number(word.slice(1)) === actor.key
   const p = people[actor.key]
-  const text = [actor.name,p?.name,p?.en,actor.key,actor.number,actor.group==='mercenary' ? role(actor) : ''].map(clean).join('|')
+  const text = [actor.name,p?.name,p?.en,actor.key,actor.number,actor.group==='mercenary' ? role(actor) : '',
+    (actor.group==='experimental' || actor.experimental) ? '实验性坐骑 experimental mounts' : '',
+    actor.key===60007 ? '黄金之星 Golden Star Goldstar Boss_Marni_GolemDragon_60007' : ''].map(clean).join('|')
   return word.split(/\s+/).every(w => text.includes(clean(w)))
 }
+
+export const trialNotice = boss => boss ?
+  t('黄金之星是首领角色，没有常规坐骑登记、装备栏或骑乘技能数据。这里只能试写伙伴记录，游戏可能忽略记录或无法读档。',
+    'Golden Star is a boss with no standard mount registration, gear slots or riding skills. This only adds a trial roster record. The game may ignore it or fail to load the save.') :
+  t('此坐骑未列入常规登记名单。游戏可能不允许召唤或骑乘，也可能在保存时移除记录。',
+    'This mount is outside the standard roster. The game may prevent summoning or riding it, or remove the entry when saving.')
 
 export async function chooseCompanion(kind,roster,workers,people,actors) {
   const hire = kind === 'mercenary'
   const vehicle = kind==='ship' || kind==='wagon'
   const action = vehicle ? (kind==='ship'?t('添加船只','Add ship'):t('添加马车','Add wagon')) : hire ? t('招募佣兵','Recruit worker') : kind === 'pet' ? t('添加宠物','Add pet') : t('添加坐骑','Add mount')
   const groups = hire ? [{group:kind,choices:workers.recruits.map(key=>({key}))}] :
-    roster.groups.filter(g => vehicle ? g.group===kind : kind === 'pet' ? g.group === 'pet' : ['horse','special'].includes(g.group))
+    roster.groups.filter(g => vehicle ? g.group===kind : kind === 'pet' ? g.group === 'pet' : ['horse','special','experimental'].includes(g.group))
   const all = groups.flatMap(g => g.choices.map(c => ({...c,group:g.group,blocked:g.blocked})))
-  const names = {horse:t('马匹','Horses'),special:t('特殊坐骑','Special mounts')}
+  const names = {horse:t('马匹','Horses'),special:t('特殊坐骑','Special mounts'),experimental:t('实验性坐骑','Experimental mounts')}
+  const trials = groups.find(g=>g.group==='experimental')?.choices.length || 0
   const note = vehicle ? t('将登记未召唤的载具。不会解锁相关剧情、车站或港口。','Register an unsummoned vehicle. Quests, stables and harbors remain unchanged.') : hire ? (state.config.dlc ?
       t(`已招募客座劳工 ${workers.count} / ${workers.limit}。灰色 0 号不占用该名额。`,`Guest workers hired ${workers.count} / ${workers.limit}. Grey-0 is exempt.`) :
       t('本体可招募灰色 0 号。节庆客座劳工需要未知征途。','Grey-0 is available in the base game. Festival recruits require the DLC.')) :
@@ -35,14 +45,21 @@ export async function chooseCompanion(kind,roster,workers,people,actors) {
   const answer = dialog(action,`<div class="cp-pick">
     <div class="cp-query"><input type="search" placeholder="${t('搜索中文名、英文名或 #编号','Chinese or English name, or #ID')}">
     ${groups.length>1 ? `<select aria-label="${t('坐骑类型','Mount type')}"><option value="">${t('全部类型','All types')}</option>
-      ${groups.map(g=>`<option value="${g.group}">${names[g.group]}</option>`).join('')}</select>` : ''}</div>
-    <small>${esc(note)}</small><div class="cp-list"></div><div class="cp-summary"></div>
+      ${groups.map(g=>`<option value="${g.group}">${names[g.group]}${g.group==='experimental'?' ('+trials+')':''}</option>`).join('')}</select>` : ''}</div>
+    <small class="cp-hint">${esc(note)}</small><div class="cp-list"></div><div class="cp-summary"></div>
     </div>`,[['',t('取消','Cancel')],['apply',action,'primary']],hire?'user-round':'plus')
   const root = $('#modal .cp-pick'), search = $('input',root), type = $('select',root), list = $('.cp-list',root)
   const apply = $('#modal [data-close=apply]')
   let selected, rows
   const refresh = () => {
     apply.disabled = !selected || !!selected.blocked
+    const trial = selected?.group==='experimental'
+    const hint = $('.cp-hint',root)
+    hint.classList.toggle('cp-trial',trial)
+    hint.textContent = trial ? trialNotice(selected.kind==='experimental') : trials ?
+      t('可在类型菜单筛选实验性坐骑。已登记的唯一坐骑不重复列出。',
+        'Use the type filter for experimental mounts. Unique mounts you already own are hidden.') : note
+    apply.textContent = trial ? t('试加坐骑','Try adding') : action
     $('.cp-summary',root).textContent = (selected?.blocked || (selected ? personName(people,selected.key)+' · #'+selected.key :
       t('请选择要添加的个体','Select a companion'))) + '　' + rows.length + ' / ' + all.length
   }
@@ -51,8 +68,10 @@ export async function chooseCompanion(kind,roster,workers,people,actors) {
     if (!rows.includes(selected)) selected = undefined
     list.innerHTML = rows.map(c=>{
       const owned = actors.filter(a=>a.key===c.key).length
-      const details = [names[c.group],c.gear?.length && t('自带装备 ','Starting gear ') + c.gear.length,c.unique && t('唯一','Unique'),owned && t('已有 ','Owned ') + owned].filter(Boolean)
-      return `<button data-key="${c.key}" aria-pressed="${selected===c}">
+      const trial = c.group==='experimental'
+      const details = [names[c.group], trial && (c.kind==='experimental'?t('首领角色','Boss'):names[c.kind]),
+        c.noSlots && t('无装备栏','No gear slots'),c.gear?.length && t('自带装备 ','Starting gear ') + c.gear.length,c.unique && t('唯一','Unique'),owned && t('已有 ','Owned ') + owned].filter(Boolean)
+      return `<button data-key="${c.key}" class="${trial?'cp-experimental':''}" aria-pressed="${selected===c}">
         ${icon(c.blocked ? 'lock' : selected===c ? 'circle-check' : 'circle',16)}
         <span>${esc(personName(people,c.key))}<small>#${c.key}　${details.join(' · ')}</small></span></button>`
     }).join('') || `<p>${t('没有匹配的记录。','No matches.')}</p>`
@@ -72,8 +91,16 @@ export async function chooseCompanion(kind,roster,workers,people,actors) {
   draw()
   search.focus()
   if (await answer !== 'apply' || apply.disabled) return
-  return {op:hire ? 'editMercenary':'rosterAnimal',data:{key:selected.key,action:hire?'recruit':'add'},
-    label:action+' · '+personName(people,selected.key)}
+  const trial = selected.group==='experimental'
+  const name = personName(people,selected.key)
+  if (trial) {
+    const message = [name+' · #'+selected.key,trialNotice(selected.kind==='experimental'),
+      t('请先保留备份，使用「保存至新槽位」测试，避免覆盖原档。',
+        'Keep a backup and use Save to New Slot to test this entry without replacing the original save.')].join('\n')
+    if (!await confirmBox(t('试加实验性坐骑','Add experimental mount'),message,t('确认试加','Add anyway'))) return
+  }
+  return {op:hire ? 'editMercenary':'rosterAnimal',data:{key:selected.key,action:hire?'recruit':'add',...(trial?{experimental:true}:{})},
+    label:trial ? t('试加坐骑','Experimental mount')+' · '+name+' #'+selected.key : action+' · '+name}
 }
 
 export function removal(actor,roster) {

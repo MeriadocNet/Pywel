@@ -57,7 +57,7 @@ internal sealed partial class Session
         string label = arg.TryGetProperty("label", out var text) && text.ValueKind == JsonValueKind.String
             ? text.GetString()! : op;
         if (label.Length > 2048) throw new InvalidDataException(Lang.Pick("操作名称过长。", "Action name is too long."));
-        item = op is "quantity" or "delete" or "enchant" or "durability" or "sockets" or "gems" or "customize"
+        item = op is "quantity" or "delete" or "enchant" or "durability" or "sockets" or "gems" or "customize" or "dyeGear"
             ? doc.Items[arg.Int("index")] : null;
         string? target = FieldIdentity(op, arg, doc);
         var bytes = Encoding.UTF8.GetBytes(arg.GetRawText());
@@ -69,7 +69,7 @@ internal sealed partial class Session
             using (var writer = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true)) writer.Write(bytes);
             if (packed.Length < size) bytes = packed.ToArray();
         }
-        var counter = op is "recoverItem" or "add" or "quantity" or "editRegion" or "editDlcProgress" or "editAnimal" or "wear" or "rosterAnimal" or "editMercenary" or "animalSkillGear" or "editWarehouse" or "editCargo" ? doc.GeneratedNumber() : null;
+        var counter = op is "recoverItem" or "add" or "quantity" or "editRegion" or "editDlcProgress" or "editProgress" or "editAnimal" or "wear" or "rosterAnimal" or "editMercenary" or "animalSkillGear" or "editWarehouse" or "editCargo" ? doc.GeneratedNumber() : null;
         return new(op, label, lobby, bytes, size, item == null ? null : ItemIdentity.Of(item), target, counter,
             checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
     }

@@ -162,3 +162,7 @@ button.bulk-danger:hover{background:#b65245}
 #modal .bulk-note{font-size:13px;line-height:1.75;color:var(--muted)}
 #modal .bulk-scope+p strong{color:var(--gold)}
 @media(max-width:1110px){.kb-batch{gap:6px;padding:8px 10px}.kb-batch button{padding:0 8px}}
+
+#tabs{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#tabs button{flex:none}
+#tools{flex:none}

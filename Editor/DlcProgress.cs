@@ -49,22 +49,22 @@ internal static class DlcProgress
         string fallback = FurnitureCatalog.Shared.Group(key)?.Names.GetValueOrDefault("en") ?? $"#{key}";
         return English ? fallback : key switch
         {
-            16960 => "家具", 16962 => "床", 16963 => "椅子", 16964 => "收纳柜", 16965 => "桌子与边柜",
-            16966 => "地毯", 16967 => "装饰", 16971 => "工艺品", 16972 => "杂物", 16974 => "照明",
-            16975 => "蜡烛", 16976 => "灯笼", 16977 => "路灯", 16978 => "火炉", 16979 => "室外",
+            16960 => "家具", 16961 => "衣柜", 16962 => "床", 16963 => "椅子", 16964 => "收纳柜", 16965 => "桌子与边柜",
+            16966 => "地毯", 16967 => "装饰", 16968 => "画作", 16969 => "花盆", 16970 => "箱子", 16971 => "工艺品", 16972 => "杂物", 16973 => "生活用品", 16974 => "照明",
+            16975 => "蜡烛", 16976 => "灯笼", 16977 => "路灯", 16978 => "火炉", 16979 => "室外", 16980 => "小径", 16982 => "庭院",
             16981 => "室外装饰", 16983 => "帐篷与遮阳棚", 16984 => "哨岗", 16985 => "训练与战斗设施",
-            16986 => "特殊", 16988 => "生活设施", 16989 => "经营设施", 16991 => "其他设施", _ => fallback
+            16986 => "特殊", 16987 => "仓储", 16990 => "宠物家具", 16988 => "生活设施", 16989 => "经营设施", 16991 => "其他设施", _ => fallback
         };
     }
 
     static IEnumerable<HousingPlot> Plots(SaveDocument d) =>
         d.ReadHousing().Where(p => p.Info.Variable != 0 && DlcContent.Shared.Knowledge.Contains(p.Info.Knowledge));
 
-    static IEnumerable<FurnitureState> Furniture(SaveDocument d) =>
-        d.ReadFurniture().Where(f => !f.Entry.Base && DlcContent.Shared.Items.Contains(f.Entry.Item));
+    static IEnumerable<FurnitureState> Furniture(SaveDocument d, bool shared) =>
+        d.ReadFurniture().Where(f => shared || !f.Entry.Base && DlcContent.Shared.Items.Contains(f.Entry.Item));
 
-    static IEnumerable<CollectionState> Collection(SaveDocument d) =>
-        d.ReadCollection().Where(c => !c.Entry.Base && DlcContent.Shared.Items.Contains(c.Entry.Key));
+    static IEnumerable<CollectionState> Collection(SaveDocument d, bool shared) =>
+        d.ReadCollection().Where(c => shared || !c.Entry.Base && DlcContent.Shared.Items.Contains(c.Entry.Key));
 
     // FillCollection also releases pre-existing important documents. Never
     // silently change an unrelated document (which might belong to the base game).
@@ -81,11 +81,11 @@ internal static class DlcProgress
     }
 
     static NpcFriendship[] Friends(SaveDocument d) =>
-        d.Layout.Blocks.Any(b => b.Name == "FriendlySaveData") ? d.ReadFriendship() : [];
+        d.Layout.Blocks.Any(b => b.Name == "FriendlySaveData") ? d.ReadFriendship().Where(f => !DlcContent.Hidden || !DlcContent.Shared.Characters.Contains(f.Key)).ToArray() : [];
 
-    public static object Read(SaveDocument d, JsonElement a)
+    public static object Read(SaveDocument d, JsonElement a, bool shared = false)
     {
-        RequireDlc();
+        if (!shared || Section(a) == "plots") RequireDlc();
         switch (Section(a))
         {
             case "plots":
@@ -104,7 +104,7 @@ internal static class DlcProgress
                 {
                     note = d.HasFurnitureBook ? null : Pick("存档中没有家具图鉴，请先在 2.06 或更高版本中保存。",
                         "This save has no housing book. Save in version 2.06 or later first."),
-                    rows = Furniture(d).Select(f => new
+                    rows = Furniture(d, shared).Select(f => new
                     {
                         key = f.Entry.Key, item = f.Entry.Item, done = f.Registered,
                         group = GroupName(FurnitureCatalog.Shared.Group(f.Entry.Group)?.Parent ?? f.Entry.Group),
@@ -116,7 +116,7 @@ internal static class DlcProgress
                 return new
                 {
                     note = CollectionBlock(d), canMove,
-                    rows = Collection(d).Select(c => new
+                    rows = Collection(d, shared).Select(c => new
                     {
                         key = c.Entry.Key, item = c.Entry.Key, done = c.Status == CollectionStatus.Collected,
                         elsewhere = c.Status == CollectionStatus.Elsewhere, quest = c.Entry.Quest,
@@ -127,7 +127,7 @@ internal static class DlcProgress
             case "friends":
                 return new
                 {
-                    rows = Friends(d).SelectMany(f => f.Affinity.Cast<NpcGauge>().Prepend(f)
+                    rows = Friends(d).SelectMany(f => f.Affinity.Cast<NpcGauge>().Where(_ => !DlcContent.Hidden).Prepend(f)
                         .Select(g => new
                         {
                             key = f.Key, playable = (g as NpcAffinity)?.Playable ?? 0u, value = g.Value,
@@ -138,9 +138,9 @@ internal static class DlcProgress
         }
     }
 
-    public static void Apply(SaveDocument d, JsonElement a)
+    public static void Apply(SaveDocument d, JsonElement a, bool shared = false)
     {
-        RequireDlc();
+        if (!shared || Section(a) == "plots") RequireDlc();
         switch (Section(a))
         {
             case "plots":
@@ -148,21 +148,21 @@ internal static class DlcProgress
                 break;
             case "furniture":
                 if (!d.HasFurnitureBook) throw Invalid();
-                var parts = Selection(a, Furniture(d).Select(f => (uint)f.Entry.Key));
+                var parts = Selection(a, Furniture(d, shared).Select(f => (uint)f.Entry.Key));
                 d.RegisterFurniture(parts.Select(k => checked((ushort)k)));
                 break;
             case "collection":
                 if (CollectionBlock(d) is { } note) throw new InvalidOperationException(note);
                 if (!a.TryGetProperty("learn", out var learn) || learn.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw Invalid();
                 bool canMove = d.CanReleaseImportantItems;
-                var eligible = Collection(d).Where(c => c.Status != CollectionStatus.Elsewhere && (!c.Entry.Quest || canMove));
+                var eligible = Collection(d, shared).Where(c => c.Status != CollectionStatus.Elsewhere && (!c.Entry.Quest || canMove));
                 d.FillCollection(Selection(a, eligible.Select(c => c.Entry.Key)), learn.GetBoolean());
                 break;
             case "friends":
                 uint key = Number(a, "key"), playable = Number(a, "playable"), value = Number(a, "value");
                 var npc = Friends(d).SingleOrDefault(f => f.Key == key) ?? throw Invalid();
                 NpcGauge? gauge = playable == 0 ? npc : npc.Affinity.SingleOrDefault(g => g.Playable == playable);
-                if (gauge is not { Editable: true, Value: ulong current } || value > 100 || playable != 0 && value < current) throw Invalid();
+                if (playable != 0 && DlcContent.Hidden || gauge is not { Editable: true, Value: ulong current } || value > 100 || playable != 0 && value < current) throw Invalid();
                 if (playable == 0) d.SetFriendship(key, current, (int)value);
                 else d.SetAffinity(key, playable, current, (int)value);
                 break;

@@ -103,3 +103,8 @@ html:lang(en) .map-detail{width:330px}
 html:lang(en) .map-detail .two button{padding-inline:5px;gap:5px}
 html:lang(en) .map-top button{padding-inline:10px}
 @media(max-width:1000px){html:lang(en) .map-detail{width:310px;left:16px}}
+
+#repair-waypoints{margin:6px 14px 9px;flex:none;height:33px;font-size:12px;color:#acdfea;border-color:#426468;background:#253535}
+#repair-waypoints b{font-weight:500;background:#152628;border-radius:9px;min-width:20px;padding:1px 5px}
+.waypoint-repair label{display:flex;align-items:center;gap:9px;color:#f0d296;margin-top:16px}
+.waypoint-repair p{margin:6px 0}

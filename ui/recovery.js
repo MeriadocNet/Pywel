@@ -1,3 +1,4 @@
+import { confirmRisk, riskReason } from './item-risk.js'
 import { $, api, confirmBox, dialog, esc, icon, state } from './app.js'
 import { t, locale } from './i18n.js'
 import { itemQuery } from './item-search.js'
@@ -152,5 +153,8 @@ export async function recover({byKey,name,art}) {
     current.kind==='sockets'?t('保留其他插槽及装备属性。','Other sockets and equipment stats stay unchanged.'):
     t('请确认对应物品已丢失。','Confirm that these items were lost.'),
     t('本次找回记为一次操作。','Recovery counts as one undoable action.')].join('\n')
-  if (await confirmBox(title,message,action)) return {data:selection,label}
+  const row = byKey.get(selection.key), warning = selection.bag && riskReason(row)
+  const accepted = warning ? await confirmRisk(row,name(selection.key),selection.value,target,
+    warning+'\n'+message.slice(message.indexOf('\n')+1)) : await confirmBox(title,message,action)
+  if (accepted) return {data:selection,label}
 }

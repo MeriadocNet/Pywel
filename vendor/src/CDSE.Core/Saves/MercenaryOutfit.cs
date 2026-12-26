@@ -29,8 +29,8 @@ public sealed partial class SaveDocument
     }
 
     /// <summary>Every item whose look a slot can take, owned or not (DLC items only while the DLC is shown).</summary>
-    public static uint[] OutfitChoices(Companion companion, int slot) => !Dresses(companion) ? [] : GearCatalog.Shared.Wearables.Keys
-        .Where(k => GearCatalog.Shared.CanDress(companion.Key, slot, k) && !(DlcContent.Hidden && DlcContent.Shared.Items.Contains(k))).Order().ToArray();
+    public static uint[] OutfitChoices(Companion companion, int slot, bool crossHero = false) => !Dresses(companion) ? [] : GearCatalog.Shared.Wearables.Keys
+        .Where(k => GearCatalog.Shared.CanDress(companion.Key, slot, k, crossHero) && ItemRules.Visible(k)).Order().ToArray();
 
     /// <summary>The player's items by kind, whose look with its dye a mercenary can copy: worn first, then the bags.</summary>
     public ILookup<uint, InventoryItem> OutfitSources() => Items
@@ -43,19 +43,20 @@ public sealed partial class SaveDocument
     /// that item of the player's, dye and all, which stays the player's; without one, it is a new item's in its default colors.
     /// A mercenary left with no look loses _useEquipmentOverride, as it was before the game first dressed it.
     /// </summary>
-    public Companion[] SetOutfit(Companion companion, int slot, uint key, InventoryItem? source = null) => ChangeOutfit(companion, [(slot, key, source)]);
+    public Companion[] SetOutfit(Companion companion, int slot, uint key, InventoryItem? source = null, bool crossHero = false) =>
+        ChangeOutfit(companion, [(slot, key, source)], crossHero);
 
     /// <summary>Takes every look off, as the game's Reset Appearance does.</summary>
     public Companion[] ResetOutfit(Companion companion) =>
         ChangeOutfit(companion, OutfitOf(companion).Where(s => s.Item is not null).Select(s => (s.Number, 0u, (InventoryItem?)null)).ToArray());
 
-    private Companion[] ChangeOutfit(Companion companion, (int Slot, uint Key, InventoryItem? Source)[] changes)
+    private Companion[] ChangeOutfit(Companion companion, (int Slot, uint Key, InventoryItem? Source)[] changes, bool crossHero = false)
     {
         var before = ReadCompanions();
         if (!before.Contains(companion)) throw new InvalidOperationException("The companion selection changed. Load the save again.");
         if (!Dresses(companion) || changes.Length == 0 || changes.Any(c => !GearCatalog.Shared.Outfits.Slots.Contains(c.Slot)) || changes.DistinctBy(c => c.Slot).Count() != changes.Length)
             throw new InvalidOperationException("This mercenary cannot change its look.");
-        if (changes.Any(c => c.Key != 0 && !OutfitChoices(companion, c.Slot).Contains(c.Key) || c.Source is { } item &&
+        if (changes.Any(c => c.Key != 0 && !OutfitChoices(companion, c.Slot, crossHero).Contains(c.Key) || c.Source is { } item &&
             (item.Key != c.Key || !OutfitSources(c.Key).Any(i => i.Number == item.Number && i.RecordOffset == item.RecordOffset))))
             throw new InvalidOperationException("This mercenary cannot wear that item.");
         var row = CompanionRow(companion);
@@ -123,7 +124,7 @@ public sealed partial class SaveDocument
         item.Source == ItemSource.Mercenary && item.OwnerNumber == mercenary && item.OwnerSlot == "equipped" && item.Number == Unnumbered;
 
     // Every item but this mercenary's looks, which an outfit change must leave as it was.
-    private static (ItemSource, ulong, uint, ulong, ushort)[] Outside(IEnumerable<InventoryItem> items, ulong mercenary) => items
+    private static (ItemSource, ulong, uint, ulong, ushort, ushort, ulong, uint, string)[] Outside(IEnumerable<InventoryItem> items, ulong mercenary) => items
         .Where(i => !Worn(i, mercenary))
-        .Select(i => (i.Source, i.Number, i.Key, i.Quantity, i.Slot)).Order().ToArray();
+        .Select(i => (i.Source, i.Number, i.Key, i.Quantity, i.Slot, i.Bag, i.OwnerNumber, i.OwnerCharacter, i.OwnerSlot)).Order().ToArray();
 }

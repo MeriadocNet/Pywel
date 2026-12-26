@@ -13,8 +13,14 @@ public sealed partial class SaveDocument
 {
     public const ulong MaxQuantity = 999_999_999;
     public const ushort StorageBag = 8;
+    public const ushort KukuPotBag = 13;
+    public const int KukuPotSlots = 240;
+    public bool HasKukuPotBag => Bag(KukuPotBag) != null;
+    public bool HasKukuPotItem => Items.Any(i => i.Source == ItemSource.Inventory &&
+        i.Bag == InventoryBag && i.Key is 53016 or 1002182);
     private const ushort BankBag = 10, WardrobeBag = 15;
     public bool HasPersonalStorage => Bag(StorageBag) != null;
+    public bool HasQuestBag => Bag(QuestBag) != null;
     // Inventory table (2.05.01): slots a bag starts with and can grow to. Only the inventory records how far it has grown.
     public const int InventorySlots = 50, MaxInventorySlots = 240;
     private static readonly Dictionary<ushort, int> MostSlots = new() { [InventoryBag] = MaxInventorySlots, [StorageBag] = 1000, [WardrobeBag] = 1000 };
@@ -23,6 +29,8 @@ public sealed partial class SaveDocument
     public static QuantityEffect EffectOf(InventoryItem item, ulong value)
     {
         if (value is 0 or > MaxQuantity || !item.CanEditQuantity) return QuantityEffect.Refused;
+        if (value > 1 && ItemRules.IsCollection(item.Key) && CollectionCatalog.Shared.Items.Any(e => e.Key == item.Key && e.Quest))
+            return QuantityEffect.Refused;
         if (value == 1 || ItemRules.Stack(item.Key) != 1 || item.Source == ItemSource.Inventory && item.Bag == BankBag) return QuantityEffect.Set;
         return item.Source == ItemSource.Equipment || item.Source == ItemSource.Inventory && MostSlots.ContainsKey(item.Bag) && !item.HoldsContents
             ? QuantityEffect.Split : QuantityEffect.Refused;
@@ -48,7 +56,7 @@ public sealed partial class SaveDocument
         // A single edit may grow both stacks and individual copies. Check their combined cost in each bag.
         if (!allowOverLimit)
         {
-            foreach (ushort bag in MostSlots.Keys)
+            foreach (ushort bag in MostSlots.Keys.Append(QuestBag).Append(KukuPotBag))
             {
                 decimal extra = items.Where(i => i.Source == ItemSource.Inventory && i.Bag == bag && ItemRules.Stack(i.Key) > 1)
                     .Sum(i => (decimal)SlotsFor(i.Key, value) - RowSlots(i));
@@ -86,11 +94,44 @@ public sealed partial class SaveDocument
     internal void AddBagRows(IEnumerable<uint> keys, ulong quantity, bool allowOverLimit, ushort bag, bool experimental)
     {
         if (bag is not (InventoryBag or StorageBag)) throw new ArgumentOutOfRangeException(nameof(bag));
-        if (bag == StorageBag && !HasPersonalStorage) throw new InvalidOperationException("Personal storage is unavailable.");
         uint[] chosen = keys.Distinct().ToArray();
+        if (chosen.Any(k => !ItemRules.CanAddToBag(k, experimental))) throw new InvalidOperationException("This item cannot be added.");
+        InsertBagRows(chosen, quantity, allowOverLimit, bag, 1, false);
+    }
+
+    // The picker has checked the installed layout or the archived reference and
+    // received explicit confirmation. Keep ordinary add and customization rules intact.
+    internal void AddConfirmedBagRecord(uint key, ulong quantity, ushort bag, uint charges, bool timed)
+    {
+        if (bag is not (InventoryBag or StorageBag or QuestBag or KukuPotBag)) throw new ArgumentOutOfRangeException(nameof(bag));
+        if (bag == KukuPotBag)
+        {
+            if (!HasKukuPotBag) throw new InvalidOperationException(Lang.Pick("此存档没有嘟嘟鸟铁锅物品栏。", "This save has no Kuku Pot inventory."));
+            // These are independent inventory rows. Never rewrite the pot item's
+            // nested crafting data or merge into an ambiguous or nested stack.
+            var held = Items.Where(i => i.Source == ItemSource.Inventory && i.Bag == bag).ToArray();
+            var exists = held.Where(i => i.Key == key).ToArray();
+            if (held.Any(i => i.Slot >= KukuPotSlots) || held.DistinctBy(i => i.Slot).Count() != held.Length ||
+                ItemRules.Stack(key) > 1 && (exists.Length > 1 || exists.Any(i => i.HoldsContents)))
+                throw new InvalidDataException(Lang.Pick("铁锅格位或堆叠记录冲突。", "Conflicting Kuku Pot slots or stacks."));
+        }
+        if (bag == QuestBag)
+        {
+            if (!HasQuestBag) throw new InvalidOperationException(Lang.Pick("此存档没有任务物品栏。", "Quest Items is unavailable in this save."));
+            if (MovedKeys(blob, Layout).Contains(key))
+                throw new InvalidOperationException(Lang.Pick("游戏已将这件物品移出任务栏，请选择背包或个人仓库。",
+                    "The game has released this item from Quest Items. Choose Inventory or Personal Storage."));
+        }
+        if (key == 0 || !ItemRules.Visible(key) || ItemRules.Stack(key) == 0 || charges == 0)
+            throw new InvalidOperationException("Unknown or unavailable inventory record.");
+        InsertBagRows([key], quantity, false, bag, charges, timed);
+    }
+
+    private void InsertBagRows(uint[] chosen, ulong quantity, bool allowOverLimit, ushort bag, uint charges, bool timed)
+    {
+        if (bag == StorageBag && !HasPersonalStorage) throw new InvalidOperationException("Personal storage is unavailable.");
         if (chosen.Length == 0) return;
         if (quantity is 0 or > MaxQuantity) throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be 1–999,999,999.");
-        if (chosen.Any(k => !ItemRules.CanAddToBag(k, experimental))) throw new InvalidOperationException("This item cannot be added.");
         var held = Items.Where(i => i.Source == ItemSource.Inventory && i.Bag == bag).ToLookup(i => i.Key);
         var rows = new List<(ushort, RecordLists.Nested)>();
         var patches = new List<(int, int, byte[])>();
@@ -106,7 +147,7 @@ public sealed partial class SaveDocument
                 if (row.Quantity > MaxQuantity || quantity > MaxQuantity - row.Quantity) throw new InvalidOperationException("Quantity must be 1–999,999,999.");
                 patches.Add((row.QuantityOffset, row.QuantityOffset + 8, BitConverter.GetBytes(row.Quantity + quantity)));
             }
-            else for (ulong i = 0; i < (stacks ? 1 : quantity); i++) rows.Add((bag, PlainRow(key, stacks ? quantity : 1)));
+            else for (ulong i = 0; i < (stacks ? 1 : quantity); i++) rows.Add((bag, PlainRow(key, stacks ? quantity : 1, charges, timed)));
         }
         AddRows(rows, patches);
     }
@@ -130,6 +171,10 @@ public sealed partial class SaveDocument
     public static decimal RowSlots(InventoryItem item) => ItemRules.Stack(item.Key) is 0 or 1 ? 1 : SlotsFor(item.Key, item.Quantity);
     private int SlotLimit(ushort bag)
     {
+        // A fixed quest bag is only an explicit confirmed destination. Do not
+        // enable quantity splitting or ordinary item creation in it.
+        if (bag == QuestBag) return 300;
+        if (bag == KukuPotBag) return KukuPotSlots;
         if (!MostSlots.TryGetValue(bag, out int most)) throw new ArgumentOutOfRangeException(nameof(bag), "New items do not go to that bag.");
         if (bag != InventoryBag) return most;
         // The quantity box asks on every key. Kept per state of the save: every edit and Undo gives it a new snapshot.
@@ -143,7 +188,8 @@ public sealed partial class SaveDocument
     private sealed record KnownLimit(Guid Snapshot, int Slots);
     private KnownLimit? inventoryLimit;
     private bool HasRoom(ushort bag, decimal slots) => slots <= 0 || UsedSlots(bag) + slots <= SlotLimit(bag);
-    private static InvalidOperationException NoSpace(ushort bag) => new(bag == StorageBag
+    private static InvalidOperationException NoSpace(ushort bag) => new(bag == KukuPotBag
+        ? Lang.Pick("嘟嘟鸟铁锅剩余格数不足。", "Not enough free slots in the Kuku Pot.") : bag == StorageBag
         ? "Personal storage does not have enough empty slots." : "The bag does not have enough empty slots.");
     private void Room(ushort bag, decimal slots)
     {
@@ -178,7 +224,7 @@ public sealed partial class SaveDocument
         foreach (var (name, value) in fields) values[name] = value;
         return row with { Values = values };
     }
-    private RecordLists.Nested PlainRow(uint key, ulong quantity)
+    private RecordLists.Nested PlainRow(uint key, ulong quantity, uint charges = 1, bool timed = false)
     {
         var item = Layout.Types[Layout.TypeIndex("ItemSaveData")];
         if (!PlainRowFields.All(w => item.Fields.Any(f => (f.Name, f.TypeName, (int)f.Kind, (int)f.Size) == w)) || !Layout.Types.Any(t => t.Name == "ItemSocketSaveData"))
@@ -187,7 +233,9 @@ public sealed partial class SaveDocument
         {
             ["_saveVersion"] = Bytes(1, 4), ["_itemKey"] = Bytes(key, 4), ["_stackCount"] = Bytes(quantity, 8), ["_endurance"] = Bytes(ushort.MaxValue, 2),
             ["_maxSocketCount"] = Bytes(5, 1), ["_socketSaveDataList"] = Enumerable.Range(0, 5).Select(_ => new RecordLists.Nested("ItemSocketSaveData", new Dictionary<string, object>())).ToArray(),
-            ["_transferredItemKey"] = Bytes(key, 4), ["_maxChargeUseableCount"] = Bytes(1, 4), ["_chargedUseableCount"] = Bytes(1, 8)
+            ["_transferredItemKey"] = Bytes(key, 4), ["_maxChargeUseableCount"] = Bytes(charges, 4),
+            // This is a TickCount64, not a copy of the charge limit. A new timed item has not started a cooldown.
+            ["_chargedUseableCount"] = Bytes(timed ? 0UL : 1UL, 8)
         });
     }
     // A copy of a row: everything but its number, slot, time and lock.

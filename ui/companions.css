@@ -13,7 +13,11 @@
 .cp-pick{display:grid;gap:12px}
 .cp-pick small{display:block;color:var(--muted);font-size:13px;line-height:1.65}
 .cp-query{display:flex;gap:10px}
-.cp-query input{flex:1}
+.cp-query input{flex:1;min-width:0}
+.cp-query select{max-width:52%}
+.cp-list button.cp-experimental small{color:#e4bb78}
+.cp-pick .cp-trial,.eq-board p.cp-trial{padding:8px 12px;border-left:2px solid var(--gold);background:#382d207a;color:#f2d191;font-size:13px;line-height:1.55}
+.eq-board p.cp-trial{margin-top:10px}
 .cp-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;overflow:auto;gap:7px;height:min(42vh,430px);padding-right:4px;overscroll-behavior:contain}
 .cp-list button{justify-content:flex-start;gap:10px;height:auto;min-height:62px;text-align:left;padding:10px;background:var(--panel);white-space:normal;overflow-wrap:anywhere}
 .cp-list button svg{color:#8f9292}

@@ -12,6 +12,7 @@ node_modules/
 /ui/CrimsonDesert.ico
 /catalog/*.json
 /catalog/icons/
+/catalog/item-images/
 /catalog/skill-icons/
 /world/*.bin
 /world/*.webp
@@ -23,3 +24,9 @@ node_modules/
 /expansion/
 /pywel-assets.json
 /pywel-mode.txt
+/slot*/
+/tools/*.exe
+/tools/*.dll
+/tools/*.deps.json
+/tools/*.runtimeconfig.json
+/tools/dlss5/

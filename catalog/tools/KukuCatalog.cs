@@ -133,6 +133,98 @@ internal static class KukuCatalog
         return rows;
     }
 
+    // A manual can list several different products. Resolve each localized
+    // MultiChange reference separately and verify its knowledge link. Some
+    // manuals (e.g. construction plans) are pure prose without ingredients.
+    public static Dictionary<uint, object> Library(GameFiles game, Dictionary<uint, ClientRecord> items)
+    {
+        Dictionary<uint, ClientRecord> Table(string name) => ClientTables.Records(game.Tables(name));
+        Dictionary<string, string> Text(string name, bool english)
+        {
+            var labels = new Dictionary<string, string>();
+            foreach (var (_, layer) in game.ReadLayers(english ? "0020" : "0032",
+                $"gamedata/stringtable/binary__/{(english ? "eng" : "zho-cn")}/{name}.paloc"))
+                foreach (var (id, text) in ClientTables.Strings(layer)) labels[id] = text;
+            return labels;
+        }
+        var groups = Table("knowledgegroupinfo");
+        var knowledge = Table("knowledgeinfo");
+        var zh = Text("knowledge",false);
+        var en = Text("knowledge",true);
+        var groupZh = Text("itemgroup",false);
+        var groupEn = Text("itemgroup",true);
+        var codes = items.ToDictionary(p => p.Value.Name, p => p.Key, StringComparer.OrdinalIgnoreCase);
+        var recipes = Table("multichangeinfo").ToLookup(p => p.Value.Name, StringComparer.OrdinalIgnoreCase);
+        var references = new Regex(@"\{StaticInfo:MultiChange:([A-Za-z0-9_]+)(?::1)?\}", RegexOptions.IgnoreCase);
+        var itemRef = new Regex(@"\{StaticInfo:Item:([A-Za-z0-9_]+)\}", RegexOptions.IgnoreCase);
+        var itemZh = Text("item",false);
+        var itemEn = Text("item",true);
+        var allowed = new Dictionary<uint,uint[]>();
+        foreach (var (key, (_, reader)) in ClientTables.Records16(game.Tables("itemgroupinfo")))
+        {
+            // ItemGroupInfo lists subgroups followed by the concrete item keys
+            // the client accepts. Do not expand subgroups heuristically.
+            try
+            {
+                reader.Take(11);
+                reader.Reference(8,0x80,key);
+                reader.Take(2*reader.Count(4096));
+                var keys=reader.Array32();
+                if (keys.All(items.ContainsKey)) allowed[key]=keys.Distinct().ToArray();
+            }
+            catch (InvalidDataException) { /* Some non-crafting categories omit their display label. */ }
+        }
+        static string Id(uint key,uint member) => (((ulong)key<<32)|member).ToString(CultureInfo.InvariantCulture);
+        var result = new Dictionary<uint,object>();
+        int variants=0;
+        foreach(var (_,_,key) in Members(groups))
+        {
+            if(!knowledge.TryGetValue(key,out var manual) || manual.Bytes.Span[manual.Prefix]!=1 || result.ContainsKey(key)) continue;
+            string id=DescriptionId(manual);
+            var texts=new[]{zh.GetValueOrDefault(id,""),en.GetValueOrDefault(id,"")};
+            var options=new List<object>();
+            var lists=new Dictionary<string,Ingredient[]>(StringComparer.OrdinalIgnoreCase);
+            var seen=new HashSet<uint>();
+            foreach(string code in texts.SelectMany(text=>references.Matches(text).Select(m=>m.Groups[1].Value)).Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach(var (recipeId,row) in recipes[code+"_0"].Concat(recipes[code]))
+                {
+                    if(row.Bytes.Length<row.Prefix+28 || !seen.Add(recipeId)) continue;
+                    var reader=new ClientReader(row.Bytes,row.Prefix+22);
+                    if(reader.U32()!=key) continue;
+                    ushort tool=reader.U16();
+                    var inputs=Ingredients(row,key,tool==205);
+                    lists.TryAdd(code,inputs);
+                    options.Add(new
+                    {
+                        recipeId,code=row.Name,tool,item=codes.GetValueOrDefault(code),
+                        inputs=inputs.Select(i=>new
+                        {
+                            i.key,i.quantity,i.group,
+                            choices=i.group?allowed.GetValueOrDefault(i.key,[]):items.ContainsKey(i.key)?[i.key]:Array.Empty<uint>(),
+                            name=i.group?groupZh.GetValueOrDefault(Id(i.key,0x80)):"",
+                            en=i.group?groupEn.GetValueOrDefault(Id(i.key,0x80)):""
+                        }).ToArray()
+                    });
+                }
+            string Describe(string text,Dictionary<string,string> names,Dictionary<string,string> categories,string separator)
+            {
+                string Name(Ingredient i)=>(i.group?categories:names).GetValueOrDefault(Id(i.key,i.group?0x80u:0x70u),"#"+i.key);
+                text=references.Replace(text,m=>lists.TryGetValue(m.Groups[1].Value,out var inputs)?
+                    string.Join(separator,inputs.Select(i=>$"{Name(i)} × {i.quantity}")):m.Groups[1].Value);
+                text=itemRef.Replace(text,m=>codes.TryGetValue(m.Groups[1].Value,out uint item)?
+                    names.GetValueOrDefault(Id(item,0x70),m.Groups[1].Value):m.Groups[1].Value);
+                text=Regex.Replace(text,@"<br\s*/?>","\n",RegexOptions.IgnoreCase);
+                text=Regex.Replace(text,@"\{[^{}]*#([^{}]*)\}","$1");
+                return Regex.Replace(text,"<[^>]+>","").Trim();
+            }
+            variants+=options.Count;
+            result.Add(key,new {description=Describe(texts[0],itemZh,groupZh,"、"),
+                descriptionEn=Describe(texts[1],itemEn,groupEn,", "),options});
+        }
+        Console.WriteLine($"Crafting variants: {variants}");
+        return result;
+    }
+
     public static Dictionary<uint, Blueprint> Manuals(GameFiles game)
     {
         if (game.Dlcs.Length == 0) return [];

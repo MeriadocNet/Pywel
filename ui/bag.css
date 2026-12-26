@@ -52,6 +52,8 @@
 .bag-scope{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 var(--gutter) 13px}
 .bag-scope .ghost,.bag-scope select{height:30px;font-size:13px;gap:6px}
 .bag-scope .ghost{padding:0 3px;color:var(--gold)}
+.bag-find-all b{font:12px var(--mono);color:var(--muted)}
+.bag-find-all.has-results b{padding:2px 6px;background:#dfb67121;border-radius:4px;color:inherit}
 .bag-scope .bag-clear{margin-left:auto;color:var(--muted)}
 .bag-scope .bag-clear:disabled{opacity:.45}
 .bag-scope select{max-width:60%;text-overflow:ellipsis;padding-block:0;color:#e7d2ab}
@@ -62,7 +64,9 @@
 .bag-tag.restricted,.bag-tag.archived{color:#c1c5c8;background:#171c20eb}
 .bag-code{font:12px var(--mono);color:var(--muted);overflow-wrap:anywhere;user-select:text;margin-bottom:12px}
 .bag-details .bag-warning{color:#f1bb8b;background:#ca773012;border-left:2px solid #d8985e;padding:8px 12px;margin:0 0 12px}
-.bag-collect{margin-block:12px}
+.bag-details :is(.bag-collect,.bag-quest,.bag-pot){display:flex;width:100%;margin-block:10px;gap:7px;justify-content:center}
+.bag-pot{color:var(--gold);border-color:#8d7545;font-size:13px}
+.bag-quest{color:#f1bb8b;border-color:#95673f;background:#482e1d}
 .bag-scroll{min-height:0;flex:1;overflow-y:auto;scrollbar-gutter:stable;padding:1px calc(var(--gutter) - 7px) 24px var(--gutter)}
 .bag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:11px}
 .bag-art{display:grid;place-items:center;position:relative;color:#c5ad85}
@@ -80,12 +84,14 @@
 .bag-tile.is-selected .bag-title{color:#f7d99d;background:#342d23}
 .bag-tile.is-selected:after{content:"";position:absolute;top:0;right:0;width:14px;height:14px;background:var(--gold);clip-path:polygon(0 0,100% 0,100% 100%)}
 .bag-empty{grid-column:1/-1;display:grid;justify-items:center;gap:12px;margin-top:20%;color:var(--muted)}
+.bag-empty .bag-view-results{border-color:#bc975963;color:var(--gold);background:#b48d5210;font-size:13px}
 .bag-details{overflow-y:auto;border-left:1px solid var(--line);padding:26px clamp(19px,1.7vw,28px);scrollbar-gutter:stable}
 .bag-hero{display:flex;align-items:center;gap:16px;margin:21px 0 16px}
 .bag-hero .bag-art{flex:none;width:84px;height:84px;border:1px solid #554b3a;border-radius:7px;background:radial-gradient(#544634,#282825);padding:5px}
 .bag-hero h3{font-size:20px;font-weight:500;letter-spacing:.5px;line-height:1.45;overflow-wrap:anywhere;margin-bottom:6px}
 .bag-hero span,.bag-meta,.bag-note{font-size:13px;color:var(--muted)}
 .bag-hero strong{color:var(--gold)}
+.bag-related{color:var(--muted);font-size:12px;line-height:1.55;margin:-4px 0 9px;overflow-wrap:anywhere;user-select:text}
 .bag-desc,.bag-note{font-size:13px;color:#b7babb;line-height:1.75;overflow-wrap:anywhere;white-space:pre-line;user-select:text}
 .bag-desc{max-height:10.5em;overflow-y:auto}
 .bag-meta{color:#d5b881;border-bottom:1px solid var(--line);padding:1px 0 17px;margin-top:14px;overflow-wrap:anywhere}
@@ -154,3 +160,20 @@
  .bag-desc{max-height:7em}
  .bag-edit{margin-top:13px}
 }
+
+.bag-hero button.bag-art{cursor:zoom-in}
+.bag-hero button.bag-art span{position:absolute;bottom:2px;right:2px;color:var(--gold);padding:3px;background:#141618cc;border-radius:4px;line-height:1}
+#modal:has(.item-viewer){width:min(590px,90vw);max-height:94vh;padding:19px 22px}
+#modal:has(.item-viewer) h2{margin:0 0 6px;overflow-wrap:anywhere}
+#modal:has(.item-viewer) .buttons{margin-top:12px}
+.item-caption,.item-zoom{display:flex;align-items:center;gap:7px}
+.item-caption{justify-content:space-between;color:var(--gold);font-size:13px;margin-bottom:14px}
+.item-caption output{color:var(--muted);font-family:var(--mono)}
+.item-canvas{position:relative;display:grid;place-items:center;height:clamp(165px,calc(92vh - 225px),475px);overflow:hidden;touch-action:none;border:1px solid #504633;border-radius:7px;background:radial-gradient(ellipse at center,#493e2c,#232323 66%,#16181b);color:var(--muted)}
+.item-canvas img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;pointer-events:none}
+.item-canvas.can-pan{cursor:grab}
+.item-canvas.can-pan:active{cursor:grabbing}
+.item-zoom{margin-top:12px}
+.item-zoom button{flex:none;padding:0 9px}
+.item-zoom [data-zoom=fit]{width:62px;font:14px var(--mono);color:var(--gold)}
+.item-zoom small{color:var(--muted);margin-left:auto;font-size:12px;text-align:right}

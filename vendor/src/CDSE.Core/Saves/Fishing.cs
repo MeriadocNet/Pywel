@@ -39,6 +39,51 @@ public sealed partial class SaveDocument
         return FishRows(Layout, list, FishRecords(blob, list), ReadKnowledge());
     }
 
+    public bool CanStartFishingRecords => Layout.Types.All(t => t.Name != "MiniGameRecordSaveData")
+        && SavedGameVersion(blob, Layout) is >= 0x020700 and <= 0x020703;
+
+    // The game omits both the list and its record type before the first catch.
+    // Insert the type and row in one transaction, never a schema-only history step.
+    private byte[] FirstCatch(uint key, float size, bool addType)
+    {
+        var type = new ParcType("MiniGameRecordSaveData", [
+            new("_key", "KnowledgeKey", 0, 4, 0, 0), new("_record", "float", 0, 4, 0, 1)]);
+        if (addType && !CanStartFishingRecords) throw new InvalidDataException("Catch a fish in game first.");
+        byte[] raw = addType ? RecordLists.AddTypes(blob, [type]) : blob;
+        var layout = addType ? ParcLayout.Parse(raw) : Layout;
+        int index = layout.TypeIndex(type.Name);
+        if (!layout.Types[index].Fields.SequenceEqual(type.Fields)) throw new InvalidDataException("Unsupported catch record layout.");
+        var field = SaveRecords.Read(raw, layout, MiscBlock).Fields.Named("_miniGameRecords");
+        if (field is not { Present: false, MetaKind: 6, TypeName: "ReflectObject" } ||
+            field.EndOffset != field.StartOffset + 1 || raw[field.StartOffset] != 1)
+            throw new InvalidDataException("Unsupported empty catch list.");
+        int bit = layout.Blocks.Single(b => b.Name == MiscBlock).Offset + 2 + field.FieldIndex / 8;
+        var row = new Dictionary<string, ReadOnlyMemory<byte>> { ["_key"] = BitConverter.GetBytes(key), ["_record"] = BitConverter.GetBytes(size) };
+        return RecordLists.RewriteRegions(raw, EditBuffer, [
+            (bit, bit + 1, _ => [(byte)(raw[bit] | (1 << (field.FieldIndex % 8)))]),
+            (field.StartOffset, field.EndOffset, start => RecordLists.ListBytes(start, type, index, [row]))
+        ]);
+    }
+
+    public void RemoveFishingRecord(uint key)
+    {
+        DlcContent.Refuse(DlcContent.Shared.Knowledge.Contains(key));
+        var list = SaveRecords.Read(blob, Layout, MiscBlock).Fields.Named("_miniGameRecords");
+        var records = FishRecords(blob, list);
+        if (!FishingCatalog.Shared.Fish.Any(f => f.Key == key && f.RecordSupported) || !records.Remove(key) ||
+            !Layout.Types[Layout.TypeIndex("MiniGameRecordSaveData")].Is(("_key", "KnowledgeKey", 0, 4), ("_record", "float", 0, 4)))
+            throw new InvalidOperationException("Unsupported catch record.");
+        byte[] candidate = RecordLists.Rewrite(blob, Layout, EditBuffer,
+            new ListEdit(list, "MiniGameRecordSaveData", "_key", new() { [key] = ListRow.Delete }));
+        Transact(candidate, [MiscBlock], (layout, _) =>
+        {
+            var current = SaveRecords.Read(candidate, layout, MiscBlock).Fields.Named("_miniGameRecords");
+            var after = FishRecords(candidate, current);
+            if (after.Count != records.Count || records.Any(p => !after.TryGetValue(p.Key, out var v) || v.Size != p.Value.Size))
+                throw new InvalidDataException("Catch removal verification failed.");
+        });
+    }
+
     public FishingRecord[] SetFishingRecord(uint key, double sizeCm)
     {
         if (!FishingCatalog.Shared.Fish.Any(f => f.Key == key && f.RecordSupported))
@@ -51,18 +96,16 @@ public sealed partial class SaveDocument
         var records = FishRecords(blob, list);
         var levels = ReadKnowledge();
         if (levels.GetValueOrDefault(key) == 0) throw new InvalidOperationException("Learn the fish knowledge first.");
-        if (!list.Present || !Layout.Types.Any(t => t.Name == "MiniGameRecordSaveData"))
-            throw new InvalidOperationException("Catch one fish in game, save, and load the save again.");
+        bool addType = Layout.Types.All(t => t.Name != "MiniGameRecordSaveData");
         if (records.TryGetValue(key, out var existing))
         {
             Edit([CreatePatch(existing.Field.StartOffset, BitConverter.GetBytes(size))]);
             records[key] = (size, existing.Field);
             return FishRows(Layout, list, records, levels);
         }
-        var type = Layout.Types[Layout.TypeIndex("MiniGameRecordSaveData")];
-        if (!type.Is(("_key", "KnowledgeKey", 0, 4), ("_record", "float", 0, 4)))
+        if (list.Present && !Layout.Types[Layout.TypeIndex("MiniGameRecordSaveData")].Is(("_key", "KnowledgeKey", 0, 4), ("_record", "float", 0, 4)))
             throw new InvalidDataException("Unsupported catch record insertion layout.");
-        byte[] candidate = RecordLists.Rewrite(blob, Layout, EditBuffer,
+        byte[] candidate = !list.Present ? FirstCatch(key, size, addType) : RecordLists.Rewrite(blob, Layout, EditBuffer,
             new ListEdit(list, "MiniGameRecordSaveData", "_key", new()
             {
                 [key] = new() { ["_key"] = new("KnowledgeKey", 4, key), ["_record"] = new("float", 4, BitConverter.SingleToUInt32Bits(size)) }
@@ -76,7 +119,7 @@ public sealed partial class SaveDocument
                 records.Any(p => !after.TryGetValue(p.Key, out var value) || value.Size != p.Value.Size))
                 throw new InvalidDataException("Catch record verification failed.");
             result = FishRows(layout, current, after, levels);
-        });
+        }, addsTypes: addType);
         return result;
     }
 }

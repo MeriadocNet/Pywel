@@ -55,7 +55,40 @@ public sealed partial class SaveDocument
         AppendCompanion(before, record with { Values = record.Values.Concat(spawn).ToDictionary() }, "Pet verification failed.");
     }
 
-    internal static bool RosterAnimal(Companion companion) => companion.Group is "pet" or "horse" or "special" or "wagon" or "ship";
+    internal static bool RosterAnimal(Companion companion) => companion.Group is "pet" or "horse" or "special" or "experimental" or "wagon" or "ship";
+
+    // Keep the normal registration list unchanged. Only nonstandard horse /
+    // special mount entries and the specific Golden Star test record qualify.
+    internal static bool ExperimentalMount(uint key)
+    {
+        string group = CompanionTypes.Shared.Group(key);
+        return group == "experimental" || (group is "horse" or "special" &&
+            !GearCatalog.Shared.Addable[group].Contains(key) && !GearCatalog.Shared.Comes.ContainsKey(key));
+    }
+
+    internal static bool UniqueMount(uint key) =>
+        key == CompanionTypes.GoldenStar || CompanionTypes.Shared.Single.Contains(key);
+
+    internal static uint[] ExperimentalMountChoices(IEnumerable<Companion> roster, IReadOnlySet<uint> installed)
+    {
+        var present = roster.Select(c => c.Key).ToHashSet();
+        return CompanionTypes.Shared.Characters.Keys.Append(CompanionTypes.GoldenStar)
+            .Where(key => installed.Contains(key) && ExperimentalMount(key) &&
+                (!DlcContent.Hidden || !DlcContent.Shared.Characters.Contains(key)) &&
+                (!UniqueMount(key) || !present.Contains(key)))
+            .Distinct().OrderByDescending(key => key == CompanionTypes.GoldenStar).ThenBy(key => key).ToArray();
+    }
+
+    internal void AddExperimentalMount(uint key, IReadOnlySet<uint> installed)
+    {
+        var before = ReadCompanions();
+        if (!CanAddTo("special") || !ExperimentalMountChoices(before, installed).Contains(key))
+            throw new InvalidOperationException(Pick("无法登记此实验性坐骑，请重新核对名单。",
+                "This experimental mount cannot be registered. Check the roster again."));
+        // No story unlock, spawn, equipment, or main mount changes.
+        var record = WorkerRecord(key, NewNumbers(1)[0], FieldTime())!;
+        AppendCompanion(before, record, "Experimental mount verification failed.");
+    }
 
     // Evaluate the same restrictions for the picker and the write. Parse quest,
     // faction and shortcut references once for the entire list.

@@ -256,7 +256,7 @@ public static class QuestRecovery
     // only the rows the plan touches are written again, each checked to read back to its own bytes first. Added rows follow
     // the last row, so they ride on its replacement, or on the header's in an empty list: Relocate takes no insertion where the
     // next field's replacement starts. The list's count moves with them.
-    internal static List<(int Start, int End, Func<int, byte[]> Encode)> StageRegions(byte[] raw, ParcLayout layout, SaveField list, CheckpointPlan plan, ulong timestamp)
+    internal static List<(int Start, int End, Func<int, byte[]> Encode)> StageRegions(byte[] raw, ParcLayout layout, SaveField list, CheckpointPlan plan, ulong timestamp, bool completeAdded = false)
     {
         if (!list.Present) throw new InvalidDataException("Missing quest stage list.");
         var rows = list.Elements("StageStateData");
@@ -280,6 +280,8 @@ public static class QuestRecovery
         foreach (uint key in plan.ClosedStages) { var json = Read(found[key]); CloseStage(json, timestamp); touched[found[key].StartOffset] = (found[key], json); }
         foreach (uint key in plan.DeletedStages) touched[found[key].StartOffset] = (found[key], null);
         var added = plan.AddedStages.Select(k => NewStage(k, timestamp)).ToArray();
+        if (completeAdded)
+            foreach (var stage in added) CloseStage(stage, timestamp);
         var regions = new List<(int, int, Func<int, byte[]>)>();
         // A list header is the marker, count, a reserved byte, the next id and 8 more bytes; rows follow it.
         if (added.Length > 0 && (rows.Length > 0 ? rows[^1].EndOffset : list.StartOffset + ParcReader.ListHeaderSize) != list.EndOffset)

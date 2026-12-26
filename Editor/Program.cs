@@ -108,6 +108,9 @@ internal sealed class EditorWindow : Form
     }
     const string AppUrl = "https://pywel.local/index.html";
     readonly Session session;
+    readonly PerformanceService performance;
+    readonly DlssInstaller dlss;
+    CancellationTokenSource? dlssJob;
     readonly WebView2 view;
     readonly string home;
     readonly string assets;
@@ -122,6 +125,9 @@ internal sealed class EditorWindow : Form
     public EditorWindow(string home,string? initialPath, bool dlc, bool available)
     {
         this.home = home;
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        performance=new(home,local);
+        dlss=new(home,local);
         this.initialPath=initialPath;
         assets = LocalAssets.Root(home, dlc);
         session = new(assets, backupHome: home, dlcAvailable: available);
@@ -181,6 +187,8 @@ internal sealed class EditorWindow : Form
     {
         if (e.Source!=AppUrl) return;
         var message = e.WebMessageAsJson;
+        // Cancellation must not queue behind the download it is meant to stop.
+        if(message=="\"cancelDlss\""){dlssJob?.Cancel();return;}
         await gate.WaitAsync();
         // Leave WebView2's event callback before showing any modal Windows dialogs.
         await Task.Yield();
@@ -226,6 +234,44 @@ internal sealed class EditorWindow : Form
     {
         switch (op)
         {
+            case "checkDlss":
+                string? dlssFolder=null;
+                if(arg.GetProperty("selectFolder").GetBoolean())
+                {
+                    using var picker=new FolderBrowserDialog {
+                        Description=Lang.Pick("选择已解压的 DLSS 5 组件文件夹","Select the extracted DLSS 5 component folder"),
+                        UseDescriptionForTitle=true,ShowNewFolderButton=false
+                    };
+                    if(picker.ShowDialog(this)!=DialogResult.OK)return null;
+                    dlssFolder=picker.SelectedPath;
+                }
+                return await Task.Run(()=>dlss.Inspect(arg.Int("adapter"),dlssFolder));
+            case "installDlss":
+            case "removeDlss":
+                var notify=new Progress<DlssInstaller.Notice>(item=>{
+                    if(!IsDisposed&&view.CoreWebView2!=null)
+                        view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new {dlssProgress=item},Json));
+                });
+                using(var action=new CancellationTokenSource(TimeSpan.FromMinutes(10)))
+                {
+                    dlssJob=action;
+                    try
+                    {
+                        await Task.Run(()=>dlss.Finish(arg.Str("ticket"),op=="removeDlss",notify,action.Token));
+                        return true;
+                    }
+                    catch(OperationCanceledException)
+                    {
+                        throw new IOException(Lang.Pick("操作已取消或下载超时。","Cancelled or the download timed out."));
+                    }
+                    finally{dlssJob=null;}
+                }
+            case "performance":
+                return await Task.Run(()=>performance.Preview(arg));
+            case "applyPerformance":
+                return await Task.Run(()=>performance.Commit(arg.Str("ticket"),null));
+            case "restorePerformance":
+                return await Task.Run(()=>performance.Commit(arg.Str("ticket"),arg.Str("backup")));
             case "rewardGuard":
                 return RewardGuard.Inspect(home);
             case "installRewardGuard":
@@ -261,6 +307,19 @@ internal sealed class EditorWindow : Form
                 {
                     if (file.ShowDialog(this)!=DialogResult.OK) return null;
                     return await Task.Run(()=>session.Open(file.FileName));
+                }
+            case "importHouseFile":
+                using (var file = new OpenFileDialog { Title=Lang.Pick("选择自建房布局","Choose a house layout"), Filter="House layout|*.cdse;*.layout;*.shpack;*.json|All files|*.*" })
+                {
+                    if(file.ShowDialog(this)!=DialogResult.OK) return null;
+                    return await Task.Run(()=>HomeEditor.Inspect(file.FileName));
+                }
+            case "exportHouseFile":
+                using (var file = new SaveFileDialog { Title=Lang.Pick("导出自建房布局","Export house layout"), FileName=$"Pywel-{arg.Key("plot")}.cdse", DefaultExt="cdse", Filter="House layout|*.cdse" })
+                {
+                    if(file.ShowDialog(this)!=DialogResult.OK)return false;
+                    await Task.Run(()=>HomeEditor.Export(session.Active!.Main,arg.Key("plot"),file.FileName));
+                    return true;
                 }
             case "export":
                 using (var folder = new FolderBrowserDialog { Description=Lang.Pick("选择导出位置，将自动新建独立存档文件夹", "Select a destination. The editor will create a new folder for the copy."),UseDescriptionForTitle=true,InitialDirectory=home })

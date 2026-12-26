@@ -24,7 +24,7 @@ internal static class WarehouseCatalog
         var result = new Dictionary<uint, Definition>();
         foreach (var (id, (name, r)) in ClientTables.Records16(game.Tables("inventory")).OrderBy(p => p.Key))
         {
-            if (id is not (2 or 8 or 9 or 10 or 11 or 15 or 16 or 17 or 18 or 19 or 20 or 22 or 23 or 24)) continue;
+            if (id is not (2 or 8 or 9 or 10 or 11 or 13 or 15 or 16 or 17 or 18 or 19 or 20 or 22 or 23 or 24)) continue;
             var head = r.Take(12);
             int initial = BinaryPrimitives.ReadUInt16LittleEndian(head[4..]);
             int maximum = BinaryPrimitives.ReadUInt16LittleEndian(head[10..]);

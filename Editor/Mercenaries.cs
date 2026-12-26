@@ -92,6 +92,11 @@ internal static class Mercenaries
         var progression = Levels(home);
         var indices = d.Items.Select((item, index) => (item, index)).ToDictionary(p => p.item, p => p.index);
         var owned = d.Items.Where(Source).GroupBy(i => i.Number).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray();
+        object[] Sources(HashSet<uint> keys) => owned.Where(i => keys.Contains(i.Key)).Select(i => new
+        {
+            key = i.Key, number = i.Number.ToString(Culture), index = indices[i], bag = i.Bag,
+            equipped = i.Source == ItemSource.Equipment
+        }).ToArray();
         var editable = roster.Any(c => SaveDocument.IsWorker(c.Key) && !ReadOnly(c));
         HashSet<ulong> faction = editable ? d.FactionWorkers() : [];
         HashSet<ulong> quests = editable ? SaveDocument.QuestLinks(d.blob, d.Layout).Select(q => q.Number).ToHashSet() : [];
@@ -105,17 +110,19 @@ internal static class Mercenaries
             var slots = d.OutfitOf(c).Select(s =>
             {
                 bool locked = readOnly || s.Item != null && !ItemRules.Visible(s.Item.Key);
-                var compatible = SaveDocument.OutfitChoices(c, s.Number).Where(items.Contains).ToHashSet();
+                // Keep the native list intact. The opt-in list contains only additional models for this exact slot.
+                bool Native(uint key) => GearCatalog.Shared.CanDress(c.Key, s.Number, key);
+                HashSet<uint> extra = locked ? [] : SaveDocument.OutfitChoices(c, s.Number, crossHero: true).Where(items.Contains).ToHashSet();
+                var compatible = extra.Where(Native).ToHashSet();
+                extra.ExceptWith(compatible);
                 return new
                 {
                     slot = s.Number, label = SlotName(s.Number), readOnly = locked,
                     item = s.Item == null ? null : new { key = s.Item.Key, index = indices[s.Item] },
-                    choices = locked ? [] : compatible.Where(ItemRules.CanAdd).Order().ToArray(),
-                    owned = locked ? [] : owned.Where(i => compatible.Contains(i.Key)).Select(i => new
-                    {
-                        key = i.Key, number = i.Number.ToString(Culture), index = indices[i], bag = i.Bag,
-                        equipped = i.Source == ItemSource.Equipment
-                    }).ToArray()
+                    choices = compatible.Where(ItemRules.CanAdd).Order().ToArray(), owned = Sources(compatible),
+                    crossChoices = extra.Where(ItemRules.CanAdd).Order().ToArray(), crossOwned = Sources(extra),
+                    crossWorn = s.Item is { } worn && !Native(worn.Key) &&
+                        GearCatalog.Shared.CanDress(c.Key, s.Number, worn.Key, crossHero: true)
                 };
             }).ToArray();
             return new
@@ -175,6 +182,7 @@ internal static class Mercenaries
                 if ((current.Item?.Key ?? 0) != a.Key("previous") || current.Item != null && !ItemRules.Visible(current.Item.Key)) throw Invalid();
                 uint item = a.Key("item");
                 string source = a.Str("source");
+                bool crossHero = a.TryGetProperty("crossHero", out var flag) && flag.ValueKind == JsonValueKind.True;
                 InventoryItem? copy = null;
                 if (item == 0)
                 {
@@ -182,7 +190,7 @@ internal static class Mercenaries
                 }
                 else
                 {
-                    if (!Catalog(home, "item-layouts").Contains(item) || !SaveDocument.OutfitChoices(c, slot).Contains(item)) throw Invalid();
+                    if (!Catalog(home, "item-layouts").Contains(item) || !SaveDocument.OutfitChoices(c, slot, crossHero).Contains(item)) throw Invalid();
                     if (source != "")
                     {
                         ulong serial = Number(source);
@@ -191,7 +199,7 @@ internal static class Mercenaries
                     }
                     else if (!ItemRules.CanAdd(item)) throw Invalid();
                 }
-                d.SetOutfit(c, slot, item, copy);
+                d.SetOutfit(c, slot, item, copy, crossHero);
                 return;
             default: throw Invalid();
         }

@@ -55,6 +55,51 @@ internal static class KnowledgeGroups
         }
         var roots = nodes.Keys.Where(id => nodes[id].Parent == 0 && Visit(id, 0, [])).ToArray();
         if (roots.Length == 0) throw new InvalidDataException("No journal categories found.");
+        // Journal visibility is independent of the existence of a KnowledgeKey.
+        // Keep omitted rows and entirely hidden roots in their own tree. Keep
+        // normal group counts and bulk operations unchanged.
+        var hidden = new Dictionary<uint,Category>();
+        var hiddenPaths = new Dictionary<uint,uint[]>();
+        var codes = new Dictionary<uint,string>();
+        var traversed = new HashSet<uint>();
+        bool Extra(uint id,uint parent,uint[] ancestors)
+        {
+            if (!traversed.Add(id) || !nodes.TryGetValue(id,out var node) || node.Parent != parent)
+                throw new InvalidDataException($"Unknown hidden knowledge group {id}.");
+            uint[] branch = [..ancestors,id];
+            var keys=node.Keys.Where(key=>records.ContainsKey(key) && !paths.ContainsKey(key)).ToArray();
+            foreach(uint key in keys)
+            {
+                if(!hiddenPaths.TryAdd(key,branch))
+                    throw new InvalidDataException($"Duplicate knowledge {key}.");
+                codes[key]=records[key].Name;
+            }
+            var children=node.Children.Where(c=>Extra(c,id,branch)).ToArray();
+            uint[] members=[..keys,..children.SelectMany(c=>hidden[c].members)];
+            if(members.Length==0)return false;
+            string Fallback(bool en)=>id switch
+            {
+                1=>en?"Skills":"技能",3=>en?"Abyss gates":"阿比斯之门",10=>en?"Game systems":"系统与交互",
+                18=>en?"Challenges":"挑战",20=>en?"Music":"音乐",60=>en?"Equipment":"装备",
+                770=>en?"Other quest flags":"其他任务标记",1117=>en?"Other creatures":"其他生物",
+                1852=>en?"Wanted notices":"通缉公告",999999=>en?"Stats":"属性",
+                _=>en?$"Group #{id}":$"分组 #{id}"
+            };
+            string Name(Dictionary<string,string> catalog,bool en)
+            {
+                string label=catalog.GetValueOrDefault(node.Label,"").Trim();
+                return string.IsNullOrEmpty(label) || label=="-" ? Fallback(en) : label;
+            }
+            hidden[id]=new(Name(texts,false),Name(english,true),parent,children,keys,members);
+            return true;
+        }
+        var extraRoots=nodes.Keys.Where(k=>nodes[k].Parent==0 && Extra(k,0,[]))
+            .OrderBy(k=>Array.IndexOf(roots,k)<0?int.MaxValue:Array.IndexOf(roots,k)).ToArray();
+        string separate=Path.Combine(output,"knowledge-hidden.json");
+        File.WriteAllBytes(separate+".tmp",JsonSerializer.SerializeToUtf8Bytes(
+            new{roots=extraRoots,groups=hidden,paths=hiddenPaths,codes},json));
+        File.Move(separate+".tmp",separate,true);
+        Console.WriteLine($"knowledge-hidden: {extraRoots.Length} roots, {hidden.Count} groups, {hiddenPaths.Count} entries");
         string target = Path.Combine(output, "knowledge-groups.json");
         File.WriteAllBytes(target + ".tmp", JsonSerializer.SerializeToUtf8Bytes(new { roots, groups, paths }, json));
         File.Move(target + ".tmp", target, true);

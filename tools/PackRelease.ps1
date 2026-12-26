@@ -26,7 +26,7 @@ $scratch = [IO.Directory]::CreateTempSubdirectory('Pywel-release-')
 try {
     $staging = $scratch.FullName
     $stage = Join-Path $staging 'Pywel'
-    foreach ($folder in 'ui','tools','vendor/licenses','vendor/src/CDSE.Core/Saves') {
+    foreach ($folder in 'ui','tools','docs','vendor/licenses','vendor/src/CDSE.Core/Saves') {
         [void][IO.Directory]::CreateDirectory((Join-Path $stage $folder))
     }
     function Publish-PywelComponent([string]$projectFile, [string]$component, [string[]]$properties = @()) {
@@ -53,7 +53,7 @@ try {
     Publish-PywelComponent 'world/tools/GroundTiles.csproj' 'GroundTiles'
     Publish-PywelComponent 'world/tools-nodes/Nodes.csproj' 'Nodes'
     foreach ($pattern in 'tools/PywelRewardGuard.asi','ui/*.html','ui/*.css','ui/*.js','vendor/licenses/*.txt','vendor/LICENSE','vendor/LICENSES.md',
-        'vendor/src/CDSE.Core/Saves/ParcLayout.cs','vendor/src/CDSE.Core/Saves/SaveContainer.cs','README.md') {
+        'vendor/src/CDSE.Core/Saves/ParcLayout.cs','vendor/src/CDSE.Core/Saves/SaveContainer.cs','docs/graphics.md','README.md') {
         foreach ($file in Get-ChildItem -Path (Join-Path $root $pattern) -File) {
             Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stage ([IO.Path]::GetRelativePath($root,$file.FullName)))
         }
@@ -61,6 +61,7 @@ try {
     $readme = Join-Path $stage 'README.md'
     $remote = "https://github.com/MeriadocNet/Pywel"
     [IO.File]::WriteAllText($readme, [IO.File]::ReadAllText($readme).
+        Replace('](./docs/graphics.md)', '](docs/graphics.md)').
         Replace('](./docs/images/', "]($remote/raw/v$version/docs/images/").
         Replace('](./', "]($remote/blob/v$version/"))
     $packages = (Get-Content -Raw -LiteralPath (Join-Path $root 'catalog/tools/obj/project.assets.json') | ConvertFrom-Json).packageFolders.PSObject.Properties.Name

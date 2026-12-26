@@ -26,6 +26,7 @@ export function englishView(name,data) {
       category:row.categoryEn || 'Other',description:row.descriptionEn || ''}))
     case 'quests': return translateRows(data,row => ({...byName(row),chapter:row.chapterEn || ''}))
     case 'missions': return translateRows(data,byName)
+    case 'knowledge-hidden':
     case 'knowledge-groups': return {...data,groups:translateRows(data.groups,byName)}
     case 'skill-tree': return {...data,
       characters:data.characters.map(c => ({...byName(c),nodes:c.nodes.map(byName)})),

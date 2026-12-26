@@ -1,0 +1,24 @@
+/* Both rows share the same intrinsic button widths, so resizing is stable. */
+#top #tabs{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:0;align-items:stretch;justify-content:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#tabs .tab-line{display:flex;flex:1;min-height:0;align-items:stretch;gap:2px;justify-content:safe center;min-width:max-content}
+#top #tabs .tab-line button{height:auto;flex:none;letter-spacing:0;padding-inline:clamp(8px,.8vw,17px);gap:6px}
+#top.two-lines{height:86px}
+#top.two-lines .tab-line+.tab-line{border-top:1px solid #353632}
+#top.two-lines #tabs .on:after{bottom:0;height:2px}
+#top.two-lines #tabs .on{color:#ffe3ac;background:linear-gradient(0deg,#b8884036,#b8884005)}
+@media(max-width:1490px){
+ #top #tabs .tab-line{gap:0}
+ #top #tabs .tab-line button{font-size:14px;padding-inline:9px}
+ #top.two-lines{height:80px}
+}
+@media(max-width:1240px){
+ #top #tabs .tab-line button{font-size:14px;padding-inline:8px;gap:5px}
+ #top.two-lines{height:76px}
+}
+@media(max-width:1080px){
+ #top #tabs .tab-line button{font-size:13px;padding-inline:6px}
+}
+@media(max-width:900px){
+ #top #tabs .tab-line button{font-size:12px;padding-inline:4px}
+ #top #tools .out,#top #tools .primary,#top #tools #language{padding-inline:6px}
+}

@@ -11,7 +11,7 @@ $archiveName = "Pywel-$version-source.zip"
 $archivePath = Join-Path $dist $archiveName
 $patterns = @(
     '.gitignore', 'README.md', 'build.ps1', 'prepare.ps1',
-    'docs/images/pywel-map.png',
+    'docs/images/pywel-map.png', 'docs/graphics.md',
     'guard/RewardGuard.cpp', 'tools/BuildRewardGuard.ps1', 'tools/ImportGameIcon.ps1', 'tools/PackSource.ps1', 'tools/PackRelease.ps1',
     'Editor/*.cs', 'Editor/Pywel.csproj', 'Editor/Pywel.ico',
     'ui/*.css', 'ui/*.html', 'ui/*.js', 'examples/fog/*.svg',
@@ -50,6 +50,7 @@ Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $dist -Force
 $imageDir = Join-Path $dist 'docs/images'
 [void][IO.Directory]::CreateDirectory($imageDir)
 Copy-Item -LiteralPath (Join-Path $root 'docs/images/pywel-map.png') -Destination $imageDir -Force
+Copy-Item -LiteralPath (Join-Path $root 'docs/graphics.md') -Destination (Join-Path $dist 'docs') -Force
 Get-FileHash -LiteralPath $archivePath, (Join-Path $dist 'README.md') -Algorithm SHA256 |
     ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
     Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii

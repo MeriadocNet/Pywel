@@ -1,5 +1,6 @@
 import { $, api, dialog, esc, icon, json, state } from './app.js'
 import { t, locale } from './i18n.js'
+import { itemQuery, searchableItem } from './item-search.js'
 
 const stats = ['攻击力','防御力','暴击率等级','攻击速度等级','移动速度等级']
 // The catalog stores these labels as keys. Keep the original keys for arithmetic.
@@ -73,6 +74,8 @@ export async function customize({i,info,art,name,catalog,place,storage,quantity,
   }
   const bonus = k => Object.entries(table[k]?.[0] || {}).map(([label,n]) => `${effectName(label)} ${sign(n)}`).join(' · ')
   const order = options.sort((a,b) => Number(!!bonus(b)) - Number(!!bonus(a)) || name(a).localeCompare(name(b),locale()))
+  // The editor supplies the compatible keys. Search only within that set.
+  const searchable = order.map(k => searchableItem(k,catalog[k] || {},[name(k),bonus(k),skill(k)]))
   const answer = dialog(add ? t('定制装备','Customize equipment') : t('编辑装备属性','Edit equipment'),`
     <div class="gear-panel ${limit ? 'has-slots' : ''}">
       <div class="gear-fields">
@@ -179,8 +182,8 @@ export async function customize({i,info,art,name,catalog,place,storage,quantity,
     refresh()
   }
   function drawOptions() {
-    const query = el('.gear-search input').value.trim().toLowerCase()
-    const result = order.filter(k => [k,name(k),catalog[k]?.zh,catalog[k]?.en,bonus(k),skill(k)].join(' ').toLowerCase().includes(query))
+    const matches = itemQuery(el('.gear-search input').value)
+    const result = searchable.filter(row => matches(row,row)).map(row => row.key)
     el('.gear-search small').textContent = result.length + t(' 种',result.length === 1 ? ' match' : ' matches')
     el('.gear-options').innerHTML = result.map(k => {
       const effect = bonus(k) || skill(k)

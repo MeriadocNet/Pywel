@@ -34,11 +34,10 @@ public sealed record GearCatalog(Dictionary<uint, string> Dye, Dictionary<uint, 
     /// <summary>Whether the editor makes the item as gear: what an inventory can be given, and mount parts.</summary>
     public bool CanMake(uint item) => ItemRules.CanAdd(item) || Parts.ContainsKey(item) && !(DlcContent.Hidden && DlcContent.Shared.Items.Contains(item));
     public uint[] WearablesFor(uint character, int slot) => Wearables.Keys.Where(k => CanWear(character, slot, k)).Order().ToArray();
-    /// <summary>Whether a mercenary can take an item's look in a slot: an outfit slot of its set takes the item's type and the item
-    /// has a model for the mercenary's tribe (a man wears men's clothes).</summary>
-    public bool CanDress(uint character, int slot, uint item) => Outfits.Characters.TryGetValue(character, out uint tribe) && Outfits.Slots.Contains(slot) &&
+    /// <summary>Cross-character outfits waive only the tribe's model check. The mercenary, slot set and equipment type must still match.</summary>
+    public bool CanDress(uint character, int slot, uint item, bool crossHero = false) => Outfits.Characters.TryGetValue(character, out uint tribe) && Outfits.Slots.Contains(slot) &&
         Slots.TryGetValue(Outfits.Set, out var slots) && slot >= 0 && slot < slots.Length && Wearables.TryGetValue(item, out var wearable) && slots[slot].Contains(wearable[0]) &&
-        (wearable.Length == 1 || wearable.AsSpan(1).Contains(tribe));
+        (crossHero || wearable.Length == 1 || wearable.AsSpan(1).Contains(tribe));
     /// <summary>The equipment types of an outfit slot.</summary>
     public uint[] OutfitTypes(int slot) => Outfits.Slots.Contains(slot) && Slots.TryGetValue(Outfits.Set, out var slots) && slot >= 0 && slot < slots.Length ? slots[slot] : [];
 }

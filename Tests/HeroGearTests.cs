@@ -6,14 +6,15 @@ using Pywel;
 internal static class HeroGearTests
 {
     sealed record Entry(uint key, string number, int index, int bag);
-    sealed record Seat(int slot, bool required, bool readOnly, Entry? item, uint[] choices, Entry[] owned);
+    sealed record Seat(int slot, bool required, bool readOnly, Entry? item, uint[] choices, Entry[] owned,
+        uint[] crossChoices, Entry[] crossOwned, bool crossWorn, uint[] npcChoices, Entry[] npcOwned, bool npcWorn);
     sealed record Hero(uint key, string number, bool main, Seat[] slots)
     {
         public bool Wears(InventoryItem i) => main ? i.Source == ItemSource.Equipment :
             i.Source == ItemSource.Mercenary && i.OwnerCharacter == key && i.OwnerNumber.ToString() == number && i.OwnerSlot == "equipped";
 
-        public object Wear(int slot, uint item = 0, int bag = 2, string source = "") =>
-            new { key, number, slot, previous = slots[slot].item?.number ?? "", item, source, bag };
+        public object Wear(int slot, uint item = 0, int bag = 2, string source = "", bool crossHero = false, bool npcTrial = false) =>
+            new { key, number, slot, previous = slots[slot].item?.number ?? "", item, source, bag, crossHero, npcTrial };
     }
 
     static void Check(bool ok, string detail)
@@ -57,6 +58,74 @@ internal static class HeroGearTests
         }
         var roster = Read();
         var main = roster.Single(h => h.main);
+        // An experimental action must be explicit, reversible and limited to one real body slot.
+        foreach (var hero in roster)
+        {
+            foreach (var s in hero.slots)
+            {
+                Check(!s.choices.Intersect(s.crossChoices.Concat(s.npcChoices)).Any() &&
+                    !s.crossChoices.Intersect(s.npcChoices).Any(), "overlapping native and trial candidates");
+                if (s.readOnly) Check(s.crossChoices.Length + s.crossOwned.Length + s.npcChoices.Length + s.npcOwned.Length == 0,
+                    "trial candidates exposed in a protected slot");
+                Check(!DlcContent.Hidden || !s.crossChoices.Concat(s.npcChoices).Any(DlcContent.Shared.Items.Contains), "DLC trial leak");
+            }
+            var armorSeat = hero.slots[4];
+            uint foreign = hero.key == 4 ? 1000524u : 1001532u;
+            if (armorSeat.readOnly || armorSeat.item?.key == foreign) continue;
+            Check(armorSeat.crossChoices.Contains(foreign) && !armorSeat.choices.Contains(foreign), "foreign model list");
+            Reject(hero.Wear(4,foreign));
+            Reject(hero.Wear(3,foreign,crossHero:true));
+            Reject(hero.Wear(22,foreign,crossHero:true));
+            Reject(hero.Wear(4,foreign,npcTrial:true));
+            Reject(hero.Wear(4,foreign,crossHero:true,npcTrial:true));
+            var start = Doc().BlobSha256;
+            Change("wear",hero.Wear(4,foreign,crossHero:true));
+            var swappedBody = RoundTrip();
+            Check(swappedBody.Items.Single(i=>hero.Wears(i) && i.Slot==4).Key == foreign &&
+                Read().Single(h=>h.key==hero.key).slots[4].crossWorn, "foreign model roundtrip");
+            Change("undo");
+            Check(Doc().BlobSha256 == start, "undo foreign model");
+            Change("redo");
+            Check(Doc().BlobSha256 == swappedBody.BlobSha256, "redo foreign model");
+            session.Open(path);
+        }
+        const uint npc = 1000762;
+        var body = main.slots[4];
+        if (!body.readOnly && body.item?.key != npc)
+        {
+            Check(body.npcChoices.Contains(npc) && !body.choices.Contains(npc), "NPC-only costume");
+            Reject(main.Wear(4,npc));
+            Reject(main.Wear(4,npc,crossHero:true));
+            Reject(main.Wear(5,npc,npcTrial:true));
+            Reject(main.Wear(4,410011,npcTrial:true));
+            var start = Doc().BlobSha256;
+            Change("wear",main.Wear(4,npc,npcTrial:true));
+            Check(RoundTrip().Items.Single(i=>main.Wears(i) && i.Slot==4).Key == npc &&
+                Active().slots[4].npcWorn, "NPC-only readback");
+            Change("historyToggle",new { index=0, enabled=false });
+            Check(Doc().BlobSha256 == start,"disable NPC trial");
+            Change("historyToggle",new { index=0, enabled=true });
+            Check(Active().slots[4].npcWorn,"restore NPC trial");
+            session.Open(path);
+
+            foreach (bool trial in new[]{false,true})
+            {
+                uint key = trial ? npc : main.key == 4 ? 1000524u : 1001532u;
+                var numbers = Doc().Items.Select(i=>i.Number).ToHashSet();
+                Change("add",new { key, value=1, bag=8, experimental=trial });
+                var storedItem = Doc().Items.Single(i=>i.Key==key && !numbers.Contains(i.Number));
+                var seat = Active().slots[4];
+                var source = storedItem.Number.ToString();
+                Check((trial?seat.npcOwned:seat.crossOwned).Any(i=>i.number==source),"cross-slot existing piece");
+                Reject(main.Wear(4,key,2,source,!trial,trial));
+                Change("wear",main.Wear(4,key,8,source,!trial,trial));
+                var result = RoundTrip();
+                Check(result.Items.Single(i=>main.Wears(i) && i.Slot==4).Number == storedItem.Number, "source item serial");
+                if (body.item!=null) Check(result.Items.Any(i=>i.Bag==8 && i.Slot==storedItem.Slot && i.Number.ToString()==body.item.number), "return previous item");
+                session.Open(path);
+            }
+        }
+        Console.WriteLine($"PASS cross-hero and NPC clothing, native guards, storage, history, readback (DLC {!DlcContent.Hidden})");
         if (!DlcContent.Hidden)
         {
             var before = Doc().BlobSha256;

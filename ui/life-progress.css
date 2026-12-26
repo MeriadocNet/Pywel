@@ -1,0 +1,58 @@
+.life-progress aside h2{margin-bottom:15px}
+.life-progress aside h4{margin:12px 9px 6px;color:var(--muted);font-weight:500;font-size:12px;letter-spacing:1px}
+.life-progress aside button{height:37px}
+.life-progress .dlc-tools{flex-wrap:wrap}
+.life-progress .dlc-tools input{min-width:140px}
+.life-results,.hero-vitals{min-height:0;overflow:auto;flex:1;scrollbar-gutter:stable;padding:0 7px 4px 0}
+.life-results{display:flex;flex-direction:column;gap:4px}
+.life-row{display:flex;align-items:center;gap:15px;min-height:69px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.life-row:hover,.vital-card:hover{border-color:#735e40}
+.life-row>i{display:grid;place-items:center;width:40px;height:40px;color:#c5a875;background:#131719;border:1px solid #6450307d;border-radius:5px}
+.life-row>i img{width:36px;height:36px;object-fit:contain}
+.life-row>div:first-of-type{display:grid;flex:1;gap:5px;min-width:0}
+.life-row strong,.life-row small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.life-row strong{font-size:15px;font-weight:500}
+.life-row span,.life-row small,.life-foot small,.life-pages,.vital-card small,.dye-work small,.dye-work .dye-info{color:var(--muted);font-size:12px}
+.life-row.complete>span{color:var(--green)}
+.life-buttons,.life-foot,.life-pages{display:flex;align-items:center;gap:8px}
+.life-buttons button,.life-foot button,.dye-head button{height:32px;font-size:13px}
+.life-buttons button,.dye-head button{color:#f2cd8f}
+.life-foot{border-top:1px solid var(--line);padding-top:12px;justify-content:flex-end;flex-wrap:wrap}
+.life-pages{margin-right:auto;font-variant-numeric:tabular-nums}
+.life-pages button{width:30px;padding:0}
+.hero-vitals{display:grid;align-content:start;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+.vital-card{display:grid;gap:17px;align-content:start;border:1px solid #554833;border-radius:8px;background:linear-gradient(145deg,#302b25 0%,#1d2022 45%);padding:22px}
+.vital-card h3,.vital-card label,.dye-head,.dye-work label{display:flex;align-items:center;gap:9px}
+.vital-card h3{font:600 19px/1.5 var(--serif);color:#f0ce98;margin:0 0 4px}
+.vital-card small{margin-left:auto;font-weight:400}
+.vital-card input{margin-left:auto;width:65%;text-align:right;font:16px var(--mono)}
+.vital-card label:first-of-type svg{color:#d08478}
+.vital-card label:last-of-type svg{color:#7bb6d7}
+.vital-card button{margin-top:8px}
+#modal:has(.dye-work){width:min(740px,94vw)}
+.dye-split{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:18px 0 10px}
+.dye-split>div,.dye-split>form{min-width:0}
+.dye-head{justify-content:space-between;margin-bottom:8px}
+.dye-parts{display:grid;gap:4px;overflow:auto;max-height: min(40vh,350px);padding-right:6px}
+.dye-parts label{font-size:13px;border:1px solid var(--line);background:#17191b;padding:6px;border-radius:4px;cursor:pointer}
+.dye-parts label:has(:checked){background:#c89a5317;border-color:#b08850}
+.dye-parts i{width:18px;height:18px;border-radius:5px;border:1px solid #aaa7;background:var(--color)}
+.dye-parts small{margin-left:auto}
+#dye-config{display:grid;gap:10px;align-content:start}
+#dye-config small{line-height:1.6}
+#dye-config label{font-size:14px}
+#dye-config input:not([type=checkbox]),#dye-config select{width:55%;margin-left:auto}
+#dye-config #dye-color{width:54px;padding:0 3px;cursor:pointer}
+#dye-config #dye-hex{font:15px var(--mono);width:95px;margin:0}
+@media(max-width:1020px){
+  .life-progress.pane{grid-template-columns:203px minmax(0,1fr)}
+  .life-progress.pane section{padding:18px 16px 12px}
+  .life-progress .life-row{gap:8px}
+  .life-foot>small{display:none}
+  .life-foot button{padding:0 8px}
+}
+@media(max-width:820px){
+  .life-row:has([data-do="craft"]){display:grid;grid-template-columns:40px minmax(0,1fr) auto;flex:none}
+  .life-buttons:has([data-do="craft"]){grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap}
+}
+@media(max-width:650px){.dye-split{grid-template-columns:1fr}.dye-parts{max-height:24vh}}

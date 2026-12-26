@@ -8,7 +8,7 @@ namespace Pywel;
 
 internal sealed partial class Session
 {
-    sealed record Seat(int slot, uint group, bool required, ushort link, uint[] items);
+    sealed record Seat(int slot, uint group, bool required, ushort link, uint[] items, uint[]? npc = null);
     sealed record Hero(uint Key, Companion? Companion)
     {
         public string Number => Companion?.Number.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -74,6 +74,23 @@ internal sealed partial class Session
     bool FitsHero(Seat seat, uint key) => key != 0 && ItemRules.Visible(key) && ItemRules.Stack(key) == 1 &&
         ItemsForMode().ContainsKey(key) && Array.BinarySearch(seat.items, key) >= 0;
 
+    // An opt-in swap can use a peer's same slot, never a different body
+    // part, vehicle slot or a tag inferred solely from a character's outfit.
+    uint[] CrossGear(Seat seat)
+    {
+        if (seat.slot is < 0 or >= 20) return [];
+        return new uint[] { 1, 4, 6 }.Select(hero => SlotsForHero(hero)[seat.slot])
+            .SelectMany(other => other.items).Except(seat.items).Where(key =>
+                key != 0 && ItemRules.Visible(key) && ItemRules.Stack(key) == 1 &&
+                ItemsForMode().GetValueOrDefault(key) == "normal").Order().ToArray();
+    }
+
+    // NPC-only pieces can lack a playable mesh or carry a damaged-item
+    // flag. Never mix them with ordinary choices or cross-hero equipment.
+    uint[] TrialClothes(Seat s) => s.slot is >= 3 and <= 6 or >= 16 and <= 19
+        ? (s.npc ?? []).Where(k => k != 0 && ItemRules.Visible(k) && ItemRules.Stack(k) == 1 &&
+            ItemsForMode().GetValueOrDefault(k) is "normal" or "experimental").ToArray() : [];
+
     object ReadEquipment(SaveDocument d)
     {
         var indices = d.Items.Select((i,index)=>(i,index)).ToDictionary(x=>x.i,x=>x.index);
@@ -88,9 +105,17 @@ internal sealed partial class Session
             {
                 var current = worn.GetValueOrDefault(s.slot);
                 var note = LockedSlot(d, s, current, occupied);
+                var cross = CrossGear(s);
+                var npc = TrialClothes(s);
                 return new {
                     s.slot, label = SeatName(s), s.required, readOnly = note != null, note,
                     item = current == null ? null : Entry(current),
+                    npcWorn = current != null && npc.Contains(current.Key),
+                    npcChoices = note != null ? [] : npc.Where(k => k != current?.Key).ToArray(),
+                    npcOwned = note != null ? [] : available.Where(i => npc.Contains(i.Key)).Select(Entry).ToArray(),
+                    crossWorn = current != null && cross.Contains(current.Key),
+                    crossChoices = note != null ? [] : cross.Where(k => k != current?.Key).ToArray(),
+                    crossOwned = note != null ? [] : available.Where(i => cross.Contains(i.Key)).Select(Entry).ToArray(),
                     owned = note != null ? [] : available.Where(i=>FitsHero(s,i.Key)).Select(Entry).ToArray(),
                     choices = note != null ? [] : s.items.Where(k=>k != current?.Key && FitsHero(s,k) && ItemsForMode()[k] == "normal").ToArray()
                 };
@@ -113,9 +138,14 @@ internal sealed partial class Session
         if (note != null) throw new InvalidOperationException(note);
         ulong previous = Serial(a.Str("previous")), source = Serial(a.Str("source"));
         uint key = a.Key("item");
+        bool cross = a.TryGetProperty("crossHero", out var flag) && flag.ValueKind == JsonValueKind.True;
+        bool npc = a.TryGetProperty("npcTrial", out var trial) && trial.ValueKind == JsonValueKind.True;
+        if (npc && cross) throw Invalid();
+        bool accepted = npc ? TrialClothes(seat).Contains(key) :
+            cross ? CrossGear(seat).Contains(key) : key == 0 || FitsHero(seat, key);
         if (!a.GetProperty("bag").TryGetUInt16(out var bag) || bag is not (2 or 8) || (current?.Number ?? 0) != previous ||
-            (key == 0 ? source != 0 || current == null || seat.required :
-             !FitsHero(seat, key) || source == 0 && (ItemsForMode()[key] != "normal" || current?.Key == key))) throw Invalid();
+            !accepted || (key == 0 ? source != 0 || current == null || seat.required :
+             source == 0 && (!npc && ItemsForMode()[key] != "normal" || current?.Key == key))) throw Invalid();
         uint fallback = 0;
         if (key == 0 && hero.Companion == null && seat.group != 0 &&
             Number(d,Fields(d,"EquipmentSaveData").Named("_lastEquipSlotNameKey")) == seat.group &&

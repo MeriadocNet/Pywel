@@ -7,12 +7,17 @@ using Pywel;
 // The only inputs from the game are two ordinary file reads per slot.
 // Even the read/roundtrip checks run against private copies.
 DlcContent.Hidden = true;
-var sources = Slot.Find();
-if (sources.Length == 0) throw new FileNotFoundException("No installed Crimson Desert slots found.");
 var temp = Directory.CreateTempSubdirectory("Pywel-tests-");
 GameGuard.TestDirectory = temp.FullName;
 try
 {
+    BenchmarkDataTests.Run(temp.FullName);
+    QualityAdvisorTests.Run();
+    GraphicsStoreTests.Run(temp.FullName);
+    Console.WriteLine("PASS offline benchmark matching, multi-device profiles, graphics settings and DLSS checks");
+    if(args is ["--graphics-only"])return;
+    var sources = Slot.Find();
+    if (sources.Length == 0) throw new FileNotFoundException("No installed Crimson Desert slots found.");
     string? chosen = null;
     foreach (var (source, i) in sources.Select((p, i) => (p, i)))
     {
@@ -53,6 +58,15 @@ try
     ExerciseRealm(chosen, temp.FullName);
     var home = Path.GetFullPath(Path.Combine(WorldFolder(), ".."));
     var dlcHome = LocalAssets.Root(home, true);
+    GraphicsStoreTests.Run(temp.FullName,home);
+    Console.WriteLine("PASS installed Windows graphics schema against the private XML fixture");
+    WaypointTests.Run(chosen,home);
+    QuestFlowTests.Run(chosen, home, dlcHome);
+    HouseFurnishingsTests.Run(chosen,home);
+    KukuPotTests.Run(chosen,home);
+    LifeProgressTests.Run(chosen,home);
+    RelationshipTests.Run(chosen,home,false);
+    RecipeMaterialTests.Run(chosen,home,dlcHome);
     ItemRecoveryTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     AnimalTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
     HeroGearTests.Run(Path.Combine(chosen, "save.save"), home, temp.FullName);
@@ -70,6 +84,11 @@ try
         {
             DlcContent.Hidden = false;
             var path = Path.Combine(chosen, "save.save");
+            HomeEditorTests.Run(chosen,dlcHome);
+            HomeFinishesTests.Run(chosen,dlcHome);
+            LifeProgressTests.Run(chosen,dlcHome);
+            RelationshipTests.Run(chosen,dlcHome,true);
+            KukuPotTests.Run(chosen,dlcHome);
             HeroGearTests.Run(path, dlcHome, temp.FullName);
             AnimalRosterTests.Run(path, dlcHome, temp.FullName);
             AnimalSkillTests.Run(path, dlcHome, temp.FullName);
@@ -80,6 +99,7 @@ try
             progress.Open(path);
             DlcProgressTests.Run(progress);
             TechDlcTests.Run(chosen, temp.FullName, dlcHome);
+            WaypointTests.Run(chosen,dlcHome);
             MapDlcTests.Run(path, dlcHome);
             ContentModeTests.Run(path, home, dlcHome, temp.FullName);
         }
@@ -92,6 +112,8 @@ try
     ExerciseCustomization(chosen, temp.FullName);
     InventoryCatalogTests.Run(chosen, home, dlcHome);
     ExerciseLanguages(chosen, temp.FullName);
+    foreach(string file in new[]{"points.json","nexus.json"})
+        File.Copy(Path.Combine(home,"catalog",file),Path.Combine(Directory.CreateDirectory(Path.Combine(temp.FullName,"catalog")).FullName,file), true);
     Exercise(chosen, temp.FullName);
     ExerciseHistory(chosen, temp.FullName);
     Console.WriteLine($"PASS {sources.Length} pairs checked. All writes were made to private temporary copies.");
@@ -970,7 +992,7 @@ static void ExerciseHistory(string folder, string home)
     string world = WorldFolder();
     string catalog = Directory.CreateDirectory(Path.Combine(home, "catalog")).FullName;
     foreach (string file in new[] { "points.json", "nexus.json" })
-        File.Copy(Path.Combine(world, "..", "catalog", file), Path.Combine(catalog, file));
+        File.Copy(Path.Combine(world, "..", "catalog", file), Path.Combine(catalog, file), true);
     string path = Path.Combine(folder, "save.save");
     var s = new Session(home, world);
     s.Open(path);
@@ -1004,9 +1026,11 @@ static void ExerciseHistory(string folder, string home)
     const float x = -11412.56f, z = -725.4596f;
     uint[] nearby = [1002801, 1002811, 1002800, 1002797, 1002795, 1000263];
     var fog = FogGrid(Main());
+    var nexus = JsonSerializer.Deserialize<Dictionary<string,uint>>(File.ReadAllBytes(Path.Combine(catalog,"nexus.json")))!;
+    var coveredScenes = nexus.Where(p=>nearby.Contains(p.Value)).Select(p=>p.Key).ToHashSet();
     string Unrelated() => Json(new
     {
-        lobby = Lobby().BlobSha256, journal = Journal.Read(Main()), scenes = Main().ReadMap().Discoveries,
+        lobby = Lobby().BlobSha256, journal = Journal.Read(Main()), scenes = Main().ReadMap().Discoveries.Where(p=>!coveredScenes.Contains(p.Key)).OrderBy(p=>p.Key),
         items = s.Read("inventory", Json(new { })),
         learn = Main().ReadLearnRecords().Where(p => !nearby.Contains(p.Key)).OrderBy(p => p.Key)
     }).GetRawText();
@@ -1027,8 +1051,8 @@ static void ExerciseHistory(string folder, string home)
             "range travel preserves fog, quests, discoveries, items, unrelated learn records and lobby");
     }
     var original = Hash();
-    Apply("rangeTravel", new { x = -4323.2163f, z = -4521.3315f, radius = 50, action = "enable" });
-    Check(Hash() == original, "ignore an unmapped travel point");
+    Apply("rangeTravel", new { x = -13500f, z = 4250f, radius = 50, action = "enable" });
+    Check(Hash() == original, "ignore an empty sea area");
     ExpectHistory();
     RejectUnchanged<InvalidDataException>(() => Apply("rangeTravel", new { x, z, radius = 49, action = "enable" }), "invalid range radius");
     RejectUnchanged<InvalidDataException>(() => Apply("rangeTravel", new { x, z, radius = 50, action = "invalid" }), "invalid range action");
@@ -1047,25 +1071,35 @@ static void ExerciseHistory(string folder, string home)
     Check(Hash() == inverted, "redo the full range once");
     Console.WriteLine("PASS independent range travel, enable, disable, mixed inversion and no-op handling");
 
-    // A single stone and one trace share this circle. A stone is a discovery,
-    // while the trace is a knowledge level. Neither should complete a challenge.
+    // Both categories require discovery. A Nexus also needs its knowledge, a Cresset its own challenge.
     s.Open(path);
     const string stone = "1000004:6650c9d0491174563cc0fcce00000000";
     const uint trace = 1000517;
     void Both(bool traces, bool stones, string action) => Apply("rangeTravel",
         new { x = -5253.918f, z = -764.44196f, radius = 250, traces, stones, action });
     var initial = Main().ReadMap();
+    var traceScene=nexus.Single(p=>p.Value==trace).Key;
+    uint stoneMission=MapAction.All[22].SceneRoots![stone];
+    var stoneObjectives=ChallengeCatalog.Shared.Descendants(stoneMission).ToHashSet();
+    uint stoneQuest=ChallengeCatalog.Shared.Missions[stoneMission].Quest;
     void TravelState(bool hasStone, bool hasTrace)
     {
         var data = Main().ReadMap();
         Check(data.Discoveries.ContainsKey(stone) == hasStone && (data.Knowledge.GetValueOrDefault(trace) > 0) == hasTrace,
             "selected trace and stone states");
-        if (hasStone) Check(data.Discoveries[stone].Pivot == MapAction.All[22].Pivots![stone], "stone pivot");
-        Check(data.Discoveries.Where(p => p.Key != stone).OrderBy(p => p.Key).SequenceEqual(
-                initial.Discoveries.Where(p => p.Key != stone).OrderBy(p => p.Key)) &&
+        if (hasStone) Check(data.Discoveries[stone].Pivot is {Length:24} &&
+            stoneObjectives.All(k => data.Progress.Mission[k].State==5), "stone pivot, linked challenge and child objectives");
+        Check(data.Discoveries.ContainsKey(traceScene)==hasTrace && RangeTravel.ActiveTraces(data,home).Contains(trace)==hasTrace &&
+            RangeTravel.ActiveStones(data).Contains(stone)==hasStone, "active waypoint records");
+        Check(data.Discoveries.Where(p => p.Key != stone && p.Key != traceScene).OrderBy(p => p.Key).SequenceEqual(
+                initial.Discoveries.Where(p => p.Key != stone && p.Key != traceScene).OrderBy(p => p.Key)) &&
             data.Knowledge.Where(p => p.Key != trace).OrderBy(p => p.Key).SequenceEqual(
                 initial.Knowledge.Where(p => p.Key != trace).OrderBy(p => p.Key)) &&
-            initial.Progress.Matches(data.Progress) && FogGrid(Main()).AsSpan().SequenceEqual(fog),
+            initial.Progress.Mission.Where(p=>!stoneObjectives.Contains(p.Key)).OrderBy(p=>p.Key).SequenceEqual(
+                data.Progress.Mission.Where(p=>!stoneObjectives.Contains(p.Key)).OrderBy(p=>p.Key)) &&
+            initial.Progress.Quest.Where(p=>p.Key!=stoneQuest).OrderBy(p=>p.Key).SequenceEqual(
+                data.Progress.Quest.Where(p=>p.Key!=stoneQuest).OrderBy(p=>p.Key)) &&
+            FogGrid(Main()).AsSpan().SequenceEqual(fog),
             "travel type filtering preserves other markers, knowledge, challenges and fog");
     }
     RejectUnchanged<InvalidDataException>(() => Both(false, false, "enable"), "empty travel filter");
@@ -1083,9 +1117,10 @@ static void ExerciseHistory(string folder, string home)
     TravelState(true, true);
     Both(true, false, "disable");
     TravelState(true, false);
+    var earned = Main().ReadChallenges();
     Apply("rangeTravel", new { x = -10394.044f, z = -4507.143f, radius = 50, action = "disable", traces = false, stones = true });
     Check(!Main().ReadMap().Discoveries.ContainsKey("1000004:1c0d35f1fd1074563cc0fcce00000000") &&
-        initial.Progress.Matches(Main().ReadChallenges()), "hide a stone without resetting challenge progress");
+        earned.Matches(Main().ReadChallenges()), "hide a stone without resetting challenge progress");
     s.Open(path);
     Both(true, true, "disable");
     var noTravel = Hash();

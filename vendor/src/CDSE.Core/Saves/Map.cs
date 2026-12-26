@@ -135,13 +135,15 @@ public sealed partial class SaveDocument
     }
 
     private static (List<(int Start, int End, Func<int, byte[]> Encode)> Regions, Dictionary<string, MapDiscovery> Expected)
-        PlanDiscoveries(byte[] raw, ParcLayout layout, IReadOnlyCollection<string> scenes, IReadOnlyDictionary<string, string> pivots)
+        PlanDiscoveries(byte[] raw, ParcLayout layout, IReadOnlyCollection<string> scenes,
+            IReadOnlyDictionary<string, string> pivots, HashSet<string> remove)
     {
         var list = DiscoveryList(raw, layout);
         var before = ReadDiscoveries(raw, list);
         var missing = scenes.Except(before.Keys).Order(StringComparer.Ordinal).ToArray();
-        var repair = scenes.Where(s => before.TryGetValue(s, out var r) && r.Pivot is null && pivots.ContainsKey(s)).ToHashSet();
-        if (missing.Length == 0 && repair.Count == 0) return ([], before);
+        var repair = scenes.Where(s => before.TryGetValue(s, out var r) &&
+            r.Pivot is null or "000000000000000000000000" && pivots.ContainsKey(s)).ToHashSet();
+        if (missing.Length == 0 && repair.Count == 0 && !remove.Any(before.ContainsKey)) return ([], before);
         int index = layout.TypeIndex("LevelGimmickSceneObjectElementSaveData");
         var type = layout.Types[index];
         if (!type.Is(("_levelGimmickSceneObjectInfoKey", "LevelGimmickSceneObjectInfoKey", 0, 4), ("_sceneObjectUuid", "uint4", 0, 16),
@@ -153,6 +155,15 @@ public sealed partial class SaveDocument
         {
             var values = RecordLists.Fields(raw, type, row) ?? throw new InvalidDataException("Unsupported discovery record.");
             string id = $"{BinaryPrimitives.ReadUInt32LittleEndian(values["_levelGimmickSceneObjectInfoKey"].Span)}:{Convert.ToHexString(values["_sceneObjectUuid"].Span).ToLowerInvariant()}";
+            if (remove.Contains(id))
+            {
+                // A mission completion lives in QuestSaveData. A separate object
+                // completion on this row is unusual and must not be discarded.
+                if (before[id].Completed == 1) throw new InvalidDataException(Lang.Pick(
+                    "此场景另有独立的完成记录，无法安全移除。", "This scene has an independent completion record and cannot be removed."));
+                expected.Remove(id);
+                continue;
+            }
             if (repair.Contains(id))
             {
                 byte[] pivot = Convert.FromHexString(pivots[id]);
@@ -234,18 +245,30 @@ public sealed partial class SaveDocument
             }
             foreach (uint key in icons ? action.Keys : action.Keys.Except(action.CountKeys ?? action.Keys)) Want(key, action.TargetLevel(key));
         }
+        return EditMapState(targets, scenes, pivots, roots, []);
+    }
+
+    // The editor resolves installed Nexus scene IDs and positions before calling
+    // this. Knowledge, scene changes and Cresset missions share one transaction.
+    internal (MapState Map, SkillState Skills) EditMapState(Dictionary<uint, uint> targets,
+        HashSet<string> scenes, Dictionary<string, string> pivots, HashSet<uint> roots, HashSet<string> remove)
+    {
+        if (scenes.Overlaps(remove)) throw new InvalidDataException("Conflicting map scene edits.");
         var knowledgeBlock = SaveRecords.Read(blob, Layout, "KnowledgeSaveData");
         var levels = KnowledgeLevels(blob, knowledgeBlock);
-        var changes = targets.Where(p => levels.GetValueOrDefault(p.Key) < p.Value).ToDictionary();
+        var changes = targets.Where(p => p.Value == 0 ? levels.GetValueOrDefault(p.Key) != 0 :
+            levels.GetValueOrDefault(p.Key) < p.Value).ToDictionary();
         var edits = new List<ListEdit>();
         var expectedPaths = new Dictionary<uint, uint>(SkillState.Read(blob, knowledgeBlock).Follow);
-        if (changes.Count > 0)
+        var forgotten = targets.Where(p => p.Value == 0 && expectedPaths.ContainsKey(p.Key)).Select(p => p.Key).ToArray();
+        if (changes.Count > 0 || forgotten.Length > 0)
         {
             var paths = NewLearnPaths(knowledgeBlock, levels, changes, expectedPaths);
-            edits.AddRange(KnowledgeEdits(knowledgeBlock, levels, changes, paths));
+            edits.AddRange(KnowledgeEdits(knowledgeBlock, levels, changes, paths, forgotten));
             foreach (var p in paths) expectedPaths[p.Key] = p.Value;
+            foreach (uint key in forgotten) expectedPaths.Remove(key);
         }
-        var (regions, discoveries) = PlanDiscoveries(blob, Layout, scenes, pivots);
+        var (regions, discoveries) = PlanDiscoveries(blob, Layout, scenes, pivots, remove);
         // Only the blocks this edit writes are named as changed.
         var changedBlocks = new List<string>();
         if (edits.Count > 0) changedBlocks.Add("KnowledgeSaveData");
@@ -254,7 +277,7 @@ public sealed partial class SaveDocument
         if (roots.Count > 0)
         {
             // Catalog order, as a full activation always used.
-            var plan = PlanChallenges(blob, Layout, all.SelectMany(a => a.ChallengeRoots ?? []).Where(roots.Contains).Distinct().ToArray());
+            var plan = PlanChallenges(blob, Layout, MapAction.All.SelectMany(a => a.ChallengeRoots ?? []).Where(roots.Contains).Distinct().ToArray());
             edits.AddRange(plan.Edits); expectedProgress = plan.Expected;
             if (plan.Edits.Count > 0) changedBlocks.Add("QuestSaveData");
         }

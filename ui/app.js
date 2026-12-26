@@ -5,11 +5,15 @@ import {bag} from './bag.js'
 import {freight} from './freight.js'
 import {addingReward,protectRewards} from './reward-guard.js'
 import {loadout} from './loadout.js'
+import {performancePage} from './performance.js'
 import {journal} from './journal.js'
+import {homes} from './homes.js'
 import {skills} from './skills.js'
 import {research} from './research.js'
 import {realm} from './realm.js'
 import {dlcProgress} from './dlc-progress.js'
+import {lifeProgress} from './life-progress.js'
+import { layoutTabs } from './navigation.js'
 import {fields, knowledge, pathTo} from './records.js'
 import {pickSlot, slotName, slotTitle} from './slots.js'
 
@@ -21,10 +25,11 @@ export function icon(name,size=18){
 export const state={doc:null,tab:'atlas',config:null}
 const modes={
   atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],
+  performance:['游戏优化','settings-2',performancePage,'Graphics'],
   bag:['背包','backpack',bag,'Inventory'],freight:['仓储','archive',freight,'Storage'],loadout:['装备与伙伴','shield',loadout,'Gear & Party'],
-  knowledge:['知识','book-open',knowledge,'Knowledge'],
+  knowledge:['知识','book-open',knowledge,'Knowledge'],life:['生活与图鉴','book-marked',lifeProgress,'Life & Journal'],
   skills:['技能树','network',skills,'Skills'],research:['研究树','flask-conical',research,'Research'],
-  realm:['领地','castle',realm,'Territory'],dlcProgress:['未知征途','waves',dlcProgress,'DLC'],fields:['全部字段','database',fields,'All Fields']
+  realm:['领地','castle',realm,'Territory'],homes:['自建房','house',homes,'Housing'],dlcProgress:['未知征途','waves',dlcProgress,'DLC'],fields:['全部字段','database',fields,'All Fields']
 }
 const requests=new Map(), cache=new Map()
 let next=0, timeout, switching=false
@@ -116,19 +121,25 @@ function brand(){
   $('#brand>div').innerHTML=t('红色沙漠<small>CRIMSON DESERT</small>','Crimson Desert<small>SAVE EDITOR</small>')
   $('#slot-picker').setAttribute('aria-label',t('游戏存档','Game saves'))
 }
+function canOpenTab(tab){return !!state.doc||tab==='performance'}
 function chromeUI(){
   const s=state.doc
   brand()
   const dlc=state.config?.dlc===true
   document.body.classList.toggle('with-dlc',dlc)
-  $('#tabs').innerHTML=Object.entries(modes).filter(([key])=>key!=='dlcProgress'||dlc).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${!s?'disabled':''}>${icon(img,19)}${t(name,en)}</button>`).join('')
-  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
+  $('#tabs').innerHTML=Object.entries(modes).filter(([key])=>key!=='dlcProgress'||dlc).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${canOpenTab(k)?'':'disabled'}>${icon(img,19)}${t(name,en)}</button>`).join('')
+  const tabs=$('#tabs')
+  tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
+  tabs.onwheel=e=>{
+    if(tabs.scrollWidth>tabs.clientWidth&&e.deltaY){e.preventDefault();tabs.scrollLeft+=e.deltaY}
+  }
   $('#tools').innerHTML=`<button id="language" title="${t('Switch to English','切换至简体中文')}" aria-label="${t('Switch to English','切换至简体中文')}">${icon('languages',16)}${t('EN','中文')}</button>
    <button id="undo" class="ghost" title="${t('撤销','Undo')}  Ctrl+Z" ${!s?.canUndo?'disabled':''}>${icon('undo-2')}</button>
    <button id="redo" class="ghost" title="${t('重做','Redo')}  Ctrl+Y" ${!s?.canRedo?'disabled':''}>${icon('redo-2')}</button><i class="sep"></i>
    <button id="export" class="out" title="${t('导出到新文件夹','Export to a new folder')}" ${!s?'disabled':''}>${icon('file-output',17)}<span>${t('导出副本','Export')}</span></button>
    <button id="save-new" class="out" aria-label="${t('保存至新槽位','Save to New Slot')}" title="${t('保存至新槽位','Save to New Slot')}  Ctrl+Shift+S" ${!s?'disabled':''}>${icon('files',17)}<span>${t('保存至新槽位','Save to New Slot')}</span></button>
    <button id="commit" class="primary" title="${t('保存并备份','Save and back up')}  Ctrl+S" ${!s?.dirty?'disabled':''}>${icon('save',17)}${t('写入存档','Save')}</button>`
+  layoutTabs(tabs)
   wire('#language',switchLanguage)
   wire('#undo',()=>change('undo',{},t('已撤销','Undone')))
   wire('#redo',()=>change('redo',{},t('已重做','Redone')))
@@ -152,7 +163,7 @@ function chromeUI(){
   wire('#history',history)
 }
 export async function openTab(tab){
-  if(switching||!state.doc)return
+  if(switching||!canOpenTab(tab))return
   if(state.fogEdit&&!await state.fogEdit.leave())return
   state.tab=tab
   await render()
@@ -167,9 +178,12 @@ async function render(){
   work.replaceChildren(root)
   const loading=setTimeout(()=>{if(!root.childElementCount)root.innerHTML=`<div class="empty" data-loading>${t('正在读取存档数据…','Loading save data…')}</div>`},200)
   try{
-    if(!state.doc){
-      root.innerHTML=`<div class="empty">${icon('folder-open',47)}<h2>${t('打开红色沙漠存档','Open a Crimson Desert save')}</h2>${t('选择存档槽内的 save.save 文件，编辑器会自动读取同目录的 lobby.save。','Select save.save in a slot folder. The editor will also load lobby.save from that folder.')}<button class="primary" id="load">${t('选择本地存档','Choose save file')}</button></div>`
+    if(!canOpenTab(state.tab)){
+      const [name,img,,en]=modes.performance
+      root.innerHTML=`<div class="empty">${icon('folder-open',47)}<h2>${t('打开红色沙漠存档','Open a Crimson Desert save')}</h2>${t('选择存档槽内的 save.save 文件，编辑器会自动读取同目录的 lobby.save。','Select save.save in a slot folder. The editor will also load lobby.save from that folder.')}<button class="primary" id="load">${t('选择本地存档','Choose save file')}</button>
+        <button id="open-performance">${icon(img)}${t(name,en)}</button></div>`
       wire('#load',()=>slots())
+      wire('#open-performance',()=>openTab('performance'))
     }else await modes[state.tab][2](root)
   }catch(e){
     root.innerHTML=`<div class="empty">${icon('triangle-alert',40)}<p>${esc(e.message)}</p><button id="retry">${t('重新加载','Retry')}</button></div>`

@@ -8,7 +8,7 @@ namespace Pywel;
 
 internal static class AnimalRoster
 {
-    static readonly string[] Groups = ["horse", "special", "pet", "wagon", "ship"];
+    static readonly string[] Groups = ["horse", "special", "experimental", "pet", "wagon", "ship"];
     static bool Available(SaveDocument d) => d.Layout.Blocks.Any(b => b.Name == "MercenaryClanSaveData");
     static InvalidOperationException Invalid() => new(Pick("名单已变化或此类型不可增删，请重新选择。",
         "The roster changed or this type cannot be added or removed. Select again."));
@@ -19,12 +19,12 @@ internal static class AnimalRoster
             return Pick("船只需要启用「未知征途」模式。", "Ships require Charting the Unknown mode.");
         if (firstPet && !d.CanSpawnFirstPet)
             return Pick("请先在主世界保存游戏以确定首只宠物的位置。", "Save in the main world to set the first pet's location.");
-        if (!firstPet && !d.CanAddTo(group))
+        if (!firstPet && !d.CanAddTo(group == "experimental" ? "special" : group))
             return Pick("此存档缺少登记所需的数据。", "This save lacks the records needed for registration.");
         return "";
     }
 
-    internal static object Read(SaveDocument d)
+    internal static object Read(SaveDocument d, IReadOnlySet<uint> installed)
     {
         if (!Available(d)) return new { groups = Array.Empty<object>(), owned = Array.Empty<object>() };
         var roster = d.ReadCompanions();
@@ -34,10 +34,14 @@ internal static class AnimalRoster
             bool firstPet = group == "pet" && !roster.Any(c => c.Group == "pet");
             string blocked = Blocked(d, group, firstPet);
             bool firstVehicle = group is "wagon" or "ship" && !roster.Any(c => c.Group == group);
-            var choices = SaveDocument.CompanionChoices(group, roster).Order()
-                .Select(key => new
+            bool trial = group == "experimental";
+            IEnumerable<uint> keys = trial ? SaveDocument.ExperimentalMountChoices(roster, installed)
+                : SaveDocument.CompanionChoices(group, roster).Order();
+            var choices = keys.Select(key => new
                 {
-                    key, unique = CompanionTypes.Shared.Single.Contains(key),
+                    key, unique = SaveDocument.UniqueMount(key),
+                    kind = CompanionTypes.Shared.Group(key),
+                    noSlots = trial && GearCatalog.Shared.SlotsOf(key).Length == 0,
                     gear = GearCatalog.Shared.Comes.GetValueOrDefault(key, [])
                 }).ToArray();
             return new { group, choices, blocked, firstPet, firstVehicle };
@@ -50,7 +54,7 @@ internal static class AnimalRoster
         return new { groups, owned };
     }
 
-    internal static void Edit(SaveDocument d, JsonElement a)
+    internal static void Edit(SaveDocument d, JsonElement a, IReadOnlySet<uint>? installed = null)
     {
         uint key = a.Key();
         var group = CompanionTypes.Shared.Group(key);
@@ -60,6 +64,13 @@ internal static class AnimalRoster
         switch (a.Str("action"))
         {
             case "add":
+                bool trial = a.TryGetProperty("experimental", out var flag) && flag.ValueKind == JsonValueKind.True;
+                if (trial)
+                {
+                    if (installed == null) throw Invalid();
+                    d.AddExperimentalMount(key, installed);
+                    return;
+                }
                 if (!SaveDocument.CompanionChoices(group, roster).Contains(key)) throw Invalid();
                 bool firstPet = group == "pet" && !roster.Any(c => c.Group == "pet");
                 string blocked = Blocked(d, group, firstPet);

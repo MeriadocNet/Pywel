@@ -20,10 +20,14 @@ public sealed record CompanionTypes(Dictionary<uint, uint> Characters, Dictionar
     public bool ShopStaff(uint key) => Characters.GetValueOrDefault(key) == 74;
     /// <summary>The groups whose order the editor changes (<see cref="SaveDocument.SwapCompanions"/>).</summary>
     public static string[] Orderable { get; } = ["pet", "special", "ship"];
+    // This editor-only group identifies a trial record on re-open. Golden Star
+    // is a boss character, not the story dragon, and has no normal mount type.
+    internal const uint GoldenStar = 60007;
     public string Group(uint key) => Characters.GetValueOrDefault(key) switch
     {
         64 => "playable", 78 => "horse", 67 => "pet", 81 => "special", 79 or 80 or 82 => "dedicated",
-        70 or 71 or 72 or 73 or 74 => "mercenary", 68 => "domestic", 69 => "fish", 84 => "insect", 66 => "wagon", 85 => "ship", 83 => "internal", _ => "unknown"
+        70 or 71 or 72 or 73 or 74 => "mercenary", 68 => "domestic", 69 => "fish", 84 => "insect", 66 => "wagon", 85 => "ship", 83 => "internal",
+        0 when key == GoldenStar => "experimental", _ => "unknown"
     };
 }
 /// <summary>Unique: a creature the pond or enclosure keeps one of, outside its limit (golden carp, coelacanth, golden beetles ...).</summary>

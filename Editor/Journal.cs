@@ -85,7 +85,7 @@ internal static class Journal
     }
 
     // Match the clock used by the game's journal, never the machine's wall clock.
-    private static ulong Timestamp(byte[] raw, SaveObject block)
+    internal static ulong Timestamp(byte[] raw, SaveObject block)
     {
         var saved = ChallengeState.Read(raw, block);
         ulong time = saved.Quest.Values.Concat(saved.Mission.Values)
@@ -93,7 +93,7 @@ internal static class Journal
         return time is > 0 and < (1UL << 63) ? time : throw new InvalidDataException(Lang.Pick("找不到可用的任务时间戳。", "No valid quest timestamp was found."));
     }
 
-    private static byte[] UpdateRecord(byte[] raw, ParcLayout layout, Table table, SaveField list,
+    private static Dictionary<string, ScalarValue> RecordChanges(byte[] raw, Table table,
         SaveField? row, uint key, byte state, ulong timestamp)
     {
         var changes = new Dictionary<string, ScalarValue>
@@ -129,8 +129,30 @@ internal static class Journal
                 changes["_delayedTime"] = changes["_delayedFromMissionKey"] = ScalarValue.Remove;
             }
         }
-        return RecordLists.Rewrite(raw, layout, size => new byte[size],
-            new ListEdit(list, table.Row, table.Key, new() { [key] = changes }));
+        return changes;
+    }
+
+    // The batch writer shares the single-row mission tag and placeholder rules, but
+    // emits one list edit for each table so no intermediate journal is ever adopted.
+    internal static ListEdit CompleteRows(byte[] raw, SaveObject block, string kind, uint[] keys, ulong timestamp)
+    {
+        var table = Select(kind);
+        var list = block.Fields.Named(table.List);
+        var rows = list.Elements(table.Row).ToDictionary(r => Id(raw, table, r));
+        var edits = new Dictionary<uint, Dictionary<string, ScalarValue>>();
+        foreach (uint key in keys)
+        {
+            var row = rows.GetValueOrDefault(key);
+            var changes = RecordChanges(raw, table, row, key, 5, timestamp);
+            if (table == Quest)
+            {
+                if (row == null || !row.ChildFields.Named("_branchedTime").Present)
+                    changes["_branchedTime"] = new("uint64", 8, timestamp);
+                changes["_delayTime"] = ScalarValue.Remove;
+            }
+            edits.Add(key, changes);
+        }
+        return new(list, table.Row, table.Key, edits);
     }
 
     // Stages may contain names and nested character lists. Re-encode the selected
@@ -179,7 +201,8 @@ internal static class Journal
         if (row == null) CheckNew(table, key, state);
         ulong time = state is 2 or 5 ? Timestamp(raw, block) : 0;
         var candidate = table == Stage ? UpdateStage(raw, doc.Layout, list, row, key, state, time) :
-            UpdateRecord(raw, doc.Layout, table, list, row, key, state, time);
+            RecordLists.Rewrite(raw, doc.Layout, size => new byte[size],
+                new ListEdit(list, table.Row, table.Key, new() { [key] = RecordChanges(raw, table, row, key, state, time) }));
         expected[key] = state;
         doc.Transact(candidate, [Block], (layout, _) =>
         {

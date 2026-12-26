@@ -98,3 +98,8 @@
  .eq-focus .gear-summary{gap:6px;margin-top:7px}
  .eq-roster{padding-inline:8px}
 }
+.eq-scopes{display:flex;gap:4px;margin-bottom:10px}
+.eq-scopes button{height:30px;flex:1 1 auto;font-size:12px;padding:0 5px}
+:lang(en) .eq-scopes{flex-wrap:wrap}
+.eq-scopes button[data-scope]:not([data-scope=""])[aria-pressed="true"]{border-color:#c8834a;color:#ffd19c}
+.eq-filter p.eq-trial,.eq-focus p.eq-trial{color:#ebbf8b;line-height:1.55;font-size:12px}

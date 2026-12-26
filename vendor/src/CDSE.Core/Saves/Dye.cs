@@ -2,7 +2,7 @@ using CDSE.Core.Catalogs;
 
 namespace CDSE.Core.Saves;
 
-public sealed record DyePart(int Part, bool Colored, byte R, byte G, byte B, uint Group, ushort Texture, byte? Grime, bool HideSymbol);
+public sealed record DyePart(int Part, bool Colored, byte R, byte G, byte B, uint Group, ushort Texture, byte? Grime, bool HideSymbol, ushort Palette = 0);
 
 public sealed record DyedItem(InventoryItem Item, DyePart[] Parts)
 {
@@ -47,7 +47,8 @@ public sealed partial class SaveDocument
         var slot = row.ChildFields.Single(f => f.Name is LegacyDyeSlot or PaletteDyeSlot);
         int part = slot.Present ? (byte)slot.Scalar(raw, slot.TypeName, 1) : 0;
         return new DyePart(part, (Byte("_dyeColorA") ?? 0) != 0, Byte("_dyeColorR") ?? 0, Byte("_dyeColorG") ?? 0, Byte("_dyeColorB") ?? 0,
-            (uint)Value("_dyeColorGroupInfoKey", 4), (ushort)Value("_texturePalleteKey", 2), Byte("_grimeOpacity"), (Byte("_disableSymbol") ?? 0) != 0);
+            (uint)Value("_dyeColorGroupInfoKey", 4), (ushort)Value("_texturePalleteKey", 2), Byte("_grimeOpacity"), (Byte("_disableSymbol") ?? 0) != 0,
+            slot.Name == PaletteDyeSlot ? (ushort)Value("_dyeingColorPalleteInfoKey", 2) : (ushort)0);
     }).ToArray();
 
     private static RecordLists.Nested DyeRow(DyePart part, string partField)
@@ -58,6 +59,7 @@ public sealed partial class SaveDocument
         if (part.Colored) { Put("_dyeColorR", part.R, 1); Put("_dyeColorG", part.G, 1); Put("_dyeColorB", part.B, 1); Put("_dyeColorA", 255, 1); }
         if (part.Grime is byte grime) values["_grimeOpacity"] = new[] { grime };
         Put("_dyeColorGroupInfoKey", part.Group, 4); Put("_texturePalleteKey", part.Texture, 2); Put("_disableSymbol", part.HideSymbol ? 1u : 0, 1);
+        if (partField == PaletteDyeSlot) Put("_dyeingColorPalleteInfoKey", part.Palette, 2);
         return new(DyeType, values);
     }
 
@@ -89,6 +91,81 @@ public sealed partial class SaveDocument
             ItemSource.Inventory when i.Bag == WardrobeBag => 3, ItemSource.Inventory when i.Bag == StorageBag => 4, _ => -1
         };
         return Items.Where(i => Rank(i) >= 0).OrderBy(Rank).DistinctBy(i => (i.Number, i.Key)).ToArray();
+    }
+
+    // A 2.07 save omits unused record types. Seed only the current, palette-aware
+    // schema and only as part of the first successful edit on a supported version.
+    internal bool CanStartDyes => Layout.Types.All(t => t.Name != DyeType) &&
+        SavedGameVersion(blob, Layout) is >= 0x020700 and <= 0x020703;
+
+    internal void ColorOwnedGear(InventoryItem item, int[] slots, DyePart? replacement)
+    {
+        ValidateSelection([item], requireStackEditable: false);
+        DlcContent.Refuse(DlcContent.Shared.Items.Contains(item.Key));
+        if (!DyeCandidates().Contains(item) || item.Number is 0 or ulong.MaxValue || item.Quantity != 1 ||
+            slots.Length == 0 || slots.Distinct().Count() != slots.Length || slots.Except(GearCatalog.Shared.PartsOf(item.Key)).Any() ||
+            replacement is not null && (replacement.Palette != 0 || DyeProblem(item.Key, [replacement with { Part = slots[0] }]) != null))
+            throw new InvalidOperationException("Invalid dye target or part.");
+
+        bool seed = !CanDye;
+        if (seed && !CanStartDyes) throw new InvalidDataException("Unsupported dye layout.");
+        if (seed && replacement == null) return;
+        var extra = new ParcType(DyeType, PaletteDyeFields.Select((f, i) =>
+            new ParcField(f.Name, f.Type, (ushort)f.Kind, (ushort)f.Size, 0, i)).ToArray());
+        byte[] raw = seed ? RecordLists.AddTypes(blob, [extra]) : blob;
+        var layout = seed ? ParcLayout.Parse(raw) : Layout;
+        int index = layout.TypeIndex(DyeType);
+        var type = layout.Types[index];
+        string slotField = seed ? PaletteDyeSlot : DyePartField;
+        var changes = new List<(int Start, int End, Func<int, byte[]> Encode)>();
+        var blocks = new HashSet<string>();
+        var expected = new List<DyePart[]>();
+        var identity = (item.Number, item.Key);
+        foreach (var (block, items) in OwnedItems(raw, layout))
+        foreach (var record in items[identity])
+        {
+            var list = record.ChildFields.Named(DyeList);
+            if (list.MetaKind != 6 || list.TypeName != "ReflectObject" ||
+                !list.Present && (list.EndOffset != list.StartOffset + 1 || raw[list.StartOffset] != 1))
+                throw new InvalidDataException("Invalid gear dye field.");
+            var existing = Parts(raw, record);
+            if (existing.DistinctBy(p => p.Part).Count() != existing.Length)
+                throw new InvalidDataException("Ambiguous dye part.");
+            var rows = new List<Dictionary<string, ReadOnlyMemory<byte>>>();
+            var wanted = new List<DyePart>();
+            for (int i = 0; i < existing.Length; i++)
+            {
+                if (slots.Contains(existing[i].Part)) continue;
+                // Preserve the original bytes, including palette, opacity, and
+                // explicit zeroes on parts outside the edit.
+                rows.Add(RecordLists.Fields(raw, type, list.ListElements[i]) ?? throw new InvalidDataException("Unsupported dye part."));
+                wanted.Add(existing[i]);
+            }
+            if (replacement != null)
+                foreach (int slot in slots.Order())
+                {
+                    var part = replacement with { Part = slot };
+                    rows.Add(DyeRow(part, slotField).Values.ToDictionary(p => p.Key, p => (ReadOnlyMemory<byte>)(byte[])p.Value));
+                    wanted.Add(part);
+                }
+            expected.Add(wanted.ToArray());
+            if (wanted.SequenceEqual(existing)) continue;
+            int at = record.StartOffset + 2 + list.FieldIndex / 8;
+            int bit = 1 << (list.FieldIndex % 8);
+            byte mask = (byte)(rows.Count > 0 ? raw[at] | bit : raw[at] & ~bit);
+            changes.Add((at, at + 1, _ => [mask]));
+            changes.Add((list.StartOffset, list.EndOffset, start => rows.Count == 0 ? [1] : RecordLists.ListBytes(start, type, index, rows)));
+            blocks.Add(block);
+        }
+        if (expected.Count == 0) throw new InvalidDataException("Missing gear reference.");
+        if (changes.Count == 0) return;
+        byte[] candidate = RecordLists.RewriteRegions(raw, EditBuffer, changes);
+        Transact(candidate, blocks.ToArray(), (written, _) =>
+        {
+            var copies = OwnedItems(candidate, written).SelectMany(b => b.Items[identity]).ToArray();
+            if (copies.Length != expected.Count || copies.Where((r, i) => !Parts(candidate, r).SequenceEqual(expected[i])).Any())
+                throw new InvalidDataException("Dye verification failed.");
+        }, addsTypes: seed);
     }
 
     public void ApplyDyes(IReadOnlyList<DyeTarget> targets)

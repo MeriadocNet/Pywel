@@ -5,10 +5,13 @@ import { setMapExtent, originalGrid, SIDE, WORLD, WEST, NORTH, blank } from './f
 import { placeNames } from './records.js'
 import { editOccupation, occupationLabel } from './realm.js'
 import { t, english, locale } from './i18n.js'
+import { bossGroup, bossMarkers, encounterGroup, encounterMarkers, isBoss, isWaypoint, markerState } from './map-markers.js'
 
 const host='https://world.pywel.local/'
 const categoryList=()=>[
   [t('阿比斯痕迹','Abyss Nexuses'),'waypoints','#84dfea',[21]],[t('阿比斯标石','Abyss Cressets'),'hexagon','#cda5ff',[22]],
+  [t('地图首领','Map bosses'),'skull','#ff8372',[encounterGroup]],
+  [t('首领复战点','Boss rematches'),'swords','#f0a5cf',[bossGroup]],
   [t('宝箱','Chests'),'vault','#ffd58b',[18]],[t('洞穴','Caves'),'mountain','#eadbc3',[3]],
   [t('钟楼','Bell Towers'),'bell','#ffd295',[20]],[t('尖塔与圣所','Spires & Sanctums'),'church','#c8b5fa',[4,5,6,7]],
   [t('营火','Campfires'),'flame','#ff9d72',[9]],[t('工坊与水井','Workshops & Wells'),'anvil','#f3cf95',[10,11,12,13,14,15,16,17]],
@@ -20,8 +23,8 @@ const categoryList=()=>[
 
 const specialList=()=>[[t('角色位置','Player Position'),'navigation','#fff5da'],[t('游戏目的地','Destination'),'flag','#ff8063'],[t('地图选点','Selected Point'),'map-pin','#f6d584']]
 const cities=[1000016,1002220,1000258,1002172,1002247,1002376,1002461,1002433,1006809,1006924,1005571,1006927,1005585]
-const activeDefault=()=>new Set([0,1,2,3,4,5,13])
-const init=()=>({active:activeDefault(),filter:'all',dlcOnly:false,zoom:4.4,fogMode:'shadow',search:'',focus:null,center:null,scroll:0,radius:250,traces:true,stones:false})
+const defaultGroups=new Set([21,22,encounterGroup,bossGroup,18,3,20,4,-1])
+const init=()=>({active:null,filter:'all',dlcOnly:false,zoom:4.4,fogMode:'shadow',search:'',focus:null,center:null,scroll:0,radius:250,traces:true,stones:false})
 let view=init(),release=()=>{},source,base,baseLocale
 export function resetMap(){release();view=init()}
 const px=(x,z)=>[(x-WEST)/WORLD,(NORTH-z)/WORLD]
@@ -30,9 +33,9 @@ const n=x=>Math.round(x).toLocaleString(locale())
 function image(url){const img=new Image(); img.src=url;return img.decode().then(()=>img)}
 async function load(categories,special){
   const groupToCat=new Map(categories.flatMap((v,i)=>v[3].map(g=>[g,i])))
-  const [map,mini,nodes,regions,points,nexus,names,heights]=await Promise.all([
+  const [map,mini,nodes,regions,points,nexus,names,bosses,encounters,characters,heights]=await Promise.all([
     image(host+'pywel.webp'),image(host+'pywel-thumb.webp'),json('nodes','world'),json('regions','world'),
-    json('points'),json('nexus'),json('knowledge'),fetch(host+'height.bin').then(r=>r.arrayBuffer()).then(buf=>new Int16Array(buf))])
+    json('points'),json('nexus'),json('knowledge'),json('boss-points'),json('boss-encounters'),json('characters'),fetch(host+'height.bin').then(r=>r.arrayBuffer()).then(buf=>new Int16Array(buf))])
   const records=[]
   const groups=state.config.actions
   const travel=new Set(groups[21].keys)
@@ -42,8 +45,8 @@ async function load(categories,special){
     if(p.cat===undefined)return
     const [x,y,z]=p.xyz
     ;[p.u,p.v]=px(x,z)
-    p.dlc=dlcScenes.has(p.scene)||dlcKnowledge.has(p.key)
-    p.search=[p.name,p.code,p.id,p.key,categories[p.cat][0],p.dlc?'DLC':''].join(' ').toLowerCase()
+    p.dlc=!!p.dlc||dlcScenes.has(p.scene)||dlcKnowledge.has(p.key)
+    p.search=[p.name,p.code,p.id,p.scene,p.key,isBoss(p)?'Boss 首领 '+(p.group===bossGroup?'复战 Rematch':p.aliases):'',categories[p.cat][0],p.dlc?'DLC':''].join(' ').toLowerCase()
     records.push(p)
   }
   const bellNames={Hernand:'埃尔南德',Pailune:'佩伦',Calphade:'卡尔佩德',Demeniss:'德梅尼斯',Delesyia:'德雷西亚',Varnia:'巴尔尼亚',Tashkalp:'塔什卡尔普',ScholastoneInstitute:'斯科拉斯敦研究院'}
@@ -57,6 +60,9 @@ async function load(categories,special){
     const label=group===21?t('阿比斯痕迹','Abyss Nexus'):group===20?bellName(code):names[groups[group].keys[0]]
     add({id,scene:id,key,group,xyz:[x,y,z],code,name:label||categories[groupToCat.get(group)][0]})
   }
+  const kinds={battle:t('首领战场','Battle'),ambush:t('伏击','Ambush'),stand:t('驻守','Guard post'),captain:t('据点头目','Captain')}
+  for(const boss of encounterMarkers(encounters,characters,english(),kinds))add(boss)
+  for(const boss of bossMarkers(bosses,names))add(boss)
   const keyGroups=new Map()
   for(const a of groups.slice(0,9))for(const key of a.keys)keyGroups.set(key,a.n)
   for(const [id,xyz] of Object.entries({...nodes,...regions})){
@@ -77,11 +83,14 @@ export async function atlas(root){
   setMapExtent(dlc)
   if(source!==state.doc.file.path){source=state.doc.file.path;view=init()}
   const categories=categoryList(),special=specialList()
+  const pinCat=categories.findIndex(v=>v[3].includes(-1))
+  const playerCat=categories.length, destinationCat=playerCat+1, pointCat=playerCat+2
+  view.active??=new Set(categories.flatMap((v,i)=>defaultGroups.has(v[3][0])?[i]:[]))
   const cacheKey=locale()+'-'+dlc
   if(baseLocale!==cacheKey){
     baseLocale=cacheKey
     base=load(categories,special)
-    if(view.focus?.cat===16)view.focus={...view.focus,name:special[2][0]}
+    if(view.focus?.cat===pointCat)view.focus={...view.focus,name:special[2][0]}
   }
   const [data,save]=await Promise.all([base,api('map')])
   const fog=fogImage(save.overlay)
@@ -89,15 +98,16 @@ export async function atlas(root){
   const clear=save.fog||baseFog&&originalGrid(save.overlay,t).every(b=>b===255)
   let cover=null,studio=null
   const all=[...categories,...special]
-  const seen=new Set(save.seen),taken=new Set(save.taken)
+  const taken=new Set(save.taken)
   const storage='pywel-pins:'+source
   let pins=[]
   try{pins=JSON.parse(localStorage.getItem(storage)||'[]')}catch{}
   const pos=(xyz,cat,id,name)=>{const [u,v]=px(xyz[0],xyz[2]);return {id,xyz,u,v,cat,name,key:0,group:-1,search:name.toLowerCase()}}
-  const records=data.records.map(p=>({...p,done:p.key?!!save.levels[p.key]:seen.has(p.id)}))
+  const {records,repair}=markerState(data.records,save)
+  const repairCount=repair.traces.length+repair.stones.length
   const target=state.siteToShow
   state.siteToShow=null
-  const requested=target&&records.find(p=>p.key===target)
+  const requested=target&&records.find(p=>typeof target==='string'?p.scene===target:p.key===target)
   if(requested){
     if(!requested.dlc)view.dlcOnly=false
     view.active.add(requested.cat)
@@ -119,8 +129,8 @@ export async function atlas(root){
     }catch(error){panel.textContent=error.message}
   }
   const extras=[]
-  if(save.player)extras.push(pos(save.player,14,'me',t('玩家位置','Player Position')))
-  if(save.destination&&save.destination.some(v=>v!==0))extras.push(pos(save.destination,15,'dest',t('游戏目的地','Destination')))
+  if(save.player)extras.push(pos(save.player,playerCat,'me',t('玩家位置','Player Position')))
+  if(save.destination&&save.destination.some(v=>v!==0))extras.push(pos(save.destination,destinationCat,'dest',t('游戏目的地','Destination')))
   const player=extras.find(p=>p.id==='me')
   if(!view.center)view.center=player?[player.u,player.v]:[.5,.5]
   root.className='atlas'
@@ -130,6 +140,7 @@ export async function atlas(root){
     ${dlc?`<div class="map-expansion"><label title="${t('只筛选显示的标记，范围与画笔仍按覆盖位置生效。','Filters markers only. Area and brush actions still affect all covered waypoints.')}"><input type="checkbox" id="dlc-only" ${view.dlcOnly?'checked':''}>${t('仅 DLC 标记','DLC markers only')}</label><button id="ocean-view" class="ghost">${icon('waves',15)}${t('海域总览','Ocean view')}</button></div>`:''}
     <div class="map-switch">${[['all',t('全部','All')],['seen',t('已发现','Discovered')],['missing',t('未发现','Undiscovered')]].map(([k,l])=>`<button data-mode="${k}">${l}</button>`).join('')}</div></div>
     <div class="map-stats"></div><div class="map-cats"></div>
+    ${repairCount?`<button id="repair-waypoints">${icon('waypoints',16)}${t('补全传送点','Complete waypoints')}<b>${repairCount}</b></button>`:''}
     <div class="map-ops"><button id="fog-edit" ${fog?'':'disabled'} title="${fog?t('使用画笔或矢量蒙版编辑迷雾','Edit fog with a brush or vector mask'):t('当前迷雾格式不支持局部编辑','This fog format does not support partial edits.')}">${icon('brush',16)}${t('迷雾编辑','Edit fog')}</button><button id="reveal" ${clear?'disabled':''}>${icon('sun',16)}${clear?t('迷雾已清除','Fog cleared'):baseFog?t('揭开本体迷雾','Clear base fog'):t('揭开全部迷雾','Clear all fog')}</button></div></aside>
     <div class="viewport">
     <canvas id="terrain" tabindex="0" aria-label="${t('帕卫尔地图，滚轮缩放，拖动平移，单击选择标记，右键添加标注','Map of Pywel. Scroll to zoom, drag to pan, click a marker to select it, or right-click to add a pin.')}"></canvas>
@@ -155,11 +166,35 @@ export async function atlas(root){
   const rail=el('.map-cats'),box=el('.map-detail'),tip=el('.map-tip'),search=el('.map-query input')
   let width,height,size,x0,y0,visible=[],local=[],hits=[],frame=0,over=null,choosing=false,drag=null
   let preview=null,groundTimer
+  if(repairCount)el('#repair-waypoints').onclick=async()=>{
+    const n=repair.traces.length,m=repair.stones.length
+    const result=dialog(t('补全传送点','Complete waypoints'),`<div class="waypoint-repair">
+      ${n?`<label><input type="checkbox" id="fix-traces" checked>${t('阿比斯痕迹','Abyss Nexuses')} · ${n}</label>
+        <p>${t('这些痕迹已有知识，缺少有效的场景记录。补全可修复旧版的激活记录。','These Nexuses have knowledge but lack a valid scene record. Add missing records from earlier edits.')}</p>`:''}
+      ${m?`<label><input type="checkbox" id="fix-stones">${t('阿比斯标石','Abyss Cressets')} · ${m}</label>
+        <p>${t('这些标石已发现但尚未激活，可能包括正常游玩中未解开的谜题。勾选后会完成其关联挑战。','These Cressets have been discovered but are inactive. They may include unsolved puzzles from normal play. Selecting them completes their linked challenges.')}</p>`:''}
+      <p>${t('作用于当前模式的整张地图，包括隐藏点位。不改变迷雾。','Covers the entire current map, including hidden markers. Fog stays unchanged.')}</p></div>`,
+      [['',t('取消','Cancel')],['apply',t('补全所选','Apply selection'),'primary']],'waypoints')
+    const traceBox=$('#fix-traces'),stoneBox=$('#fix-stones')
+    const sync=()=>{$('#modal [data-close="apply"]').disabled=!traceBox?.checked&&!stoneBox?.checked}
+    for(const b of [traceBox,stoneBox])if(b)b.onchange=sync
+    sync()
+    if(await result!=='apply')return
+    const traces=traceBox?.checked?repair.traces:[],stones=stoneBox?.checked?repair.stones:[]
+    if(traces.length+stones.length)await change('repairWaypoints',{traces,stones},t('补全传送点','Complete waypoints')+' · '+(traces.length+stones.length))
+  }
   const selected=()=>view.focus
   const allPoints=()=>view.dlcOnly?records.filter(p=>p.dlc):records.concat(local)
-  const matches=p=>view.filter==='all'||p.cat>=13||(view.filter==='seen')===p.done
+  const matches=p=>view.filter==='all'||p.group===-1||p.group!==encounterGroup&&(view.filter==='seen')===p.done
+  function statusOf(p){
+    if(isWaypoint(p))return p.done?t('已激活','Active'):p.partial?
+      p.group===21?t('缺少场景记录','Scene record missing'):t('已发现，未激活','Discovered, inactive'):t('未激活','Inactive')
+    if(p.group===encounterGroup)return p.subtype
+    if(p.group===bossGroup)return p.done?t('已习得知识','Knowledge learned'):t('未习得知识','Knowledge unknown')
+    return taken.has(p.id)?t('已完成','Completed'):p.done?t('已发现','Discovered'):t('未发现','Undiscovered')
+  }
   function updateList(){
-    local=pins.map(p=>pos(p.xyz,13,p.id,p.name)).filter(p=>p.u>=0&&p.u<1&&p.v>=0&&p.v<1)
+    local=pins.map(p=>pos(p.xyz,pinCat,p.id,p.name)).filter(p=>p.u>=0&&p.u<1&&p.v>=0&&p.v<1)
     const total=allPoints()
     const counts=categories.map(()=>[0,0])
     for(const p of total){counts[p.cat][1]++;if(p.done)counts[p.cat][0]++}
@@ -170,12 +205,12 @@ export async function atlas(root){
     if(q){
       stats.innerHTML=`<span>${t(`匹配 ${n(visible.length)} 个标记`,`Matches · ${n(visible.length)}`)}</span><button class="ghost">${t('清除搜索','Clear search')}</button>`
       $('button',stats).onclick=()=>{search.value=view.search='';updateList();redraw()}
-      rail.innerHTML=visible.slice(0,150).map(p=>`<button class="map-result">${icon(all[p.cat][1],17)}<div>${esc(p.name)}<small>${Math.round(p.xyz[0])}, ${Math.round(p.xyz[2])}</small></div>${p.done?icon('circle-check',15):''}</button>`).join('')+(visible.length>150?t('<p>请缩小搜索范围以查看更多结果</p>','<p>Narrow your search for more results.</p>'):visible.length===0?t('<p>没有符合条件的标记</p>','<p>No matching markers.</p>'):'')
+      rail.innerHTML=visible.slice(0,150).map(p=>`<button class="map-result">${icon(all[p.cat][1],17)}<div>${esc(p.name)}<small>${isBoss(p)?esc(p.subtype||t('复战','Rematch'))+' · ':''}${Math.round(p.xyz[0])}, ${Math.round(p.xyz[2])}</small></div>${p.done?icon('circle-check',15):''}</button>`).join('')+(visible.length>150?t('<p>请缩小搜索范围以查看更多结果</p>','<p>Narrow your search for more results.</p>'):visible.length===0?t('<p>没有符合条件的标记</p>','<p>No matching markers.</p>'):'')
       rail.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>focus(visible[i]))
     }else{
       stats.innerHTML=`<span>${t('标记图层','Marker layers')}</span><button class="ghost">${view.active.size===categories.length?t('全部隐藏','Hide all'):t('全部显示','Show all')}</button>`
       $('button',stats).onclick=()=>{view.active=view.active.size===categories.length?new Set():new Set(categories.keys());updateList();redraw()}
-      rail.innerHTML=categories.map(([label,sym,color],i)=>`<button class="map-cat ${view.active.has(i)?'active':''}" aria-pressed="${view.active.has(i)}" style="--cat:${color}" title="${label} · ${n(counts[i][1])} ${t('个标记','markers')}"><span class="cat-ic">${icon(sym,18)}</span><span>${label}</span><small>${i===13?counts[i][1]:n(counts[i][0])+' / '+n(counts[i][1])}</small><i>${icon('check',12)}</i></button>`).join('')
+      rail.innerHTML=categories.map(([label,sym,color],i)=>`<button class="map-cat ${view.active.has(i)?'active':''}" aria-pressed="${view.active.has(i)}" style="--cat:${color}" title="${label} · ${n(counts[i][1])} ${t('个标记','markers')}"><span class="cat-ic">${icon(sym,18)}</span><span>${label}</span><small>${i===pinCat||categories[i][3][0]===encounterGroup?counts[i][1]:n(counts[i][0])+' / '+n(counts[i][1])}</small><i>${icon('check',12)}</i></button>`).join('')
       rail.querySelectorAll('button').forEach((b,i)=>{
         b.hidden=view.dlcOnly&&!counts[i][1]
         b.onclick=()=>{if(view.active.has(i))view.active.delete(i);else view.active.add(i);updateList();redraw()}
@@ -290,13 +325,13 @@ export async function atlas(root){
     const hot=isChosen||p.id===over
     const count=members.length
     const color=all[p.cat][2]
-    const r=hot?18:p.cat>=14?16:count>1?15:13
+    const r=hot?18:p.cat>=playerCat?16:count>1?15:13
     ctx.save();ctx.translate(x,y)
     ctx.shadowColor='#030608af';ctx.shadowBlur=6;ctx.shadowOffsetY=2
     if(hot){ctx.beginPath();ctx.arc(0,0,r+4,0,7);ctx.strokeStyle='#fff3c6';ctx.lineWidth=1.5;ctx.stroke()}
     ctx.beginPath();ctx.arc(0,0,r,0,7)
     ctx.fillStyle=p.id==='me'?'#a3382a':hot?'#312e25':'#141e22f2';ctx.fill()
-    ctx.shadowColor='transparent';ctx.lineWidth=p.cat>=14?2:1.5;ctx.strokeStyle=color;ctx.stroke()
+    ctx.shadowColor='transparent';ctx.lineWidth=p.cat>=playerCat?2:1.5;ctx.strokeStyle=color;ctx.stroke()
     if(count>1){
       ctx.font='bold 12px Segoe UI';ctx.fillStyle='#fff3d0';ctx.fillText(count,0,0)
     }else{
@@ -317,7 +352,7 @@ export async function atlas(root){
     const u=(x-x0)/size,v=(y-y0)/size
     if(u<0||v<0||u>=1||v>=1)return null
     const h=data.heights[Math.floor(v*1024)*1024+Math.floor(u*1024)]
-    const p=pos([u*WORLD+WEST,h===-32768?null:h,NORTH-v*WORLD],16,'point',t('地图选点','Selected Point'))
+    const p=pos([u*WORLD+WEST,h===-32768?null:h,NORTH-v*WORLD],pointCat,'point',t('地图选点','Selected Point'))
     return p
   }
   function hitAt(x,y){return hits.findLast(h=>(x-h.x)**2+(y-h.y)**2<=17**2)}
@@ -331,23 +366,23 @@ export async function atlas(root){
     }
     const [label,symbol,color]=all[p.cat]
     const [x,y,z]=p.xyz
-    const travel=p.group===21,unknown=travel&&!p.key,plain=p.cat>=13
-    const status=taken.has(p.id)?t('已完成','Completed'):p.done?t('已发现','Discovered'):t('未发现','Undiscovered')
-    const subtitle=plain?(p.cat===13?t('仅保存在本机','Saved locally'):p.cat===14?t('当前存档 · 玩家坐标','Current save · Player coordinates'):t('世界坐标','World coordinates')):label+' · '+status+(p.dlc?' · DLC':'')
-    const canForget=p.key||p.group!==22&&!taken.has(p.id)
-    const activeLabel=travel?t('激活传送知识','Unlock fast travel'):p.group===22?t('发现并完成挑战','Discover and complete challenge'):p.key?t('习得地点知识','Learn location knowledge'):t('标记为已发现','Mark as discovered')
+    const travel=p.group===21,unknown=travel&&!p.key,plain=p.group===-1,boss=isBoss(p)
+    const status=statusOf(p)
+    const subtitle=plain?(p.cat===pinCat?t('仅保存在本机','Saved locally'):p.cat===playerCat?t('当前存档 · 玩家坐标','Current save · Player coordinates'):t('世界坐标','World coordinates')):label+' · '+status+(p.dlc?' · DLC':'')
+    const canForget=isWaypoint(p)||p.key||!taken.has(p.id)
+    const activeLabel=travel?t('激活阿比斯痕迹','Activate Nexus'):p.group===22?t('激活标石并完成挑战','Activate Cresset and complete challenge'):p.key?t('习得地点知识','Learn location knowledge'):t('标记为已发现','Mark as discovered')
     box.innerHTML=`<div class="point-head" style="--poi:${color}"><span>${icon(symbol,22)}</span><div><h3>${esc(p.name)}</h3><small>${subtitle}</small></div><button class="ghost close-detail">${icon('x',16)}</button></div>
     ${!plain?`<p title="${esc(p.id)}">${esc(p.key?t('知识 #','Knowledge #')+p.key:p.code)}</p>`:''}
     <div class="xyz">${['X','Y','Z'].map((axis,i)=>`<label>${axis}<input type="number" step="any" aria-label="${axis} ${t('坐标','coordinate')}" value="${p.xyz[i]==null?'':Number(p.xyz[i].toFixed(3))}"></label>`).join('')}</div>
     <div class="ground-line"><label><input type="checkbox" checked id="snap-y">${t('自动贴地','Snap to ground')}</label>
       <button class="ghost" id="preview-point">${icon('crosshair',15)}${t('预览位置','Preview position')}</button></div>
     <p class="ground-hint" role="status"></p>
-    <button id="move-player" class="primary" disabled>${icon('navigation',16)}${p.cat===14?t('应用玩家位置','Apply position'):t('设为玩家位置','Move player here')}</button>
+    <button id="move-player" class="primary" disabled>${icon('navigation',16)}${p.cat===playerCat?t('应用玩家位置','Apply position'):t('设为玩家位置','Move player here')}</button>
     ${save.canMovePlayer?'':t('<p>仅支持编辑帕卫尔主世界的玩家位置。</p>','<p>You can move the player only in the open world of Pywel.</p>')}
-    ${!plain?unknown?t('<p>未匹配传送知识，仅供定位。</p>','<p>No matching fast travel knowledge. Use this marker for navigation only.</p>'):!p.done||canForget?`<button id="discover" class="${!p.done?'primary':''}">${icon(p.done?'eye-off':'map-pin-check',16)}${p.done?(p.key?t('遗忘地点知识','Forget location knowledge'):t('移除发现记录','Remove discovery')):activeLabel}</button>`:'':''}
-    ${p.group===18?t('<p>发现图标不会领取宝箱奖励。</p>','<p>Discovering a chest does not collect its rewards.</p>'):travel&&!unknown?t('<p>传送知识与场景发现记录分别保存。</p>','<p>Fast travel knowledge and location discovery are saved separately.</p>'):''}
+    ${p.group===encounterGroup?`<p>${t('此处为战斗场景的参考位置。首领是否出现取决于任务和世界状态。','This marker locates a combat scene. The boss may only appear during specific quests or world states.')}<br>${t('出场角色','Actor')} #${p.actor}</p>`:boss?`<p>${t("标记为首领复战地点，勾号表示已习得对应知识。首领实时位置和战斗状态不在此显示。","Rematch location. A check means you have the associated knowledge. Live positions and combat state are unavailable.")}</p>`:!plain?unknown?t('<p>未匹配传送知识，仅供定位。</p>','<p>No matching fast travel knowledge. Use this marker for navigation only.</p>'):!p.done||canForget?`<button id="discover" class="${!p.done?'primary':''}">${icon(p.done?'eye-off':'map-pin-check',16)}${p.done?isWaypoint(p)?t('禁用传送点','Disable waypoint'):(p.key?t('遗忘地点知识','Forget location knowledge'):t('移除发现记录','Remove discovery')):activeLabel}</button>`:'':''}
+    ${p.group===18?t('<p>发现图标不会领取宝箱奖励。</p>','<p>Discovering a chest does not collect its rewards.</p>'):travel&&!unknown?t('<p>同时更新传送知识和场景发现记录。</p>','<p>Updates both fast travel knowledge and the scene record.</p>'):''}
     <div class="two"><button id="destination" title="${t('设置游戏内导航目标','Set the in-game navigation target')}">${icon('flag',15)}${t('设为目的地','Set destination')}</button>
-    <button id="note">${icon(p.cat===13?'trash-2':'pin',15)}${p.cat===13?t('移除标注','Remove pin'):t('本地标注','Add pin')}</button></div>
+    <button id="note">${icon(p.cat===pinCat?'trash-2':'pin',15)}${p.cat===pinCat?t('移除标注','Remove pin'):t('本地标注','Add pin')}</button></div>
     <div class="fog-zone"><label>${t('范围模式','Area controls')}<select id="radius">${[50,100,250,500].map(r=>`<option value="${r}" ${view.radius===r?'selected':''}>${t('半径','Radius')} ${r} m</option>`).join('')}</select></label>
     ${fog?`<div class="two"><button id="clearFog">${icon('sun',15)}${t('揭开迷雾','Clear fog')}</button><button id="addFog">${icon('cloud-fog',15)}${t('恢复迷雾','Restore fog')}</button></div>`:''}
     <div class="range-travel"><div>${t('范围内的传送点','Waypoints in range')}</div>
@@ -364,12 +399,19 @@ export async function atlas(root){
       siteInfo(panel,p.key)
     }
     if(el('#discover'))el('#discover').onclick=async()=>{
+      if(isWaypoint(p)){
+        const label=p.done?t('禁用传送点','Disable waypoint'):activeLabel
+        const warning=travel?t('同时清除传送知识和场景发现记录。','Remove both fast travel knowledge and scene discovery.'):
+          p.done?t('移除场景发现记录，保留已完成的挑战。','Remove the discovery record and preserve completed challenges.'):
+          t('同时完成标石对应的挑战，可能影响任务进度。','This completes the linked Cresset challenge and may affect quest progress.')
+        if((p.done||!travel)&&!await confirmBox(label,warning,t('继续','Continue')))return
+        return change('waypoint',{group:p.group,scene:p.scene,key:p.key,action:p.done?'disable':'enable'},label+' · '+p.name)
+      }
       if(p.done){
         if(!await confirmBox(t('移除探索记录','Remove discovery'),p.name+t(' 的'+(p.key?'知识和学习来源将被清除。':'发现记录会被移除。')+'已经触发的任务和奖励不会自动回退。',
           (p.key?' will lose its knowledge and learning sources.':' will be marked undiscovered.')+' This will not undo triggered quests or rewards.'),t('移除','Remove')))return
         await change(p.key?'forgetMap':'unmark',p.key?{key:p.key}:{scene:p.scene},t('移除探索 · ','Remove discovery · ')+p.name)
       }else{
-        if(p.group===22&&!await confirmBox(t('发现阿比斯标石','Discover Abyss Cresset'),t('此操作会尝试完成标石对应的挑战，可能影响任务进度。','This will also try to complete the Cresset challenge and may affect quest progress.'),t('继续','Continue')))return
         await change('marker',{group:p.group,key:p.key,scene:p.scene},activeLabel+' · '+p.name)
       }
     }
@@ -390,7 +432,7 @@ export async function atlas(root){
       hint.classList.toggle('warning',warning)
       const ready=fields.every(i=>Number.isFinite(i.valueAsNumber))
       dest.disabled=!ready
-      note.disabled=p.cat!==13&&!ready
+      note.disabled=p.cat!==pinCat&&!ready
       move.disabled=!save.canMovePlayer||!snap.checked||!ready||keepSaved
     }
     function sample(delay=0){
@@ -402,7 +444,7 @@ export async function atlas(root){
       preview=edited&&inside?px(x,z):null
       redraw()
       alt.readOnly=snap.checked
-      keepSaved=p.cat===14&&!edited
+      keepSaved=p.cat===playerCat&&!edited
       if(!snap.checked){
         statusLine(t('手动 Y 仅用于导航和标注。移动玩家需开启自动贴地。','Manual Y is for navigation and pins only. Enable ground snapping to move the player.'))
         return
@@ -421,7 +463,7 @@ export async function atlas(root){
           if(seq!==request||!alt.isConnected)return
           alt.value=fmt(result.y)
           relief=result.relief
-          const difference=p.cat!==16&&!edited&&y!=null&&Math.abs(y-result.y)>3
+          const difference=p.cat!==pointCat&&!edited&&y!=null&&Math.abs(y-result.y)>3
           if(relief>2)statusLine(t(`附近地形高差 ${relief.toFixed(1)} 米，建议另选平地。`,`The ground varies by ${relief.toFixed(1)} m nearby. Choose a flatter spot.`),true)
           else if(difference)statusLine(t(`标记原始 Y 为 ${fmt(y)}，落点已调整到地表。`,`Snapped to ground level. The original marker height was Y = ${fmt(y)}.`),true)
           else statusLine(t('Y 已贴合地表，不含桥面、建筑楼层或洞穴。','Y is set to ground level. Bridges, floors and caves are excluded.'))
@@ -451,12 +493,12 @@ export async function atlas(root){
     dest.onclick=()=>change('destination',snap.checked&&!keepSaved?horizontal():{xyz:getCoords()},t('设置目的地 · ','Set destination · ')+p.name)
     sample()
     note.onclick=async()=>{
-      if(p.cat===13){
+      if(p.cat===pinCat){
         pins=pins.filter(m=>m.id!==p.id)
         localStorage.setItem(storage,JSON.stringify(pins));updateList();close()
       }else await addPin({...p,xyz:getCoords()})
     }
-    const nearby=records.filter(r=>r.group===21||r.group===22)
+    const nearby=records.filter(isWaypoint)
     const insideRange=()=>nearby.filter(r=>(r.xyz[0]-x)**2+(r.xyz[2]-z)**2<=view.radius**2)
     function syncRange(){
       const covered=insideRange()
@@ -466,7 +508,7 @@ export async function atlas(root){
         $('small',el('#range-'+key).parentElement).textContent=rows.filter(r=>r.done).length+' / '+rows.length+t(' 已启用',' enabled')
       }
       const skipped=covered.filter(r=>r.group===21&&!r.key).length
-      el('#travel-hint').textContent=t('包含范围内隐藏的点位，不改变迷雾。','All covered waypoints count, including hidden markers. Fog is unaffected.')+(skipped&&view.traces?t(`跳过 ${skipped} 处未匹配的痕迹。`,` Skipped ${skipped} unmatched Nexus markers.`):'')+(view.stones?t('标石仅修改发现记录，保留挑战进度。',' For Cressets, only discovery changes. Challenge progress is preserved.'):'')
+      el('#travel-hint').textContent=t('包含范围内隐藏的点位，不改变迷雾。','All covered waypoints count, including hidden markers. Fog is unaffected.')+(skipped&&view.traces?t(`跳过 ${skipped} 处未匹配的痕迹。`,` Skipped ${skipped} unmatched Nexus markers.`):'')+(view.stones?t('启用标石将完成对应挑战，禁用会保留挑战进度。',' Enabling Cressets completes their challenges. Disabling keeps challenge progress.'):'')
       for(const b of box.querySelectorAll('[data-travel]')){
         const action=b.dataset.travel
         const affected=relevant.filter(r=>action==='invert'||r.done===(action==='disable'))
@@ -475,7 +517,7 @@ export async function atlas(root){
           const up=affected.filter(r=>!r.done).length,down=affected.length-up
           const kinds=[view.traces?t('阿比斯痕迹','Abyss Nexuses'):'',view.stones?t('阿比斯标石','Abyss Cressets'):''].filter(Boolean).join(t('、',', '))
           const label=`${b.textContent}${t('',' ')}${kinds} · ${view.radius} m`
-          if(!await confirmBox(label,t(`启用 ${up} 处，禁用 ${down} 处。迷雾和挑战进度保持不变。`,`Enable ${up} and disable ${down} waypoints. Fog and challenge progress will stay unchanged.`),t('确认应用','Apply')))return
+          if(!await confirmBox(label,t(`启用 ${up} 处，禁用 ${down} 处。迷雾保持不变。`,`Enable ${up} and disable ${down} waypoints. Fog stays unchanged.`)+(affected.some(r=>r.group===22&&!r.done)?t('启用标石会完成关联挑战。',' Enabling Cressets completes their linked challenges.'):''),t('确认应用','Apply')))return
           await change('rangeTravel',{x,z,radius:view.radius,traces:view.traces,stones:view.stones,action},label)
         }
       }
@@ -491,7 +533,7 @@ export async function atlas(root){
     redraw()
   }
   async function addPin(p){
-    const title=p.cat===16?t('标注 ','Pin ')+(pins.length+1):p.name
+    const title=p.cat===pointCat?t('标注 ','Pin ')+(pins.length+1):p.name
     const answer=dialog(t('添加标注','Add pin'),`<p>${t('本地标注仅在编辑器中显示，按存档槽分别保存。','Pins are visible only in this editor. Each save slot has its own pins.')}</p><input maxlength="40" class="field" placeholder="${t('标注名称','Pin name')}" value="${esc(title)}">`,[['',t('取消','Cancel')],['add',t('添加','Add'),'primary']],'pin')
     $('#modal .field').select()
     if(await answer!=='add')return
@@ -499,7 +541,7 @@ export async function atlas(root){
     if(!name)return toast(t('请输入标注名称','Enter a pin name.'))
     pins.push({id:crypto.randomUUID(),name,xyz:p.xyz})
     localStorage.setItem(storage,JSON.stringify(pins))
-    view.active.add(13);view.search=search.value=''
+    view.active.add(pinCat);view.search=search.value=''
     updateList();detail(local.at(-1))
   }
   function choose(value){
@@ -519,7 +561,7 @@ export async function atlas(root){
       moveTo(avg('u'),avg('v'),view.zoom*2);box.hidden=true;view.focus=null;tip.hidden=true
     }else{
       close();box.hidden=false
-      box.innerHTML=`<div class="point-head"><h3>${t('附近标记','Nearby markers')}</h3><button class="ghost close-detail">${icon('x')}</button></div>`+hit.members.map(p=>`<button class="map-result">${icon(all[p.cat][1],16)}${esc(p.name)} · Y ${Math.round(p.xyz[1])}</button>`).join('')
+      box.innerHTML=`<div class="point-head"><h3>${t('附近标记','Nearby markers')}</h3><button class="ghost close-detail">${icon('x')}</button></div>`+hit.members.map(p=>`<button class="map-result">${icon(all[p.cat][1],16)}${esc(p.name)}${isBoss(p)?' · '+esc(p.subtype||t('复战','Rematch')):''} · Y ${Math.round(p.xyz[1])}</button>`).join('')
       $('.close-detail',box).onclick=close
       box.querySelectorAll('.map-result').forEach((b,i)=>b.onclick=()=>detail(hit.members[i]))
     }
@@ -544,7 +586,7 @@ export async function atlas(root){
     if(hit?.id!==over){over=hit?.id;redraw()}
     tip.hidden=!hit
     if(hit){
-      tip.textContent=h.members.length>1?h.members.length+t(' 个标记 · 点击展开',' markers · Click to expand'):hit.name+(hit.cat<13?(hit.done?t(' · 已发现',' · Discovered'):t(' · 未发现',' · Undiscovered')):'')
+      tip.textContent=h.members.length>1?h.members.length+t(' 个标记 · 点击展开',' markers · Click to expand'):hit.name+(hit.group!==-1?' · '+statusOf(hit):'')
       tip.style.left=clamp(x+18,8,width-tip.offsetWidth-8)+'px'
       tip.style.top=clamp(y-36,8,height-tip.offsetHeight-8)+'px'
     }
@@ -575,7 +617,7 @@ export async function atlas(root){
     el('#dlc-only').onchange=e=>{view.dlcOnly=e.target.checked;close();updateList();redraw()}
     el('#ocean-view').onclick=()=>{
       close()
-      view.active.add(10)
+      view.active.add(categories.findIndex(v=>v[3].includes(1)))
       view.search=search.value=''
       updateList()
       moveTo(...px(-4400,-11100),Math.min(1.85,1.08*width/Math.min(width,height)))
@@ -609,7 +651,7 @@ export async function atlas(root){
   else if(view.focus){
     const p=[...allPoints(),...extras].find(v=>v.id===view.focus.id)
     if(p?.id==='me')focus(p)
-    else if(p||view.focus.cat===16)detail(p||view.focus);else close()
+    else if(p||view.focus.cat===pointCat)detail(p||view.focus);else close()
   }
   const onKey=e=>{if(!studio&&root.isConnected&&!$('#modal').open&&e.key==='Escape'){close();choose(false)}}
   document.addEventListener('keydown',onKey)

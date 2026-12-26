@@ -4,7 +4,7 @@ using Pywel;
 
 internal static class MercenaryTests
 {
-    sealed record Look(int slot, uint[] choices, JsonElement[] owned);
+    sealed record Look(int slot, uint[] choices, JsonElement[] owned, uint[] crossChoices, JsonElement[] crossOwned, bool crossWorn);
     sealed record Level(uint level, uint exp, uint[] skills);
     sealed record Member(uint key, string number, bool readOnly, bool removable, string? blocked, uint[] skills, Level[] levels, Look[] slots);
     sealed record ListData(Member[] members, uint[] recruits, int count, int limit);
@@ -61,6 +61,14 @@ internal static class MercenaryTests
         foreach (var m in data.members)
         {
             Check(m.removable == (m.blocked == null), "dismissal status");
+            foreach (var l in m.slots)
+            {
+                Check(!l.choices.Intersect(l.crossChoices).Any() &&
+                    !l.owned.Concat(l.crossOwned).GroupBy(i => i.GetProperty("number").GetString()).Any(g => g.Count() != 1),
+                    "duplicate outfit candidates");
+                Check(!l.crossChoices.Any(DlcContent.Shared.Items.Contains) &&
+                    !l.crossOwned.Any(i => DlcContent.Shared.Items.Contains(i.GetProperty("key").GetUInt32())), "DLC look in base mode");
+            }
             if (!m.readOnly)
                 Check(m.levels.Length == 5 && m.skills.SequenceEqual(baseLevels[m.key].SelectMany(l => l.skills)), "base work skill order");
             if (CompanionTypes.Shared.ShopStaff(m.key))
@@ -144,6 +152,58 @@ internal static class MercenaryTests
             Check(RoundTrip().OutfitOf(c).All(g => g.Item == null), "clear all appearances");
             Change(new { }, "undo");
             Check(Doc().BlobSha256 == both, "undo reset as one action");
+
+            // This armor has a model for another tribe. It is still armor, never headgear or a cloak.
+            const uint otherArmor = 1001532;
+            Look Body() => Read().members.Single(m => m.number == fighter.number).slots.Single(l => l.slot == 4);
+            object CrossEdit(int slot, uint item, string source = "") =>
+                new { action = "outfit", fighter.key, fighter.number, slot, previous = Current(slot), item, source, crossHero = true };
+            var native = Body();
+            Check(!native.crossWorn && native.choices.Contains(armor) && !native.choices.Contains(otherArmor) &&
+                native.crossChoices.Contains(otherArmor), "separate cross-character choices");
+            Reject(LookEdit(4, otherArmor));
+            Reject(new { action = "outfit", fighter.key, fighter.number, slot = 4, previous = armor, item = otherArmor, source = "", crossHero = "true" });
+            Reject(CrossEdit(3, otherArmor));
+            Reject(CrossEdit(15, otherArmor));
+            Reject(CrossEdit(4, 1004500)); // DLC armor
+            Reject(CrossEdit(4, otherArmor, serial.ToString()));
+            var cross = CrossEdit(4, otherArmor);
+            Change(cross);
+            Check(RoundTrip().OutfitOf(c).Single(g => g.Number == 4).Item is { Key: otherArmor, Number: ulong.MaxValue } &&
+                Body().crossWorn && Current(3) == head, "cross-character catalog look");
+            Reject(cross); // stale previous appearance
+            Change(LookEdit(4, 0));
+            Check(Current(4) == 0 && !Body().crossWorn && Current(3) == head, "clear cross-character look without opt-in");
+            Change(new { }, "undo");
+            Check(Current(4) == otherArmor && Body().crossWorn, "undo clear cross-character look");
+            Change(new { }, "undo");
+            Check(Doc().BlobSha256 == both, "undo cross-character look");
+
+            ulong otherSerial = Doc().GeneratedNumber()!.Value + 1;
+            Change(new { key = otherArmor, value = 1, bag = 8, attributes = new { enchant = 2, unlocked = 2, gems = new uint[] { gem, 0 } } }, "add");
+            var source = Body().crossOwned.Single(i => i.GetProperty("number").GetString() == otherSerial.ToString());
+            var stored = Doc().Items[source.GetProperty("index").GetInt32()];
+            Check(stored.Number == otherSerial && stored.Key == otherArmor && stored.Bag == 8 &&
+                !source.GetProperty("equipped").GetBoolean(), "cross-character storage source");
+            Reject(LookEdit(4, otherArmor, otherSerial.ToString()));
+            Reject(CrossEdit(3, otherArmor, otherSerial.ToString()));
+            int index = JsonSerializer.SerializeToElement(s.Summary()).GetProperty("history").GetArrayLength();
+            string beforeCopy = Doc().BlobSha256;
+            Change(CrossEdit(4, otherArmor, otherSerial.ToString()));
+            var copied = RoundTrip();
+            Check(copied.OutfitOf(c).Single(g => g.Number == 4).Item is { Key: otherArmor, Number: ulong.MaxValue, EnchantLevel: 2 } copyLook &&
+                copyLook.Sockets.Slots[0].Key == gem && copied.Items.Single(i => i.Number == otherSerial) is
+                    { Source: ItemSource.Inventory, Bag: 8, Key: otherArmor, EnchantLevel: 2 } originalArmor &&
+                originalArmor.Slot == stored.Slot && originalArmor.Sockets.Slots[0].Key == gem, "cross-character source copy and preservation");
+            Change(new { index, enabled = false }, "historyToggle");
+            Check(Doc().BlobSha256 == beforeCopy, "disable cross-character look");
+            Change(new { index, enabled = true }, "historyToggle");
+            Check(Doc().BlobSha256 == copied.BlobSha256, "restore cross-character look from history");
+            Change(new { action = "reset", fighter.key, fighter.number });
+            Check(RoundTrip().OutfitOf(c).All(g => g.Item == null), "reset cross-character and native looks together");
+            Change(new { }, "undo");
+            Check(Doc().BlobSha256 == copied.BlobSha256, "undo mixed appearance reset");
+            Console.WriteLine("PASS cross-character mercenary catalog, storage copies, restrictions and reset");
         }
 
         if (LocalAssets.Installed(home)?.HasDlc == true)
@@ -156,6 +216,20 @@ internal static class MercenaryTests
                 var dlc = Read();
                 foreach (var m in dlc.members.Where(m => !m.readOnly && m.levels.Length == 5))
                     Check(m.skills.SequenceEqual(CompanionTypes.Shared.Skills[m.key]), "DLC work skill order");
+                if (fighter != null)
+                {
+                    var c = roster.Single(c => c.Number.ToString() == fighter.number);
+                    var slot = dlc.members.Single(m => m.number == fighter.number).slots.Single(l => l.slot == 4);
+                    var previous = Doc().OutfitOf(c).Single(g => g.Number == 4).Item?.Key ?? 0;
+                    var item = slot.crossChoices.First(k => k != previous && DlcContent.Shared.Items.Contains(k));
+                    var baseline = Doc().BlobSha256;
+                    Reject(new { action = "outfit", fighter.key, fighter.number, slot = 4, previous, item, source = "" });
+                    Change(new { action = "outfit", fighter.key, fighter.number, slot = 4, previous, item, source = "", crossHero = true });
+                    Check(RoundTrip().OutfitOf(c).Single(g => g.Number == 4).Item?.Key == item, "DLC cross-character armor");
+                    Change(new { }, "undo");
+                    Check(Doc().BlobSha256 == baseline, "undo DLC cross-character armor");
+                    Console.WriteLine("PASS DLC cross-character mercenary outfit");
+                }
                 if (dlc.count < dlc.limit)
                 {
                     uint key = dlc.recruits.First(SaveDocument.IsGuestWorker);

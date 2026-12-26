@@ -47,11 +47,34 @@ internal static class LocalAssets
         catch (Exception ex) when (ex is IOException or JsonException or ArgumentException or UnauthorizedAccessException) { }
         return null;
     }
+    static bool SameGame(string home, Profile current) =>
+        Complete(home) && (!current.HasDlc || Complete(Root(home, true))) && File.Exists(Index(home)) &&
+        JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(Index(home))) == current;
+
+    static bool HasCatalogIndex(string home, bool checkImages=true)
+    {
+        var marker = Path.Combine(home, "catalog", "item-images", "version.txt");
+        return (!checkImages || File.Exists(marker) && File.ReadAllText(marker).Trim() == "4") &&
+            new FileInfo(Path.Combine(home, "catalog", "craft-manuals.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "play-guides.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "dye-groups.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "housing-objects.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "boss-encounters.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "boss-points.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "knowledge-details.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "knowledge-hidden.json")) is { Exists:true, Length:>0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "npc-relations.json")) is { Exists: true, Length: > 0 } &&
+            new FileInfo(Path.Combine(home, "catalog", "npc-outfits.json")) is { Exists: true, Length: > 0 };
+    }
+
     public static bool Ready(string home)
     {
         var current = Installed(home);
-        return current != null && Complete(home) && (!current.HasDlc || Complete(Root(home, true))) &&
-            JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(Index(home))) == current;
+        if (current == null || !SameGame(home, current)) return false;
+        // Source builds may use thumbnails alone. Both modes always need the
+        // action catalogs even if the portable generator is absent.
+        bool images=File.Exists(Path.Combine(home,"tools","Catalog.exe"));
+        return HasCatalogIndex(home,images) && (!current.HasDlc || HasCatalogIndex(Root(home, true),images));
     }
 
     public static bool UseDlc(string home, bool available) =>
@@ -69,8 +92,10 @@ internal static class LocalAssets
     {
         var profile = Profile.Inspect(game);
         if (profile.tables == 0) throw new FileNotFoundException("0008/0.pamt");
-        // A failed refresh must not leave a valid marker on mixed resources.
-        File.Delete(Index(home));
+        // A matching installation only needs a catalog refresh when upgrading
+        // from builds without multi-group search. Its existing maps and skill data stay valid.
+        bool catalogOnly = Installed(home) != null && SameGame(home, profile);
+        if (!catalogOnly) File.Delete(Index(home));
         var steps = new (string Tool, string Label, string Output)[]
         {
             ("Catalog", Lang.Pick("物品、装备属性与任务", "Items, equipment and quests"), "catalog"),
@@ -78,12 +103,14 @@ internal static class LocalAssets
             ("GroundTiles", Lang.Pick("世界地图与地形高度", "World map and terrain"), "world"),
             ("Nodes", Lang.Pick("地图标记与地区", "Map markers and regions"), "world")
         };
+        if (catalogOnly) steps = [("Catalog", Lang.Pick("角色好感度、知识与装备目录", "NPC relationships, knowledge and equipment"), "catalog")];
         int count = profile.HasDlc ? 2 : 1;
         for (int pass = 0; pass < count; pass++)
         for (int i = 0; i < steps.Length; i++)
         {
             var (tool, label, output) = steps[i];
             var target = Root(home, pass == 1);
+            if (catalogOnly && HasCatalogIndex(target)) continue;
             Directory.CreateDirectory(target);
             string mode = pass == 0 ? Lang.Pick("本体", "Base") : "DLC";
             status($"{mode} · {label}  ({pass * steps.Length + i + 1}/{count * steps.Length})");
@@ -106,7 +133,8 @@ internal static class LocalAssets
                 throw new InvalidDataException($"{label}（{tool}）\n{message[..Math.Min(600, message.Length)]}");
             }
         }
-        if (!Complete(home) || profile.HasDlc && !Complete(Root(home, true)) || profile != Profile.Inspect(game))
+        static bool Built(string path) => Complete(path) && HasCatalogIndex(path);
+        if (!Built(home) || profile.HasDlc && !Built(Root(home, true)) || profile != Profile.Inspect(game))
             throw new InvalidDataException(Lang.Pick("生成的资源不完整，或游戏在准备期间更新。", "Generated resources are incomplete or the game updated during setup."));
         File.WriteAllBytes(Index(home), JsonSerializer.SerializeToUtf8Bytes(profile));
     }

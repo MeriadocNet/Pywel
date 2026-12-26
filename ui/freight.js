@@ -1,5 +1,6 @@
 import { $, esc, icon, api, json, change, dialog, confirmBox, state, openTab } from './app.js'
 import { t, english, locale } from './i18n.js'
+import { confirmRisk, riskReason } from './item-risk.js'
 import { itemIndex, itemQuery } from './item-search.js'
 import { personName } from './companions.js'
 
@@ -163,10 +164,14 @@ export async function freight(root) {
         const input = $('input',detail)
         input.oninput = () => { $('form button',detail).disabled = !input.validity.valid || held && input.value===String(qty(r)) }
         input.oninput()
-        $('form',detail).onsubmit = e => {
+        $('form',detail).onsubmit = async e => {
           e.preventDefault()
-          if (!$('form button',detail).disabled) return save(held?'quantity':load?'load':'add',
-            {value:input.valueAsNumber,...(load?{bag:r.bag}:{})},submit+' × '+input.value)
+          if ($('form button',detail).disabled) return
+          const row = byKey.get(key), value = input.valueAsNumber
+          const extra = held ? value-Number(qty(r)) : value
+          if (!load && extra>0 && riskReason(row) && !await confirmRisk(row,name,extra,b.label)) return
+          return save(held?'quantity':load?'load':'add',
+            {value,...(load?{bag:r.bag}:{})},submit+' × '+value)
         }
       }
       if (targets.length) $('.ft-transfer button',detail).onclick = () => {

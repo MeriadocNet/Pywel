@@ -1,3 +1,4 @@
+import { brushWaypoints } from './map-markers.js'
 import { $, esc, icon, api, change, dialog, confirmBox, state, toast } from './app.js'
 import { WORLD,WEST,NORTH,blank,clamp,originalGrid,paint,stroke,maskRenderer,composite,previewCanvas,offsetX,offsetY } from './fog-grid.js'
 import { loadMaskSvg } from './mask-svg.js'
@@ -28,7 +29,7 @@ function contents(actions,presets,blendNames){
         <div class="fs-section"><label class="fs-check"><input type="checkbox" id="fs-nexus">${icon('waypoints',17)}${t('激活沿途传送点','Activate waypoints along strokes')}</label>
           <div class="fs-kinds"><label class="fs-check"><input type="checkbox" id="fs-traces" checked>${t('阿比斯痕迹','Abyss Nexuses')} <b></b></label>
             <label class="fs-check"><input type="checkbox" id="fs-stones">${t('阿比斯标石','Abyss Cressets')} <b></b></label></div>
-          <p>${t('只影响勾选后的笔迹。痕迹激活传送知识，标石启用发现记录，保留挑战与奖励进度。','Applies only to new strokes. Nexuses unlock fast travel. Cressets are marked discovered, preserving challenge and reward progress.')}</p>
+          <p>${t('只影响勾选后的笔迹。痕迹同时写入知识和场景，启用标石会完成关联挑战。','Applies only to new strokes. Nexuses update both knowledge and discovery. Cressets complete their linked challenges.')}</p>
           <div class="fs-line fs-travel"><span id="fs-route"></span><button class="ghost" id="fs-forget">${t('清空列表','Clear list')}</button></div>
         </div>
         <div class="fs-section fs-help"><div class="fs-label">${t('画布操作','Map controls')}</div>
@@ -78,8 +79,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
   const blendNames={union:t('并集','Union'),subtract:t('减去','Subtract'),intersect:t('交集','Intersect'),xor:t('排除重叠','Exclude overlap')}
   const verb=op=>actions.find(a=>a[0]===op)[1]+t('迷雾',' fog')
   const original=originalGrid(save.overlay,t), raster=maskRenderer(), renderPreview=previewCanvas()
-  const points=records.filter(p=>(p.group===21||p.group===22)&&p.u>=0&&p.u<1&&p.v>=0&&p.v<1)
-    .map(p=>({x:p.u*WORLD,y:p.v*WORLD,key:p.group===22?p.id:p.key,stone:p.group===22,done:p.done,id:p.id}))
+  const points=brushWaypoints(records,WORLD)
   const chosen=p=>el(p.stone?'stones':'traces').checked
   const split=set=>({travel:[...set].filter(k=>typeof k==='number'),stones:[...set].filter(k=>typeof k==='string')})
   const panel=document.createElement('aside'),bar=document.createElement('div')
@@ -260,7 +260,7 @@ export function openFogStudio({root,canvas,records,save,geometry,redraw,moveTo,o
     if(!added&&!removed&&!travel.length&&!stones.length)return
     const summary=t(`删除迷雾 ${fmt(removed)} 格，添加 ${fmt(added)} 格`,`Clear fog from ${fmt(removed)} cells and add fog to ${fmt(added)} cells`)
       +(travel.length?t(`，激活阿比斯痕迹 ${travel.length} 处`,`. Activate ${travel.length} Abyss Nexus sites`):'')
-      +(stones.length?t(`，发现阿比斯标石 ${stones.length} 处（不改挑战）`,`. Discover ${stones.length} Abyss Cresset sites (challenges unchanged)`):'')
+      +(stones.length?t(`，激活阿比斯标石 ${stones.length} 处并完成关联挑战`,`. Activate ${stones.length} Abyss Cressets and complete their challenges`):'')
     if(!await confirmBox(t('应用迷雾修改','Apply fog changes'),summary+t('。\n每笔画和每次合并的蒙版会分别暂存。应用后可在操作记录中单独取消或恢复。','.\nEach stroke and merged mask will be staged as a separate edit. Use History to disable or restore them individually.'),t('应用修改','Apply changes')))return
     loading=true;panel.inert=true;bar.inert=true;el('apply').disabled=true
     try{

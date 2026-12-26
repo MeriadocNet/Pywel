@@ -104,7 +104,7 @@ internal static class Fog
         ]);
     }
 
-    static MapEntry[] TravelEntries(JsonElement request)
+    static uint[] TravelEntries(JsonElement request)
     {
         if (!request.TryGetProperty("travel", out var keys) || keys.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException(Lang.Pick("传送点参数必须是编号数组。", "Fast travel points must be an array of IDs."));
@@ -115,13 +115,13 @@ internal static class Fog
             throw new InvalidDataException(Lang.Pick("当前目录中没有可用的传送点分组。", "No fast travel groups are available in this catalog."));
         var allowed = actions[TravelGroup].Keys.ToHashSet();
         if (count > allowed.Count) throw new InvalidDataException(Lang.Pick("传送点数量超过地图目录范围。", "The number of fast travel points exceeds the catalog limit."));
-        var entries = new MapEntry[count];
+        var entries = new uint[count];
         int i = 0;
         foreach (var item in keys.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Number || !item.TryGetUInt32(out uint key) || !allowed.Remove(key))
                 throw new InvalidDataException(Lang.Pick("传送点编号无效或重复，请重新选择范围。", "Invalid or duplicate fast travel ID. Select the area again."));
-            entries[i++] = new MapEntry(TravelGroup, Key: key);
+            entries[i++] = key;
         }
         return entries;
     }
@@ -151,7 +151,7 @@ internal static class Fog
     }
 
     /// <summary>Apply one brush stroke or SVG mask and any opted-in travel points as one undoable edit.</summary>
-    public static void Edit(SaveDocument doc, JsonElement request)
+    public static void Edit(SaveDocument doc, JsonElement request, string home)
     {
         var extent = Extent;
         int maskPitch = extent.MaskSide / 8;
@@ -196,14 +196,8 @@ internal static class Fog
             // document never reads a slot, writes a file or touches live history.
             if (ReferenceEquals(candidate, doc.blob)) candidate = (byte[])candidate.Clone();
             var staged = new SaveDocument("fog-preview", [], candidate);
-            if (travel.Length != 0)
-            {
-                var result = staged.ActivateMapEntries(travel);
-                if (travel.Any(p => result.Map.Knowledge.GetValueOrDefault(p.Key!.Value) < 1))
-                    throw new InvalidDataException(Lang.Pick("传送点解锁未通过回读校验。", "Fast travel activation failed verification."));
-                if (staged.IsDirty) changed.Add("KnowledgeSaveData");
-            }
-            if (stones.Length != 0) changed.AddRange(RangeTravel.ActivateStones(staged, stones));
+            RangeTravel.Set(staged, home, travel, stones, "enable");
+            changed.AddRange(staged.History.SelectMany(h => h.Changed).Distinct());
             if (staged.IsDirty) candidate = staged.blob;
         }
         if (changed.Count == 0) return;

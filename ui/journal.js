@@ -1,5 +1,6 @@
 import { $, esc, icon, api, json, change, confirmBox, raw, state, toast } from './app.js'
 import { t, english, locale } from './i18n.js'
+import { questTree } from './quest-tree.js'
 
 const typeName = kind => t({quest:'任务', mission:'目标', stage:'阶段'},{quest:'Quest',mission:'Objective',stage:'Stage'})[kind]
 const statusLabels = () => t(['未开始','等待中','进行中','已暂停','已关闭','已完成'],['Not started','Pending','In progress','Paused','Closed','Completed'])
@@ -14,7 +15,7 @@ const categories = () => [
 ]
 const pageSize = 60
 const initial = () => ({group:'all', key:null, query:'', status:'', saved:false, page:0, y:0})
-let view = initial(), history = [], source, generation = 0
+let treeMode = true, view = initial(), history = [], source, generation = 0
 const catalogs = new Map()
 const format = n => n.toLocaleString(locale())
 const kindOf = group => ['stage','dlcStages'].includes(group) ? 'stage' : ['mission','roots','dlcMissions'].includes(group) ? 'mission' : 'quest'
@@ -53,7 +54,7 @@ function indexCatalog(quests, missions, stages) {
 export async function journal(root) {
   const token = ++generation
   const path = state.doc.file.path
-  if (source !== path) { source = path; view = initial(); history = [] }
+  if (source !== path) { source = path; view = initial(); history = []; treeMode = true }
   const language=locale(), statuses=statusLabels(), groups=categories()
   const statusName = n => statuses[n] ?? t(`状态 ${n}`,`Status ${n}`)
   const tag = n => `<span class="jr-state jr-s${n}">${statusName(n)}</span>`
@@ -89,6 +90,17 @@ export async function journal(root) {
     all.dlcMissions=all.mission.filter(k=>dlcIds.mission.has(k))
     all.dlcStages=all.stage.filter(k=>dlcIds.stage.has(k))
   }
+  if(treeMode){
+    const [flows,knowledge]=await Promise.all([api('questFlows'),json('knowledge')])
+    if(generation!==token||language!==locale()||state.tab!=='journal')return
+    return questTree(root,{db,flows,knowledge,name,status,statusName,tag,dlcIds,qs,tracedQuest,
+      openList:(kind,key)=>{
+        if(generation!==token)return
+        treeMode=false
+        if(kind){history=[];view={...initial(),group:kind==='quest'?'all':kind,key}}
+        return journal(root)
+      }})
+  }
   const wrap = document.createElement('div')
   wrap.className = 'jr'
   root.replaceChildren(wrap)
@@ -102,6 +114,7 @@ export async function journal(root) {
   }
   wrap.innerHTML = `<aside class="jr-rail">
     <div class="jr-title">${icon('book-open',21)}${t('任务日志','Quest journal')}</div>
+    <button class="jr-tree-switch" data-cmd="tree">${icon('git-fork',16)}${t('返回任务树','Back to quest tree')}</button>
     <div class="jr-groups">${groupsHtml}</div>
     <div class="jr-links">${shortcut('mission',data.trace,t('当前追踪','Tracked objective'))}${shortcut('quest',data.last,t('最近完成的主线','Last main quest completed'))}</div>
   </aside>
@@ -249,6 +262,7 @@ export async function journal(root) {
     const btn=event.target.closest('button')
     if (!btn || busy || btn.disabled || generation!==token) return
     const {group,go,id,pick,cmd,recover:action}=btn.dataset
+    if(cmd==='tree'){treeMode=true;return journal(root)}
     if (group) { history=[]; view={...initial(),group,saved:view.saved}; render(); return }
     if (pick) {
       el('.jr-selected')?.classList.remove('jr-selected')

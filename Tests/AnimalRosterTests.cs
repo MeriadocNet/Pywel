@@ -62,6 +62,7 @@ internal static class AnimalRosterTests
             Console.WriteLine("SKIP animal roster: no supported companion list.");
             return;
         }
+        ExperimentalMountTests.Run(path, home, backupHome);
         Reject(new { action = "add", key = 4 });
         Reject(new { action = "add", key = 1001467 });
         foreach (var row in Read().GetProperty("owned").EnumerateArray().Where(o => o.Str("blocked") != ""))

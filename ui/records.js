@@ -1,5 +1,6 @@
 import {$,esc,icon,json,api,state,change,dialog,confirmBox,toast} from './app.js'
 import {t,locale} from './i18n.js'
+import {knowledgeTree} from './knowledge-tree.js'
 let loc={path:'',page:0,query:'',lobby:false}, fieldScroll=0
 export function pathTo(path,lobby=false){loc={path,lobby,page:0,query:''};fieldScroll=0}
 export const placeNames={
@@ -96,11 +97,12 @@ export async function fields(root){
 }
 
 const groupIcons={2:'user-round',8:'shield',6:'map',4:'bird',11:'skull',15:'horse',19:'compass',5:'sprout',9:'boxes',14:'hammer',7:'scroll-text',77:'sparkles',98:'book-open'}
-const library=()=>({group:'all',filter:'all',query:'',page:0,scroll:0,rail:0,dlcOnly:false})
+const library=()=>({mode:'tree',group:'all',filter:'all',query:'',page:0,scroll:0,rail:0,dlcOnly:false})
 let kb=library(),opened
 export async function knowledge(root){
   const [levels,names,tree]=await Promise.all([api('knowledge'),json('knowledge'),json('knowledge-groups')])
-  if(opened!==state.doc.file.path){kb=library();opened=state.doc.file.path}
+  const file=state.doc.file.path+'|'+state.config.dlc
+  if(opened!==file){kb=library();opened=file}
   const dlc=new Set(state.config.dlcKnowledge),limits=state.config.levels
   const include=k=>!!limits[k]&&(!kb.dlcOnly||dlc.has(k))
   const groups=Object.fromEntries(Object.entries(tree.groups)
@@ -117,9 +119,19 @@ export async function knowledge(root){
   const listFor=id=>id==='all'?all:id==='map'?auxiliary:groups[id].members
   const entry=(id,img)=>`<button data-group="${id}">${icon(img,17)}${esc(title(id))}<small>${totals(listFor(id))}</small></button>`
   const activeRoot=()=>groups[kb.group]?paths[groups[kb.group].members[0]]?.[0]:kb.group
+  if(state.knowledgeTarget)kb=library()
+  if(kb.mode==='tree'){
+    const {fromList}=kb
+    delete kb.fromList
+    return knowledgeTree(root,{tree,levels,names,groupIcons,edit,fromList,openList:options=>{
+      kb={...library(),mode:'list',...options}
+      return knowledge(root)
+    }})
+  }
   root.className='pane knowledge-page'
   root.innerHTML=`<aside><h2>${t('知识图鉴','Knowledge')}</h2><p>${t(`已习得 ${totals(all)} 项`,`Learned ${totals(all)}`)}</p>
     ${state.config.dlc?`<button class="content-filter" aria-pressed="${kb.dlcOnly}">${icon('waves',16)}${t('仅未知征途','DLC only')}</button>`:''}
+    <button data-knowledge-tree>${icon('git-fork',16)}${t('返回知识树','Back to tree')}</button>
     ${entry('all','book-open')}<hr>
     ${roots.map(id=>entry(id,groupIcons[id]||'book-open')).join('')}
     <hr>${entry('map','map-pin')}
@@ -137,7 +149,8 @@ export async function knowledge(root){
   const rows=$('.rows',root),query=$('input',root),sel=$('select',root),rail=$('aside',root)
   const bulk=$('.kb-batch',root)
   const toggle=$('.content-filter',rail)
-  if(toggle)toggle.onclick=()=>{kb={...library(),dlcOnly:!kb.dlcOnly};return knowledge(root)}
+  $('[data-knowledge-tree]',rail).onclick=()=>{kb={...library(),fromList:kb};return knowledge(root)}
+  if(toggle)toggle.onclick=()=>{kb={...library(),mode:'list',dlcOnly:!kb.dlcOnly};return knowledge(root)}
   const operations={
     learn:[t('批量习得','Learn all'),t('仅将未习得的知识设为 1 级，保留已习得的等级。','Set unlearned entries to level 1. Existing levels stay unchanged.')],
     max:[t('升至满级','Max all'),t('包含尚未习得的条目，每项知识分别提升到自己的等级上限。','Raise each entry to its own maximum level, including unlearned entries.')],
@@ -219,7 +232,9 @@ export async function knowledge(root){
     const name=names[key]||t('知识 #','Knowledge #')+key,max=limits[key],now=levels[key]||0
     if(!max){
       const action=now?t('遗忘','Forget'):t('发现','Discover')
-      if(extra.has(key)&&await confirmBox(action+t('地点知识',' location'),name+' · #'+key+t('\n仅修改对应知识，保留附近场景的发现记录。','\nThis only changes the matching knowledge entry. Nearby discovery records stay unchanged.'),action))
+      if(extra.has(key)&&await confirmBox(action+t('地点知识',' location'),name+' · #'+key+(extra.get(key)===21
+        ?t('\n同时修改阿比斯痕迹的知识和场景发现记录。','\nUpdates the knowledge and discovery record for this Abyss Nexus.')
+        :t('\n仅修改对应知识，保留附近场景的发现记录。','\nThis only changes the matching knowledge entry. Nearby discovery records stay unchanged.')),action))
         await change(now?'forgetMap':'marker',{group:extra.get(key),scene:'',key},action+' · '+name)
       return
     }

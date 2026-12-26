@@ -1,12 +1,17 @@
 import { $, esc, icon, api, json, change, dialog, confirmBox, state, openTab } from './app.js'
 import { t, english } from './i18n.js'
 import { itemIndex, itemQuery } from './item-search.js'
+import { riskLabel, riskReason } from './item-risk.js'
 import { gearSummary, customize } from './gear.js'
 import { abilityPanel, bindAbilities, bindWorker, chooseCompanion, personMatches, personName,
-  removal, removeCompanion, role, workerInfo } from './companions.js'
+  removal, removeCompanion, role, trialNotice, workerInfo } from './companions.js'
 
 let view = {}
 const mercenary = a => a.group === 'mercenary'
+const trialLabel = mode => mode === 'npc' ? t('NPC 试穿','NPC trial') : t('跨角色','Cross-character')
+const trialWarning = mode => mode === 'npc'
+  ? t('这件服装来自 NPC。游戏可能将其标为损坏或不可穿戴，没有可用的玩家模型。','This NPC piece may be marked as damaged or non-wearable, without a player model.')
+  : t('此装备不在该角色的适配名单中。','This item is outside the character’s supported gear list.')
 const identity = a => a.group + '/' + a.key + '/' + a.number
 const title = (name,entry) => name(entry.key) + (entry.enchantLevel ? ' +' + entry.enchantLevel : '')
 const container = bag => bag === 8 ? t('个人仓库','Personal Storage') : t('随身背包','Inventory')
@@ -14,7 +19,7 @@ const short = value => `<span class="eq-text" title="${esc(value)}">${esc(value)
 const count = a => a.slots.filter(s => s.item).length + ' / ' + a.slots.length
 const categories = () => [
   [t('可操作角色','Heroes'), 'swords', ['hero']],
-  [t('坐骑','Mounts'), 'shield', ['horse','special','dedicated']],
+  [t('坐骑','Mounts'), 'shield', ['horse','special','dedicated','experimental']],
   [t('宠物','Pets'), 'heart', ['pet']],
   [t('佣兵','Mercenaries'), 'user-round', ['mercenary']],
   [t('马车','Wagons'), 'boxes', ['wagon']],
@@ -136,7 +141,7 @@ export async function loadout(root) {
         ${add?`<button class="cp-add" data-add="${kind}" title="${action} ${heading}" aria-label="${action} ${heading}">${icon('plus',15)}${action}</button>`:''}</h3>` + (visible.length ? visible.map(a => {
         const level = a.stats?.find(s => s.id === 'level')?.value
         const same = counts.get(label(a)) > 1
-        const sub = [same && '…' + a.number.slice(-6), mercenary(a) ? role(a) : a.main ? (a.group === 'hero' ? t('主控','Active') : t('当前','Main')) : '',
+        const sub = [a.experimental && t('实验性','Experimental'),same && '…' + a.number.slice(-6), mercenary(a) ? role(a) : a.main ? (a.group === 'hero' ? t('主控','Active') : t('当前','Main')) : '',
           a.name ? base(a) : '',level && 'Lv. ' + level,a.dead ? t('已死亡','Dead') : ''].filter(Boolean)
         return `<button data-actor="${actors.indexOf(a)}" aria-pressed="${a===actor}" title="${esc(label(a))} ${esc(a.number)}">
           <span>${short(label(a))}<small>${esc(sub.join(' · ') || t('已装备 ','Equipped ') + count(a))}</small></span>
@@ -163,6 +168,7 @@ export async function loadout(root) {
       ${actor.slots.length?`<span>${worker ? t('外观','Looks') : t('已装备','Equipped')} <b>${count(actor)}</b></span>`:''}
       ${animal && !actor.readOnly ? `<button class="primary eq-edit">${icon('settings-2',16)}${t('编辑属性','Edit attributes')}</button>` : ''}
     </div>
+    ${actor.experimental ? `<p class="cp-trial">#${actor.key} · ${esc(trialNotice(actor.group==='experimental'))}</p>` : ''}
     ${record || reset || vehicle ? `<div class="cp-actions">
       ${record?.blocked ? `<small>${icon('lock',13)} ${esc(record.blocked)}</small>` : ''}
       ${vehicle ? `<button class="cp-cargo">${icon('boxes',15)}${t('管理货舱','Manage cargo')}</button>` : ''}
@@ -176,7 +182,7 @@ export async function loadout(root) {
     ${sections(actor).map(([heading,slots]) => `<h3>${heading}</h3><div class="eq-grid">${slots.map(s =>
       `<button data-slot="${s.slot}" aria-pressed="${s===slot}">
         <span class="eq-art ${s.item?'':'vacant'}">${s.item ? art(s.item.key) : icon(s.readOnly ? 'lock' : 'plus',18)}</span>
-        <span><small>${s.readOnly ? icon('lock',12) : ''}${esc(s.label)}${s.required && !s.readOnly?' *':''}</small>
+        <span><small>${s.readOnly ? icon('lock',12) : ''}${esc(s.label)}${s.required && !s.readOnly?' *':''}${s.npcWorn || s.crossWorn ? ' · '+trialLabel(s.npcWorn?'npc':'cross'):''}</small>
         ${short(s.item ? title(name,s.item) : t('未装备','Empty'))}</span>
       </button>`).join('')}</div>`).join('')}`
     if (vehicle) $('.cp-cargo',board).onclick = () => {
@@ -199,25 +205,30 @@ export async function loadout(root) {
   }
   async function equip(next) {
     const previous = slot.item
+    const mode = next && view.scope
+    const risks = mode ? [trialWarning(mode),t('可能无法显示、动作异常、被移除或无法读档。请先备份，保存至新槽位测试。','The model or animations may fail. The game may remove the item or reject the save. Back up and test in a new slot.')] : []
+    const flags = mode === 'npc' ? {npcTrial:true} : mode === 'cross' ? {crossHero:true} : {}
     if (mercenary(actor)) {
-      const title = next ? t('应用外观','Apply look') : t('移除外观','Clear look')
+      const title = mode ? t('跨角色应用外观','Apply cross-character look') : next ? t('应用外观','Apply look') : t('移除外观','Clear look')
       const note = [label(actor)+' · '+slot.label,next && name(next.key),
         next?.number ? t('复制该物品的外观及染色，原件保留。','Copy the look and dyes. The original stays in place.') :
-        next ? t('使用目录中的默认配色。','Use the default colors.') : ''].filter(Boolean)
+        next ? t('使用目录中的默认配色。','Use the default colors.') : '',...risks].filter(Boolean)
       if (await confirmBox(title,note.join('\n')))
-        await change('editMercenary',{action:'outfit',key:actor.key,number:actor.number,slot:slot.slot,
+        await change('editMercenary',{action:'outfit',key:actor.key,number:actor.number,slot:slot.slot,...flags,
           previous:previous?.key ?? 0,item:next?.key ?? 0,source:next?.number ?? ''},label(actor)+' · '+slot.label+' · '+title)
       return
     }
     const bag = next?.bag ?? view.bag
-    const action = !next ? t('卸下','Unequip') : next.number ? t('换装','Equip') : t('新建并装备','Create & equip')
+    const creationRisk = next && !next.number && byKey.has(next.key) && riskReason(byKey.get(next.key))
+    if (creationRisk) risks.push(creationRisk, t('请先备份，并保存至新槽位。','Back up your save and test in a new slot.'))
+    const action = mode ? trialLabel(mode) : !next ? t('卸下','Unequip') : next.number ? t('换装','Equip') : t('新建并装备','Create & equip')
     const note = [label(actor) + ' · ' + slot.label,
       (previous ? title(name,previous) : t('空栏','Empty')) + ' → ' + (next ? title(name,next) : t('空栏','Empty')),
       next?.number && t('取自','From ') + container(bag),
-      previous && t('原装备放回','Return previous item to ') + container(bag)]
-    if (!await confirmBox(action,note.filter(Boolean).join('\n'),action)) return
+      previous && t('原装备放回','Return previous item to ') + container(bag),...risks]
+    if (!await confirmBox(action,note.filter(Boolean).join('\n'),creationRisk || mode==='npc' ? riskLabel() : action)) return
     const data = {number:actor.number,key:actor.key,slot:slot.slot,previous:previous?.number ?? '',
-      item:next?.key ?? 0,source:next?.number ?? '',bag}
+      item:next?.key ?? 0,source:next?.number ?? '',bag,...flags}
     const text = `${label(actor)} · ${slot.label} · ${action} ${title(name,next || previous)}`
     if (actor.group === 'hero') await change('wear',data,text)
     else await change('editAnimal',{...data,action:'gear'},text)
@@ -235,11 +246,19 @@ export async function loadout(root) {
     const info = catalog[entry?.key] || {}
     const note = slot.note || (slot.readOnly ? t('当前装备受保护，仅供查看。','Protected equipment is view-only.') :
       slot.required ? t('必备栏位，只能替换。','Required slot. Replace only.') : '')
-    if (view.create === undefined) view.create = !slot.owned.length
+    const scopes = [
+      {id:'',name:t('适用装备','Compatible'),owned:slot.owned,choices:slot.choices},
+      {id:'cross',name:trialLabel('cross'),owned:slot.crossOwned,choices:slot.crossChoices},
+      {id:'npc',name:trialLabel('npc'),owned:slot.npcOwned,choices:slot.npcChoices}
+    ].filter(s=>!s.id || s.choices?.length || s.owned?.length)
+    const scope = scopes.find(s=>s.id===view.scope) || scopes[0]
+    view.scope = scope.id
+    if (view.create === undefined) view.create = !scope.owned.length
     panel.innerHTML = `<div class="eq-focus">
       <h3>${esc(slot.label)}${entry ? `<small>#${entry.key}</small>` : ''}</h3>
       <div class="eq-item"><span class="eq-art">${entry ? art(entry.key,38) : icon('shield',30)}</span>
         <b>${esc(entry ? title(name,entry) : t('未装备','Empty'))}</b></div>
+      ${slot.npcWorn || slot.crossWorn ? `<p class="eq-trial">${trialWarning(slot.npcWorn?'npc':'cross')}</p>` : ''}
       ${custom ? gearSummary(item,info,art,name) : ''}
       ${note ? `<p>${esc(note)}</p>` : ''}
       ${entry && !slot.readOnly ? `<div class="eq-return">
@@ -248,8 +267,9 @@ export async function loadout(root) {
         ${slot.required ? '' : `<button class="eq-off">${outfit?t('移除外观','Clear look'):t('卸下','Unequip')}</button>`}
       </div>` : ''}</div>
       ${slot.readOnly ? '' : `<div class="eq-filter">
-        <div class="eq-switch"><button data-create="0">${t('已持有','Owned')} · ${slot.owned.length}</button>
-          <button data-create="1">${outfit?t('目录','Catalog'):t('新建装备','Create')} · ${slot.choices.length}</button></div>
+        ${scopes.length>1 ? `<div class="eq-scopes">${scopes.map(s=>`<button data-scope="${s.id}" aria-pressed="${s===scope}">${s.name}</button>`).join('')}</div>` : ''}
+        <div class="eq-switch"><button data-create="0">${t('已持有','Owned')} · ${scope.owned.length}</button>
+          <button data-create="1">${outfit?t('目录','Catalog'):t('新建装备','Create')} · ${scope.choices.length}</button></div>
         <p></p>
         <label>${icon('search',15)}<input type="search" placeholder="${t('搜索适用装备名称或编号','Filter compatible gear by name or ID')}" value="${esc(view.q)}"></label>
       </div><div class="eq-options"></div>`}`
@@ -263,6 +283,13 @@ export async function loadout(root) {
     if (entry) {
       $('select',panel).onchange = e => {view.bag = Number(e.target.value)}
       if (!slot.required) $('.eq-off',panel).onclick = () => equip(null)
+    }
+    for (const b of panel.querySelectorAll('[data-scope]')) b.onclick = () => {
+      if (b.dataset.scope === view.scope) return
+      view.scope=b.dataset.scope
+      view.create=undefined
+      view.scrollList=0
+      drawPanel()
     }
     const options = $('.eq-options',panel)
     const search = $('.eq-filter input',panel)
@@ -278,7 +305,12 @@ export async function loadout(root) {
         $('.eq-return label span',panel).textContent = view.create ? t('旧件去向','Return to') : t('卸下至','Unequip to')
       }
       const matches = itemQuery(view.q || '')
-      const rows = (view.create ? slot.choices.map(key => ({key})) : slot.owned)
+      if (view.scope) {
+        const hint = $('.eq-filter p',panel)
+        hint.classList.add('eq-trial')
+        hint.textContent = trialWarning(view.scope)+' '+hint.textContent
+      }
+      const rows = (view.create ? scope.choices.map(key => ({key})) : scope.owned)
         .filter(row => matches(row,byKey.get(row.key)))
       options.innerHTML = rows.map((row,i) => `<button data-choice="${i}">
         <span class="eq-art">${art(row.key)}</span>
@@ -306,7 +338,7 @@ export async function loadout(root) {
     slot = a.slots.find(s => s.slot === n) || a.slots[0]
     if (view.actor !== identity(a)) view.scrollBoard = 0
     if (view.actor !== identity(a) || view.slot !== slot?.slot)
-      Object.assign(view,{actor:identity(a),slot:slot?.slot,create:undefined,q:'',scrollList:0})
+      Object.assign(view,{actor:identity(a),slot:slot?.slot,scope:'',create:undefined,q:'',scrollList:0})
     drawRoster()
     drawBoard()
     drawPanel()

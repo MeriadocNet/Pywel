@@ -99,10 +99,13 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         var metadata = SlotMetadata.Read(Current.Lobby);
         // Keep Undo reachable even if a structural edit clears the current field or bag.
         FieldClock? clock = null;
-        (decimal Used, int Total) space = (0,0), storage = (0,0);
+        (decimal Used, int Total) space = (0,0), storage = (0,0), pot = (0,0);
         decimal capacityMin = SaveDocument.InventorySlots;
         try { clock = Doc.ReadFieldTime(); } catch (InvalidDataException) { }
         try { space = Doc.BagSpace(); capacityMin = MinCapacity(Doc, space.Used); } catch (InvalidDataException) { }
+        catch (InvalidOperationException) { }
+        try { if (Doc.HasKukuPotBag) pot = Doc.BagSpace(SaveDocument.KukuPotBag); }
+        catch (InvalidDataException) { }
         catch (InvalidOperationException) { }
         try { if (Doc.HasPersonalStorage) storage = Doc.BagSpace(SaveDocument.StorageBag); }
         catch (InvalidDataException) { }
@@ -118,6 +121,9 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             blocks = Doc.Layout.Blocks.Count, types = Doc.Layout.Blocks.DistinctBy(b => b.Name).Count(),
             days = clock?.Days, time = clock?.TimeOfDay.ToString(@"hh\:mm"), used = space.Used, capacity = space.Total,
             capacityMin, capacityBase = SaveDocument.InventorySlots, capacityMax = SaveDocument.MaxInventorySlots,
+            hasQuestBag = Doc.HasQuestBag,
+            kukuPotAvailable = pot.Total > 0, kukuPotUsed = pot.Used, kukuPotCapacity = pot.Total,
+            kukuPotOwned = Doc.HasKukuPotItem,
             storageAvailable = storage.Total > 0, storageUsed = storage.Used, storageCapacity = storage.Total,
             character = metadata.Character, quest = metadata.Quest, mission = metadata.Mission,
             title = metadata.Title, gameDate = metadata.GameDate, canStamp = metadata.DatePath != null
@@ -172,7 +178,11 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             case "ground":
                 var surface = Surface(arg);
                 return new { y = surface.Y, relief = surface.Relief };
+            case "questFlows": return QuestFlow.List(Doc,home);
+            case "homes": return HomeEditor.Read(Doc,home,arg);
             case "journal": return Journal.Read(Doc);
+            case "relationships": return ReadRelationships(Doc);
+            case "progress": return ReadProgress(Doc, arg);
             case "dlcProgress": return DlcProgress.Read(Doc, arg);
             case "questPath": return Journal.PathFor(Doc, arg.Str("kind"), arg.Key());
             case "checkpoint":
@@ -187,12 +197,13 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     destination = Vector(Doc, Fields(Doc, "ContentsMiscSaveData").Named("_savedTraceSelfDestinationData")),
                     fog = map.Fog.Full, overlay = Fog.Overlay(Doc), seen = map.Discoveries.Keys,
                     taken = map.Discoveries.Where(p => p.Value.Completed == 1).Select(p => p.Key),
+                    activeTraces = RangeTravel.ActiveTraces(map,home), activeStones = RangeTravel.ActiveStones(map),
                     levels = map.Knowledge
                 };
             case "warehouses": return Warehouses.Read(Doc, home);
             case "vehicleCargo": return VehicleCargo.Read(Doc, home);
             case "equipment": return ReadEquipment(Doc);
-            case "animalRoster": return AnimalRoster.Read(Doc);
+            case "animalRoster": return AnimalRoster.Read(Doc, CharacterKeys);
             case "animalSkills": return AnimalSkills.Read(Doc, home);
             case "mercenaries": return Mercenaries.Read(Doc, home);
             case "animals": return Animals.Read(Doc, ItemsForMode().Keys, ItemsForMode());
@@ -210,6 +221,12 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                 uint equipment = arg.Key();
                 return ReadKeys("items").Where(k => ItemRules.CanInsert(equipment, k)).ToArray();
             case "knowledge": return Doc.ReadKnowledge();
+            case "hiddenKnowledge": return HiddenState();
+            case "knowledgeIndicators":
+            {
+                var levels=Doc.ReadKnowledge();
+                return Doc.ReadKnowledgeIndicators().Where(k=>levels.GetValueOrDefault(k)>0 && SaveDocument.VisibleJournalEntry(k)).ToArray();
+            }
             case "skills": return Skills.Read(Doc);
             case "research": return Research.Read(Doc, home);
             case "camp": return Camp.Read(Doc);
@@ -233,7 +250,8 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     dlcScenes = enabled ? MapAction.All.SelectMany(a => a.Scenes).Where(dlc.Scenes.Contains).Distinct().ToArray() : [],
                     addable = availableItems,
                     preorderItems = rewards.Where(p => p.Value == "preorder").Select(p => p.Key).ToArray(),
-                    rewards, itemAccess = catalog,
+                    kukuPotItems = catalog.Keys.Where(FitsKukuPot).Order().ToArray(),
+                    rewards, itemAccess = catalog, questItems = QuestItemKeys(), storyItems = storyItemKeys.Order().ToArray(),
                     archivedItems = ItemRules.ReferenceItems.Where(r => ItemRules.Visible(r.ItemKey) && !catalog.ContainsKey(r.ItemKey))
                         .ToDictionary(r => r.ItemKey, r => new { name = r.Name, en = r.Name, code = r.InternalName }),
                     customizable = catalog.Where(p => p.Value is "normal" or "experimental")
@@ -260,6 +278,9 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         return File.Exists(original) && File.Exists(expanded)
             ? ReadIds(expanded).Except(ReadIds(original)).ToArray() : [];
     }
+
+    HashSet<uint>? characterKeys;
+    IReadOnlySet<uint> CharacterKeys => characterKeys ??= ReadKeys("characters").ToHashSet();
 
     uint[] ReadKeys(string file) => ReadIds(Path.Combine(home, "catalog", file+".json"));
 
@@ -325,12 +346,14 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         {
             case "setField": Explorer.Set(d, a.Str("path"), a.Str("value")); break;
             case "setTree": Explorer.SetJson(d, a.Str("path"), a.Str("value")); break;
+            case "questFlow": QuestFlow.Complete(d,a,home); break;
+            case "editHome": HomeEditor.Edit(d,a,home); break;
             case "capacity": SetCapacity(d, a.GetProperty("value")); break;
             case "quantity": d.SetQuantity(Item(), a.Key("value")); break;
             case "editWarehouse": Warehouses.Edit(d, a, home); break;
             case "editCargo": VehicleCargo.Edit(d, a, home); break;
             case "wear": Wear(d, a); break;
-            case "rosterAnimal": AnimalRoster.Edit(d, a); break;
+            case "rosterAnimal": AnimalRoster.Edit(d, a, CharacterKeys); break;
             case "animalSkill": AnimalSkills.Edit(d, a, home); break;
             case "animalSkillGear": Animals.EditSkillGear(d, a, home, ItemsForMode().Keys); break;
             case "editMercenary": Mercenaries.Edit(d, a, home); break;
@@ -366,13 +389,17 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                 };
                 break;
             case "reveal": d.RevealMap(); break;
-            case "fogEdit": Fog.Edit(d, a); break;
+            case "fogEdit": Fog.Edit(d, a, home); break;
             case "rangeTravel": RangeTravel.Apply(d, a, home); break;
             case "skill": Skills.Apply(d, a); break;
             case "editResearch": Research.Apply(d, a, home); break;
             case "editCamp": Camp.Apply(d, a); break;
             case "editEstate": Estates.Apply(d, a); break;
             case "editDlcProgress": DlcProgress.Apply(d, a); break;
+            case "relationship": EditRelationship(d, a); break;
+            case "relationshipTopic": d.ReplaceTopic(a.Key(),a.Int("slot"),a.Key("previous"),a.Key("replacement")); break;
+            case "editProgress": EditProgress(d, a); break;
+            case "dyeGear": DyeGear(d, Item(), a); break;
             case "editRoyal": RoyalTrading.Apply(d, a, home); break;
             case "editStronghold": Strongholds.Apply(d, home, a); break;
             case "editRegion": RegionStats.Apply(d, a); break;
@@ -389,6 +416,11 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
             }
             case "skillBatch": Skills.Batch(d, a); break;
             case "knowledgeBatch": KnowledgeBatch(d, a); break;
+            case "knowledgeSelection": KnowledgeSelection(d, a); break;
+            case "knowledgeIndicators":
+                d.SetKnowledgeIndicators(ProgressKeys(a,KnowledgeCatalog.Shared.ItemPaths.Keys.Where(SaveDocument.VisibleJournalEntry)),
+                    a.GetProperty("unread").GetBoolean());
+                break;
             case "paint":
                 Fog.Paint(d, a.GetProperty("x").GetSingle(), a.GetProperty("z").GetSingle(), a.Int("radius"), a.GetProperty("reveal").GetBoolean());
                 break;
@@ -403,8 +435,21 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                 uint forgotten = a.Key();
                 if (!MapAction.All.Any(action => action.Mode != "icons" && action.Keys.Contains(forgotten)))
                     throw new InvalidOperationException(Lang.Pick("地图中找不到该地点。", "Location not found on the map."));
-                d.EditKnowledgeKeys([forgotten],KnowledgeAction.Unlearn,1);
+                if(MapAction.All[21].Keys.Contains(forgotten)) RangeTravel.Set(d,home,[forgotten],[],"disable");
+                else d.EditKnowledgeKeys([forgotten],KnowledgeAction.Unlearn,1);
                 break;
+            case "repairWaypoints":
+            {
+                var repairTraces = a.GetProperty("traces").Deserialize<uint[]>() ?? throw new InvalidDataException();
+                var repairStones = a.GetProperty("stones").Deserialize<string[]>() ?? throw new InvalidDataException();
+                var savedMap = d.ReadMap();
+                if(repairTraces.Any(k=>savedMap.Knowledge.GetValueOrDefault(k)==0) ||
+                    repairStones.Any(s=>!savedMap.Discoveries.ContainsKey(s))) throw new InvalidOperationException(
+                        Lang.Pick("传送点状态已变化，请刷新地图。","Waypoint state has changed. Refresh the map."));
+                RangeTravel.Set(d,home,repairTraces,repairStones,"enable");
+                break;
+            }
+            case "waypoint":
             case "marker":
                 int group = a.Int("group");
                 string scene = a.Str("scene");
@@ -414,9 +459,15 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                     if (!MapAction.All[group].Scenes.Contains(scene) || travel.GetValueOrDefault(scene) != a.Key())
                         throw new InvalidOperationException(Lang.Pick("该传送点与知识编号不匹配。", "The travel point and knowledge ID do not match."));
                 }
-                d.ActivateMapEntries([MapAction.All[group].Mode == "icons" ? new(group,Scene:scene) : new(group,Key:a.Key())]);
+                if(group is 21 or 22)
+                    RangeTravel.Set(d,home,group==21?[a.Key()]:[],group==22?[scene]:[],op=="marker"?"enable":a.Str("action"));
+                else if(op=="waypoint" || group<0 || group>=MapAction.All.Length) throw new InvalidDataException();
+                else d.ActivateMapEntries([MapAction.All[group].Mode == "icons" ? new(group,Scene:scene) : new(group,Key:a.Key())]);
                 break;
-            case "unmark": ForgetScene(d, a.Str("scene")); break;
+            case "unmark":
+                if(MapAction.All[22].Scenes.Contains(a.Str("scene"))) RangeTravel.Set(d,home,[],[a.Str("scene")],"disable");
+                else ForgetScene(d, a.Str("scene"));
+                break;
             case "player":
                 var playerPath = Player(d).Path ?? throw new InvalidOperationException(Lang.Pick("此存档没有可编辑的帕卫尔主世界玩家位置。", "This save has no editable player position in the Pywel overworld."));
                 WriteVector(d, playerPath, Surface(a).Xyz);

@@ -69,7 +69,7 @@ internal static class RewardGuard
     internal static async Task<byte[]> DownloadLoader()
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(90), MaxResponseContentBufferSize = 12 << 20 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Pywel/1.4.6");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Pywel/1.5.0");
         return ExtractLoader(await client.GetByteArrayAsync(Source));
     }
 
