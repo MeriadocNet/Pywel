@@ -21,8 +21,8 @@ export async function protectRewards(afterAdd) {
   }
   if (afterAdd && info.installed) return
   if (afterAdd && info.present) {
-    toast(t('特典物品已暂存。检测到插件文件，但保护未就绪。请在「备份与恢复 → 特典保护」中检查。',
-      'Bonus item added. The plugin is present but not ready. Check Backups and restore → Reward Guard.'))
+    toast(t('特典物品已暂存。检测到插件文件，但保护未就绪。请在「备份列表 → 特典保护」中检查。',
+      'Bonus item added. The plugin is present but not ready. Check Backups → Reward Guard.'))
     return
   }
   const title = afterAdd && !info.blocked ? t('是否安装特典保护插件？','Install Reward Guard?') : t('特典存档保护','Reward Guard')
@@ -30,7 +30,7 @@ export async function protectRewards(afterAdd) {
     'The bonus item was added to your pending changes. Skipping installation keeps the edit.')
   const note = t('不同版本的特典可能不显示，并可能在下次游戏保存时被移除。插件不会更改版本授权。',
     'Bonuses from other editions may be hidden or removed on the next in-game save. This plugin does not change entitlements.')
-  const description = t('写入含特典的游戏槽位后，插件会在下次游戏启动时备份已标记的主存档和配套文件。可在「备份与恢复」中手动恢复整个槽位。',
+  const description = t('写入含特典的游戏槽位后，插件会在下次游戏启动时备份已标记的主存档和配套文件。可在「备份列表」中手动恢复整个槽位。',
     'After you save a slot containing bonuses, the plugin backs up the marked save pair at the next game launch. Restore the entire slot manually under Backups.')
   const status = info.installed ? t('已检测到保护插件','Reward Guard detected') :
     info.blocked ? t('请检查安装环境','Check installation') :
@@ -52,7 +52,7 @@ export async function protectRewards(afterAdd) {
     if (!result.installed) throw Error(t('加载器状态有变化，请重新检查。','Loader state changed. Check again.'))
     toast(t('已安装特典保护插件。请在游戏启动后检查备份。','Reward Guard installed. Check Backups after launching the game.'))
   } catch (error) {
-    const retry = t('可在「备份与恢复 → 特典保护」中重试。','Try again under Backups and restore → Reward Guard.')
+    const retry = t('可在「备份列表 → 特典保护」中重试。','Try again under Backups → Reward Guard.')
     const kept = t('特典物品仍在待写入的修改中。','The bonus item is still in your pending changes. ')
     await dialog(t('特典保护安装未完成','Reward Guard installation incomplete'),
       `<p>${esc(error.message)}</p><p>${afterAdd ? kept : ''}${retry}</p>`,[['',t('关闭','Close')]],'triangle-alert')

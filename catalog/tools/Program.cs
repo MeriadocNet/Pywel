@@ -7,6 +7,28 @@ using CDSE.Core.Archives;
 using CDSE.Core.Catalogs;
 using ImageMagick;
 
+// Source preparation and the portable editor use the same local installation checks.
+if (args is ["--find-game"])
+{
+    var installations = Pywel.GameLocator.Find(null, CancellationToken.None);
+    Console.WriteLine(JsonSerializer.Serialize(installations.Select(row => row.Path)));
+    return 0;
+}
+
+if (args is ["--publish-assets", var setupToken])
+{
+    try
+    {
+        Pywel.LocalAssets.PublishSource(setupToken);
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
+
 bool onlyKnowledge = args.Length == 3 && args[2] == "--knowledge-only";
 bool onlyLayouts = args.Length == 3 && args[2] == "--layouts-only";
 bool onlyEquipment = args.Length == 3 && args[2] == "--equipment-only";

@@ -57,6 +57,7 @@ globalThis.window={addEventListener(){},chrome:{webview:{
     switch(op){
       case 'config':reply={};break
       case 'init':reply=null;break
+      case 'findGameFolder':reply=false;break
       case 'performance':reply=structuredClone(profile);error=failure;break
       case 'checkDlss':
         reply={ready:true,running:profile.running,bin:'mock',ticket:'mock-install',conflicts:[],warnings:[],
@@ -268,4 +269,31 @@ test('不可行的目标列出全部原因，换档只刷新预览 / all limits 
     assert.ok(!controls.innerHTML.includes('class="gc-limits"'))
     assert.ok(calls.every(c=>c.op==='performance'))
   }
+})
+
+test('游戏目录查找与取消 / find the game without a save, cancel or protect edits',async()=>{
+  const prior=state.config
+  try{
+    for(const locale of ['zh-CN','en-US']){
+      state.config={dlcAvailable:locale==='en-US',canFindGame:true,gameFolder:'D:\\Games\\A & B\\Crimson Desert'}
+      state.doc=null
+      setLocale(locale)
+      calls.length=0
+      const search=select('#content-mode').onclick()
+      assert.match(modal.innerHTML,/A &amp; B/)
+      assert.match(modal.innerHTML,locale==='zh-CN'?/自动查找/:/Find game/)
+      const button=modal.buttons.find(b=>b.dataset.close==='locate')
+      assert.equal(button.disabled,false)
+      button.onclick()
+      await search
+      assert.deepEqual(calls.map(c=>c.op),['findGameFolder'])
+      assert.equal(select('#busy').hidden,true)
+      state.doc={dirty:true}
+      const locked=select('#content-mode').onclick()
+      assert.equal(modal.buttons.find(b=>b.dataset.close==='locate').disabled,true)
+      modal.close('locate')
+      await locked
+      assert.equal(calls.length,1)
+    }
+  }finally{state.doc=null;state.config=prior}
 })

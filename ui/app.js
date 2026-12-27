@@ -6,6 +6,7 @@ import {freight} from './freight.js'
 import {addingReward,protectRewards} from './reward-guard.js'
 import {loadout} from './loadout.js'
 import {performancePage} from './performance.js'
+import {modPage,modLabel} from './mods.js'
 import {journal} from './journal.js'
 import {homes} from './homes.js'
 import {skills} from './skills.js'
@@ -16,6 +17,7 @@ import {lifeProgress} from './life-progress.js'
 import { layoutTabs } from './navigation.js'
 import {fields, knowledge, pathTo} from './records.js'
 import {pickSlot, slotName, slotTitle} from './slots.js'
+import {backupList,backupBlocked} from './backup-list.js'
 
 export const $ = (sel,parent=document)=>parent.querySelector(sel)
 export const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -26,6 +28,7 @@ export const state={doc:null,tab:'atlas',config:null}
 const modes={
   atlas:['地图探索','map',atlas,'Map'],journal:['任务','scroll-text',journal,'Quests'],
   performance:['游戏优化','settings-2',performancePage,'Graphics'],
+  mods:['MOD 管理器','boxes',modPage,'Mods'],
   bag:['背包','backpack',bag,'Inventory'],freight:['仓储','archive',freight,'Storage'],loadout:['装备与伙伴','shield',loadout,'Gear & Party'],
   knowledge:['知识','book-open',knowledge,'Knowledge'],life:['生活与图鉴','book-marked',lifeProgress,'Life & Journal'],
   skills:['技能树','network',skills,'Skills'],research:['研究树','flask-conical',research,'Research'],
@@ -34,11 +37,13 @@ const modes={
 const requests=new Map(), cache=new Map()
 let next=0, timeout, switching=false
 export function api(op,args={}){
-  return new Promise((resolve,reject)=>{
-    const id=++next
+  const id=++next
+  const pending=new Promise((resolve,reject)=>{
     requests.set(id,{resolve,reject})
     window.chrome.webview.postMessage({...args,op,id,language:locale()})
   })
+  pending.requestId=id
+  return pending
 }
 window.chrome.webview.addEventListener('message',({data:{id,reply,error}})=>{
   const request=requests.get(id)
@@ -101,17 +106,24 @@ async function switchLanguage(){
 async function contentMode(){
   if(switching || modal.open || $('#slot-picker').open)return
   if(state.fogEdit)return fogWarning()
-  const {dlc,dlcAvailable}=state.config
+  const {dlc,dlcAvailable,gameFolder,canFindGame}=state.config
   const base=t('仅本体','Base game'),expansion=t('未知征途','Charting the Unknown')
-  const notice=!dlcAvailable?t('未检测到「未知征途」资源。安装 DLC 后，重新打开编辑器即可更新目录。','Charting the Unknown files were not found. After installing the expansion, reopen the editor to refresh the catalogs.'):
-    state.doc?.dirty?t('请先保存或撤销尚未写入的修改。','Save or undo your changes before switching modes.'):
+  const notice=state.doc?.dirty?t('切换模式或目录前，请先保存或撤销尚未写入的修改。','Save or undo your edits before switching modes or game folders.'):
+    !dlcAvailable?t('未检测到「未知征途」资源。安装 DLC 后，重新打开编辑器即可更新目录。','Charting the Unknown files were not found. After installing the expansion, reopen the editor to refresh the catalogs.'):
     t('切换后会重新打开当前存档，并清空本次会话的操作记录。切换模式不会写入存档。','Switching reopens the current save and clears session history. It does not write to your save.')
   const card=(active,title,subtitle,glyph)=>`<div class="content-choice ${active?'current':''}">${icon(glyph,22)}<div><b>${title}</b><p>${subtitle}</p></div>${active?icon('check',18):''}</div>`
   const answer=await dialog(t('游戏内容','Game content'),
     card(!dlc,base,t('适合没有安装 DLC 的游戏或本体存档。','Use the original map and base game catalogs.'),'map')+
     card(dlc,expansion,t('含本体及扩展的海域、任务、物品、技能与建造进度。','Includes the base game, new seas, quests, items, skills and housing.'),'waves')+
+    `<div class="game-folder"><div><b>${t('游戏安装目录','Game installation')}</b><code>${esc(gameFolder || t('未找到目录','Folder not found'))}</code></div>
+      ${canFindGame?`<button data-close="locate" ${state.doc?.dirty?'disabled':''}>${icon('folder-open',16)}${t('自动查找','Find game')}</button>`:''}</div>`+
     `<p class="mode-note">${notice}</p>`,
     dlcAvailable&&!state.doc?.dirty?[['',t('取消','Cancel')],['switch',dlc?t('切换至本体','Use base game'):t('切换至未知征途','Use DLC'),'primary']]:[['',t('关闭','Close')]],'layers')
+  if(answer==='locate' && canFindGame && !state.doc?.dirty){
+    busy(true)
+    try { if(!await api('findGameFolder'))busy(false) } catch(e){busy(false);throw e}
+    return
+  }
   if(answer!=='switch')return
   busy(true)
   try {await api('setContentMode',{dlc:!dlc})}catch(e){busy(false);throw e}
@@ -121,13 +133,13 @@ function brand(){
   $('#brand>div').innerHTML=t('红色沙漠<small>CRIMSON DESERT</small>','Crimson Desert<small>SAVE EDITOR</small>')
   $('#slot-picker').setAttribute('aria-label',t('游戏存档','Game saves'))
 }
-function canOpenTab(tab){return !!state.doc||tab==='performance'}
+function canOpenTab(tab){return !!state.doc||tab==='performance'||tab==='mods'}
 function chromeUI(){
   const s=state.doc
   brand()
   const dlc=state.config?.dlc===true
   document.body.classList.toggle('with-dlc',dlc)
-  $('#tabs').innerHTML=Object.entries(modes).filter(([key])=>key!=='dlcProgress'||dlc).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${canOpenTab(k)?'':'disabled'}>${icon(img,19)}${t(name,en)}</button>`).join('')
+  $('#tabs').innerHTML=Object.entries(modes).filter(([key])=>key!=='dlcProgress'||dlc).map(([k,[name,img,,en]])=>`<button data-tab="${k}" class="${k===state.tab?'on':''}" ${canOpenTab(k)?'':'disabled'}>${icon(img,19)}${k==='mods'?modLabel(t(name,en)):t(name,en)}</button>`).join('')
   const tabs=$('#tabs')
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
   tabs.onwheel=e=>{
@@ -151,10 +163,11 @@ function chromeUI(){
   <i class="sep"></i><span>${icon('clock-3',15)}${t(`第 ${s.days+1} 天`,`Day ${s.days+1}`)} · ${s.time}</span>
   <span title="${t('背包格数','Inventory slots')}">${icon('backpack',15)}${s.used} / ${s.capacity}</span>
   <i class="spacer"></i><button id="history" class="ghost ${s.dirty?'modified':'pristine'}">${icon('history',15)}${t('操作记录','History')} ${s.history?.length||0}${s.dirty?t(' · 待写入',' · Unsaved'):''}</button>
-  <button id="backups" class="ghost">${icon('history',16)}${t('备份与恢复','Backups')}</button><i class="sep"></i><span id="version-label">v${s.version}</span>`:'')
+  <button id="backups" class="ghost">${icon('folder-clock',16)}${t('备份列表','Backups')}</button><i class="sep"></i><span id="version-label">v${s.version}</span>`:
+  `<i class="spacer"></i><button id="backups" class="ghost">${icon('folder-clock',16)}${t('备份列表','Backups')}</button>`)
   wire('#foot .slot',()=>slots())
   if(state.config){
-    const label=t('切换游戏内容','Switch game content')
+    const label=t('切换游戏内容或查找游戏目录','Switch game content or find the game folder')
     $('#foot .slot').insertAdjacentHTML('afterend',`<button id="content-mode" title="${label}" aria-label="${label}">${icon(dlc?'waves':'layers',15)}${dlc?'DLC':t('本体','Base')}${icon('chevron-down',13)}</button>`)
     wire('#content-mode',contentMode)
   }
@@ -181,9 +194,10 @@ async function render(){
     if(!canOpenTab(state.tab)){
       const [name,img,,en]=modes.performance
       root.innerHTML=`<div class="empty">${icon('folder-open',47)}<h2>${t('打开红色沙漠存档','Open a Crimson Desert save')}</h2>${t('选择存档槽内的 save.save 文件，编辑器会自动读取同目录的 lobby.save。','Select save.save in a slot folder. The editor will also load lobby.save from that folder.')}<button class="primary" id="load">${t('选择本地存档','Choose save file')}</button>
-        <button id="open-performance">${icon(img)}${t(name,en)}</button></div>`
+        <div class="start-tools"><button id="open-performance">${icon(img)}${t(name,en)}</button><button id="open-mods">${icon('boxes')}${modLabel(t('MOD 管理器','Mod manager'))}</button></div></div>`
       wire('#load',()=>slots())
       wire('#open-performance',()=>openTab('performance'))
+      wire('#open-mods',()=>openTab('mods'))
     }else await modes[state.tab][2](root)
   }catch(e){
     root.innerHTML=`<div class="empty">${icon('triangle-alert',40)}<p>${esc(e.message)}</p><button id="retry">${t('重新加载','Retry')}</button></div>`
@@ -262,14 +276,54 @@ async function history(){
 }
 async function backups(){
   if(state.fogEdit)return fogWarning()
-  const list=await api('backups')
-  const choice=await dialog(t('备份与恢复','Backups and restore'),
-    `<p>${list.length?t('恢复将替换当前整个槽位。写入前会再次备份。','Restoring replaces the entire slot. A backup will be made first.'):t('此存档还没有备份。','No backups yet.')}</p>
-    ${list.map((path,i)=>`<button class="choice" title="${esc(path)}" data-close="${i}">${icon(path.endsWith('_reward')?'shield-check':'file-clock')}${esc(path.split('\\').pop().slice(0,19).replace('_',' '))}
-    ${path.endsWith('_reward')?t('特典保护','Reward Guard'):''}<span>${t('恢复','Restore')}</span></button>`).join('')}`,
-    [['guard',t('特典保护','Reward Guard')],['',t('关闭','Close')]],'history')
-  if(choice==='guard')return protectRewards(false)
-  if(choice)await save('restore',list[+choice])
+  if(switching||document.querySelector('dialog[open]'))return
+  const result=await backupList()
+  if(!result)return
+  if(result==='guard')return protectRewards(false)
+  if(result==='current')return currentBackups()
+  // The file may already be on disk when opening the new document fails.
+  // Drop stale edit controls and the old session before showing the result.
+  state.doc=result.data??null
+  if(!state.doc)state.tab='atlas'
+  resetMap()
+  pathTo('')
+  await render()
+  const title=!state.doc?t('存档已写入，未能自动打开','Save written but could not be opened'):
+    result.restoredToSource?t('已恢复到原槽位','Restored to the original slot'):
+    result.created?t('已从备份创建存档','Created save from backup'):t('已覆盖并校验目标存档','Destination save replaced and verified')
+  const file=state.doc?.file??{name:'slot'+result.slotId}
+  const answer=await dialog(title,`<div class="bulk-scope">${esc(slotName(file))}${state.doc?.gameDate?' · '+esc(state.doc.gameDate):''}</div>
+      ${result.warning?`<p>${esc(result.warning)}</p>`:''}
+      ${!state.doc?`<p>${t('已关闭旧存档。请从「打开存档」重新选择目标槽位，无需再次恢复。','The previous document was closed. Use Open save to select the destination slot again. You do not need to restore it twice.')}</p>`:''}
+      ${result.folder?`<p>${t('保存位置','Saved to')}\n${esc(result.folder)}</p>`:''}
+      ${result.backup?`<p>${t('覆盖前的文件已备份到','Previous save backed up to')}\n${esc(result.backup)}</p>`:''}
+      ${result.protection?`<p>${esc(result.protection)}</p>`:''}`,
+      [['open',t('打开槽位文件夹','Open slot folder')],['',t('完成','Done'),'primary']],state.doc?'shield-check':'triangle-alert')
+  if(answer==='open')await api('showFolder')
+}
+async function currentBackups(){
+  const doc=state.doc
+  if(!doc||switching)return
+  async function allowed(){
+    const why=backupBlocked(await api('backupStatus'))
+    if(why)await dialog(t('暂时无法恢复','Cannot restore now'),`<p>${esc(why)}</p>`,undefined,'triangle-alert')
+    return !why&&state.doc===doc
+  }
+  let backup
+  busy(true)
+  try{
+    if(!await allowed())return
+    const list=await api('backups')
+    const choice=await dialog(t('当前文件备份','Backups for this file'),
+      `<p>${list.length?t('恢复将替换当前整个槽位。写入前会再次备份。','Restoring replaces the entire slot. A backup will be made first.'):t('此存档还没有备份。','No backups yet.')}</p>
+      ${list.map((path,i)=>`<button class="choice" title="${esc(path)}" data-close="${i}">${icon(path.endsWith('_reward')?'shield-check':'file-clock')}${esc(path.split('\\').pop().slice(0,19).replace('_',' '))}
+      ${path.endsWith('_reward')?t('特典保护','Reward Guard'):''}<span>${t('恢复','Restore')}</span></button>`).join('')}`,
+      [['guard',t('特典保护','Reward Guard')],['',t('关闭','Close')]],'history')
+    if(choice==='guard')return protectRewards(false)
+    if(!/^\d+$/.test(choice)||!list[+choice]||!await allowed())return
+    backup=list[+choice]
+  }finally{busy(false)}
+  await save('restore',backup)
 }
 async function save(op,backup,slot){
   if(switching||!state.doc)return
@@ -291,7 +345,7 @@ async function save(op,backup,slot){
   }finally{busy(false)}
 }
 document.addEventListener('keydown',e=>{
-  if(!e.ctrlKey||modal.open||$('#slot-picker').open||switching)return
+  if(!e.ctrlKey||modal.open||$('#slot-picker').open||document.querySelector('dialog[open]')||switching)return
   const k=e.key.toLowerCase()
   if(['z','y'].includes(k)&&/INPUT|TEXTAREA/.test(e.target.tagName))return
   const btn={s:e.shiftKey?'#save-new':'#commit',o:'#foot .slot',z:'#undo',y:'#redo'}[k]

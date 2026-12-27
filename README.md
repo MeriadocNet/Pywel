@@ -1,10 +1,18 @@
-# Pywel · 红色沙漠存档编辑器·Crimson Desert save editor
+# Pywel · 红色沙漠存档编辑器 / Crimson Desert Save Editor
 
-Pywel **1.5.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+**1.6.0-pre-release-1 · 预发布版 / Pre-release**　[Windows x64](https://github.com/MeriadocNet/Pywel/releases/download/v1.6.0-pre-release-1/Pywel-1.6.0-pre-release-1-win-x64.zip) · [源码 / Source](https://github.com/MeriadocNet/Pywel/releases/download/v1.6.0-pre-release-1/Pywel-1.6.0-pre-release-1-source.zip) · [更新说明 / Release notes](https://github.com/MeriadocNet/Pywel/releases/tag/v1.6.0-pre-release-1) · [SHA-256](https://github.com/MeriadocNet/Pywel/releases/download/v1.6.0-pre-release-1/SHA256SUMS.txt)
 
-**Pywel 1.5.0** is an offline Crimson Desert save editor for Windows. Switch between Simplified Chinese and English, edit your map, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory, or inspect individual fields in both save files.
+![MOD 管理器尚未完成 / Mod manager unfinished](./docs/images/mod-manager-preview.svg)
 
-**English** · [Getting started](#getting-started) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
+> **MOD 管理器尚未完成。** 本次预发布仅供测试。将在向 Nexus Mods 申请并取得 Pywel 的 **SSO slug**、完成官方授权接入与验证后，更新至 **1.6.0 正式版**。测试期间可使用自己的个人 API 密钥。无需账号即可编辑存档、恢复备份和管理本地 MOD。
+>
+> **The mod manager is unfinished.** This pre-release is for testing. We will publish **1.6.0 stable** after applying for and receiving Pywel’s **SSO slug** from Nexus Mods and verifying the official sign-in flow. Testers can use their own personal API key. Save editing, backup recovery and local mod management work without a Nexus account.
+
+Pywel 是《红色沙漠》（Crimson Desert）的 Windows 存档编辑器，支持简体中文和英文。可以离线编辑地图、任务、物品、装备、坐骑、宠物、佣兵、马车、船只、仓库、知识、角色技能、研究项目、营地与领地，也可以查看主存档与配套文件中的底层字段。
+
+Pywel is a Windows save editor for Crimson Desert. Edit maps, quests, inventory, equipment, mounts, pets, mercenaries, wagons, ships, storage, knowledge, skills, research, camp and territory offline. Inspect fields in both save files and switch between Simplified Chinese and English.
+
+**English** · [Getting started](#getting-started) · [Mod manager](#mod-manager) · [Features](#features) · [Save slots](#save-slots) · [Session history](#session-history) · [SVG masks](#svg-masks) · [Backups and recovery](#backups-and-recovery)
 
 > 游戏更新或有想要的功能可发邮件至我的邮箱admin@meriadoc.net或添加我的联系方式QQ75019915,我将第一时间拷打GPT进行更新
 >
@@ -12,13 +20,29 @@ Pywel **1.5.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 >
 > —— 项目维护者提供的署名
 
-[游戏版本](#游戏版本) · [快速开始](#快速开始) · [编译环境](#编译环境) · [操作支持](#操作支持) · [矢量图兼容要求](#矢量图兼容要求) · [备份与恢复](#备份与恢复) · [测试与验证](#测试与验证) · [来源与许可](#来源与许可)
+[MOD 管理器](#mod-管理器) · [游戏版本](#游戏版本) · [快速开始](#快速开始) · [编译环境](#编译环境) · [操作支持](#操作支持) · [矢量图兼容要求](#矢量图兼容要求) · [备份与恢复](#备份与恢复) · [测试与验证](#测试与验证) · [来源与许可](#来源与许可)
 
-## 1.5.0 · 更新内容 / What’s new
+## 1.6.0-pre-release-1 · 更新内容 / What’s new
+
+- **[备份列表](#备份与恢复)**　不打开存档也能查看自动备份、特典保护副本和旧版备份。游戏保存时间与备份创建时间分开显示。选择原槽位或同账号下的指定槽位恢复，覆盖前自动备份。写入中断后会检查两份文件是否配套，并提供恢复入口。
+- **自动查找游戏目录**　首次启动时查找游戏进程、Windows 安装记录、Steam 库和 Epic 安装清单。检测到多个副本时可手动选择。搬迁游戏后可重新定位并生成本地数据。
+- **[MOD 管理器](#mod-管理器) · 尚未完成**　支持从 DMM 登记名和 Nexus 编号识别改名的 MOD，预览安装、批量更新、排查加载日志和还原上次部署。禁用时添加 `.disabled` 后缀。更新日期提醒仅供参考。
+- **Nexus 测试功能**　按分类浏览、搜索与排序，右侧查看介绍与图片。支持成人内容确认、英文介绍翻译、网页代理和可选的密钥保存。下载与更新取决于 Nexus 账号权限、文件授权和服务器支持。
+
+**从 1.5.0 升级**　关闭旧版并保留原目录。完整解压 Windows 包至游戏目录以外的新文件夹。若要显示旧备份，请将原 `backups` 文件夹一并复制并保留子目录。仅需稳定版本时可继续使用 [1.5.0](https://github.com/MeriadocNet/Pywel/releases/tag/v1.5.0)。
+
+- **[Backups](#backups-and-recovery)**　Browse automatic backups, Reward Guard copies and older snapshots without opening a save. Compare in-game save time with backup time. Restore to the original slot or a selected slot for the same account. Pywel backs up the destination first and detects mismatched pairs after interrupted writes.
+- **Game detection**　Pywel checks running processes, Windows installation records, Steam libraries and Epic manifests. Choose between multiple installations or locate a moved game and rebuild its local data.
+- **[Mod manager](#mod-manager) · Unfinished**　Match renamed mods using DMM registrations and Nexus IDs. Review installs and batch updates, inspect loader errors and undo the last deployment. Disabling adds a `.disabled` suffix. Update dates provide an early compatibility warning.
+- **Nexus testing**　Browse categories, search, sort and preview descriptions and images. Try adult content prompts, English description translation, web proxy settings and optional key storage. Account permissions, file permissions and server support determine which downloads are available.
+
+**Upgrading from 1.5.0**　Close Pywel, keep your old folder and extract the entire Windows archive into a new folder outside the game. Copy the old `backups` directory with its subfolders to keep previous backups visible. For the stable build, use [1.5.0](https://github.com/MeriadocNet/Pywel/releases/tag/v1.5.0).
+
+## 1.5.0 · 上一正式版 / Previous stable release
 
 **[下载 Windows x64 版](https://github.com/MeriadocNet/Pywel/releases/download/v1.5.0/Pywel-1.5.0-win-x64.zip)** · [完整发布说明](https://github.com/MeriadocNet/Pywel/releases/tag/v1.5.0) · [游戏优化与 DLSS 5](./docs/graphics.md)
 
-升级前请关闭编辑器并保留旧目录。将**整个压缩包**解压到游戏目录以外的新文件夹。首次启动时选择游戏目录，等待生成本地数据。请先备份存档，试验新功能时使用 **保存至新槽位**。
+升级前请关闭编辑器并保留旧目录。将**整个压缩包**解压到游戏目录以外的新文件夹。首次启动时等待自动查找游戏目录和生成本地数据。请先备份存档，试验新功能时使用 **保存至新槽位**。
 
 - **任务和知识树**　右键圆点查看详情。按住左键连到同一分支的另一节点，可预览整段修改，确认后一次撤销。知识按 13 个大类展开，隐藏知识单独列出。顶部分类栏在空间不足时分两行显示。
 - **生活与图鉴**　按女巫、首领、剧情人物等分类查找 NPC，逐人修改好感度、重置每日互动或调整分享话题。普通 NPC 尚未生成时可保存本地预设，出现后再应用。新增制作缺料补齐、装备染色、钓鱼纪录、营地池塘、昆虫箱和教学记录编辑。
@@ -30,7 +54,7 @@ Pywel **1.5.0** 是《红色沙漠》（Crimson Desert）的 Windows 存档编�
 
 **[Download for Windows x64](https://github.com/MeriadocNet/Pywel/releases/download/v1.5.0/Pywel-1.5.0-win-x64.zip)** · [Release notes](https://github.com/MeriadocNet/Pywel/releases/tag/v1.5.0) · [Graphics and DLSS 5](./docs/graphics.md)
 
-Close the editor and keep the old folder. Extract the **entire archive** to a new folder outside the game directory. On first launch, select the game folder and let Pywel build its local data. Back up your saves and use **Save to New Slot** when trying new features.
+Close the editor and keep the old folder. Extract the **entire archive** to a new folder outside the game directory. Pywel locates the game on first launch and builds its local data. Back up your saves and use **Save to New Slot** when trying new features.
 
 - **Quest and knowledge trees**　Right-click a node for details. Hold and drag between nodes on the same branch to preview a range and undo the confirmed batch in one step. Knowledge has 13 main categories and a separate view for hidden entries. Tabs wrap to a second row when needed.
 - **Life & Journal**　Find witches, bosses, story characters and other NPCs. Edit individual friendships, reset daily interactions or change shared topics. For ordinary NPCs without a saved instance, keep a local preset and apply it after they appear. Add missing crafting ingredients and edit dyes, fishing records, the camp pond, the insect enclosure and tutorial records.
@@ -40,13 +64,79 @@ Close the editor and keep the old folder. Extract the **entire archive** to a ne
 
 **Experimental features**　Golden Star, cross-character equipment, first-time friendship records and topic replacements still need in-game testing. The game may discard changes or fail to load a modified slot. Activating an Abyss Cresset also completes its linked challenge.
 
+## MOD 管理器
+
+在启动页或顶部点 **MOD 管理器**，无需打开存档。首次运行时，编辑器会查找运行中的游戏、Windows 安装记录、Steam 自定义库、Epic 安装清单和常用安装位置，验证 `bin64\CrimsonDesert.exe` 及 `0008\0.pamt`。找到唯一有效目录时直接使用，存在多个副本时可选择。搬迁游戏后，可从左下角 **本体 / DLC → 游戏安装目录 → 自动查找** 重新定位或手动选择。切换前请先结束迷雾预览并保存或撤销修改。
+
+1. **检查本地 MOD**　读取 `bin64`、常见 ASI 子目录和当前游戏的 DMM 模组库。若有多个 DMM，打开 **管理设置 → 指定 DMM.exe**。优先使用 DMM 的项目编号和登记名，通过内容校验识别改过文件名的 ASI 副本。点击 **匹配登记名**，或在首次检查更新时核对候选。只将登记名作为搜索词，不上传路径、日志、存档或本地文件。重名和作者不一致的项目需要手动选择。也可在条目详情中关联项目编号，清空后保存可解除关联。
+2. **查找与下载**　在 **Nexus Mods** 输入关键词、编号或本游戏项目链接。连接账号后，搜索栏下自动显示 MOD 列表。选择项目后右侧显示作者、分类、预览图、下载统计和说明。点 **选文件** 在左侧列出文件组与版本。请先核对依赖。直接下载取决于账号和文件授权。若网站提供已签发的 `nxm://` 链接，可选 **NXM**。也可在网站下载后选择 **本地安装** 或 **本地替换**。
+3. **安装与更新**　先退出游戏，处理 DMM 文件前也要关闭 DMM。支持未加密的 ZIP、7z、RAR 和单个 x64 ASI。单包下载上限 2 GiB，解压总量上限 4 GiB。可直接部署单个 ASI 与可识别的配套文件。DMM 数据包写入模组库，需在 DMM 中启用并重新挂载。多方案、含未知可执行文件或将覆盖原始游戏资源的包请按作者说明处理。**一键更新** 会核对已关联的文件组、DMM 主程序和 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases)，显示要写入的文件和跳过原因。加载器压缩包会校验 SHA-256。DMM Runtime 由 DMM 挂载时维护。请仅部署可信来源的代码。
+4. **诊断与禁用**　游戏日期优先使用 Steam 安装清单。MOD 优先使用已安装版本的发布日期。`≈` 表示使用本地文件时间估算。**可能损坏** 表示 MOD 日期早于游戏更新，仍需核对作者说明。**加载报错** 来自 DMM 或 ASI Loader 的近期日志。每份仅读取末尾 2 MiB，无法归属的错误单独列出。没有日志不能证明兼容。若 ASI 日志缺失，请检查加载器是否支持并启用 [DebugLog](https://github.com/ThirteenAG/Ultimate-ASI-Loader#readme)。编辑器不会自动修改日志设置。
+5. **撤销部署**　禁用会将 `Example.asi` 改为 `Example.asi.disabled`，启用时移除后缀。相同内容的 DMM 副本会一起改名。数据模组改名后需要在 DMM 重新挂载。部署前先备份被替换的文件，使用 **管理设置 → 还原上次部署** 查看并确认还原。关联和备份按游戏目录保存在 `%LOCALAPPDATA%\PywelEditor\Mods`。文件发生冲突时请先手动核实。MOD 操作独立于存档的撤销历史。
+
+**分段下载**　[Nexus Premium](https://www.nexusmods.com/premium) 账号下载至少 16 MiB 的文件时，编辑器会检测服务器能否稳定分段传输。同一文件只申请一次授权，最多同时下载 4 段。每段校验范围、总长度和版本标识。普通账号、小文件和不支持分段的服务器使用单连接。下载窗口显示实际连接方式、进度及传输速率。持续传输的大文件可跨过原先的 20 分钟限制。取消、限流、拒绝授权或文件在传输中发生变化时会停止并清理临时文件。实际速度取决于网络和服务端限制。
+
+### Nexus 连接与浏览
+
+1. 点 **连接 Nexus**，在内置 Chromium 浏览器（WebView2 私密窗口）中登录官网。打开 **密钥页**，在 [Personal API Key](https://www.nexusmods.com/settings/api-keys) 下显示或生成个人密钥。请勿选择其他 MOD 管理器的密钥。
+2. 复制密钥，点 **粘贴并连接**，也可粘贴到底部的密码框后点 **连接**。网站密码只在 Nexus 官方登录页输入。若网页验证反复出现，点 **用系统浏览器打开**，完成验证后回到此窗口粘贴密钥。
+3. 如需自动连接，请在连接前勾选 **记住 API 密钥**，或连接成功后在账号菜单点 **记住密钥**。首次使用默认不勾选。验证成功后，密钥由本机当前用户的 [Windows 凭据管理器](https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw) 保存，编辑器的配置文件中不写入密钥。下次打开 MOD 管理器时会自动验证并连接。连接失败时可在 **管理设置** 重试。
+4. **断开连接** 只结束本次连接。要停止自动连接，请点账号菜单中的 **删除已保存的密钥**，当前会话仍可继续使用。未连接时也可在 **管理设置** 中删除。登录窗口不会自动读取网页中的密码、密钥或剪贴板。当前构建尚未启用需要应用标识的 [Nexus SSO 自动授权](https://github.com/Nexus-Mods/sso-integration-demo)。
+
+**网页代理**　在 **管理设置 → 网页代理** 或内置网页的 **网页代理** 按钮中，选择 **跟随系统**、**关闭代理（直连）** 或 **自定义代理**。未保存偏好时，每次打开网页都会检查 Windows 当前用户的设置。启用手动代理或自动配置脚本（PAC）时跟随系统，其他情况默认直连。仅开启“自动检测设置”时可手动选择跟随系统。自定义代理支持无需账号密码的 HTTP、HTTPS 和 SOCKS5，可分开填写主机和端口，也可粘贴 `127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`。保存后偏好保留在本机，切换线路会重启当前内置网页，可能需要重新登录。该设置仅用于内置的 Nexus 登录和 Google 翻译页面，不改变系统代理、外部浏览器、Nexus API 或 MOD 下载线路。
+
+| 操作 | 用法 |
+| --- | --- |
+| 浏览目录 | 清空关键词后搜索。可按 Nexus 分类筛选，按 **更新日期、下载量、点赞量** 升序或降序排列。每页 20 项。 |
+| 更新日期提醒 | 浏览或搜索时，若 MOD 的更新日期早于本机游戏更新日期，列表会显示“此mod尚未跟进更新，可能损坏或无效”。按本地日期比较，同日更新或日期缺失时不提示。这是兼容性提示，仍可查看或安装。 |
+| 英文介绍翻译 | 识别到全英文介绍时，右侧显示 **Google 翻译**。点击后才将处理过的介绍文本提交给 [Google 翻译](https://translate.google.com/)，目标语言为简体中文。长介绍请用 **上一段** 和 **下一段** 翻页。过短或混合语言的文本可能无法识别，成人内容须先确认。 |
+| 关键词搜索 | 输入至少两个字符，按 **综合、相关性、下载量** 升序或降序排列。相关性由编辑器根据标题和关键词匹配计算。综合还考虑下载量和点赞量。可直接输入项目编号或链接定位。 |
+| 补全分类 | 分类来自 Nexus 游戏目录及已返回的项目。选择 **加载全部分类…** 可继续读取目录。跨页筛选和本地排序每次最多额外读取 3,000 项，窗口显示已读取项数。取消加载会保留原列表。若标注 **部分结果**，点 **继续加载** 扩大范围并重新排序。 |
+| 成人内容 | 标记为成人内容的项目在确认前隐藏标题、说明和图片。仅点 **确认** 会在本次连接中放行这一项。勾选 **我已年满18岁，不再提示** 再确认可在本机记住选择。可在 **管理设置 → 恢复成人内容提示** 重新开启。取消会保留遮挡并跳过该项目。Nexus 的账号权限、年龄验证和图片模糊设置仍然适用。 |
+| 已安装项目 | 编辑器会保留已关联或部署项目的成人标记。重启后可在离线状态下继续提示。批量更新时拒绝一次会跳过该项目的所有变体，其他项目继续处理。未关联的本地压缩包无法通过 Nexus 判断内容。 |
+
+**Nexus 授权状态**　个人密钥连接仅用于测试。正式版将在申请并取得 Nexus 分配的 SSO slug 后接入官方授权。请勿向其他人发送密钥或在问题报告中附上密钥截图。参见 [Nexus API 使用政策](https://help.nexusmods.com/article/114-api-acceptable-use-policy) 和 [API 文档](https://api-docs.nexusmods.com/)。
+
+## Mod manager
+
+Open **Mods** from the toolbar or **Mod manager** on the start screen. No save is required. Pywel checks running game processes, Windows installation records, Steam libraries, Epic manifests and conventional locations. It validates `bin64\CrimsonDesert.exe` and `0008\0.pamt`. A single valid installation is used automatically. Choose between multiple copies or browse manually. After moving the game, use **Base / DLC → Game installation → Find game** in the packaged build. Finish any fog preview and save or undo pending edits first.
+
+1. **Identify mods.** The local scan reads `bin64`, common ASI folders and the DMM library configured for this installation. Choose **Settings → Choose DMM.exe** to specify another configured manager. Pywel reads registered titles and Nexus IDs and compares file contents to identify renamed ASI copies. Use **Match DMM** to review suggested Nexus links. Title searches send the registered title only. Ambiguous results and author mismatches require a choice. Edit or clear the ID in the mod details to relink or unlink it.
+2. **Search and review.** Connecting loads a list below the search bar in **Nexus Mods**. Search by keyword, ID or Crimson Desert Nexus URL. Review the author, category, images, statistics and description on the right. Select **Files** to choose a file group and version on the left. Check the requirements before deploying. Direct download depends on account and file permissions. Use a website-issued `nxm://` link when available or download manually and choose **Install file** or **Replace file**.
+3. **Deploy and update.** Close the game and exit DMM before changing its files. Import unencrypted ZIP, 7z or RAR archives or individual x64 ASIs. The limits are 2 GiB compressed and 4 GiB unpacked. Pywel installs one ASI and recognized companion files. Enable and re-mount data packages in DMM. Follow the author's instructions for ambiguous packages and installers. **Update all** checks linked file groups, DMM and [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases). Review the file list and any skipped entries. Loader archives require a matching SHA-256. DMM maintains its runtime on remount. Only install code you trust.
+4. **Diagnose problems.** Pywel prefers the Steam installation date and installed mod release date. `≈` flags estimated file timestamps. **May be broken** means a mod predates the game update. **Log error** indicates a matching DMM or ASI Loader failure. Diagnostics check up to the last 2 MiB per log and list unassigned errors separately. Missing logs cannot establish compatibility. Check [DebugLog](https://github.com/ThirteenAG/Ultimate-ASI-Loader#readme) if the loader has no log. Pywel leaves logging settings unchanged.
+5. **Disable or restore.** Disabling renames `Example.asi` to `Example.asi.disabled` and also renames an identical DMM copy. Enable to remove the suffix. Re-mount DMM data mods after changes. Replaced files are backed up before deployment. Use **Settings → Restore last deployment** to review and undo it. Each game installation has its own records under `%LOCALAPPDATA%\PywelEditor\Mods`. Conflicting files are preserved for review. Save-edit history is separate.
+
+**Parallel downloads.** For [Nexus Premium](https://www.nexusmods.com/premium) and files of at least 16 MiB, Pywel checks for reliable range support. Up to four ranges share one authorized link. Each range must match the expected boundaries, size and file validator. Smaller files, standard accounts and servers without range support use a single stream. The download window shows the mode, progress and transfer speed. The timeout applies to each idle connection, so an active download can run longer than 20 minutes. Cancellation, throttling, denied access or a changed file stop the transfer and clear partial data. The service and your connection determine actual speed.
+
+### Connect to Nexus and browse mods
+
+1. Choose **Connect Nexus** and sign in on the official site in the private Chromium window (WebView2). Open **API keys** and reveal or generate your [Personal API Key](https://www.nexusmods.com/settings/api-keys). Leave the keys for other mod managers alone.
+2. Copy your key and choose **Paste and connect** or paste it in the masked field and select **Connect**. Enter your password only on the official Nexus login page. If verification loops, choose **Open in browser**, finish the website check and return to the dialog with the key.
+3. To reconnect automatically, check **Remember API key** before connecting or choose **Remember key** in the account menu after signing in. This option is off by default. Once verified, the key is stored in [Windows Credential Manager](https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw) for your Windows user on this device. Pywel keeps it out of its configuration files. Opening the mod manager will validate the key and reconnect. If the connection fails, retry in **Mod settings**.
+4. **Disconnect** ends the current session. To turn off automatic reconnection, choose **Delete saved key** in the account menu. You can continue the current session. When disconnected, you can also delete the saved key in **Mod settings**. Pywel never scans the page or clipboard for passwords or keys. [Automatic Nexus SSO](https://github.com/Nexus-Mods/sso-integration-demo) requires an assigned application identifier and is inactive in this build.
+
+**Web proxy** — In **Mod settings → Web proxy** or from either built-in browser window, choose **Use system proxy**, **Direct connection** or **Custom proxy**. Until you save a preference, Pywel checks your Windows settings whenever a web window opens. It follows an enabled manual proxy or setup script (PAC) and otherwise connects directly. If you use automatic detection alone, select **Use system proxy** explicitly. HTTP, HTTPS and SOCKS5 servers without authentication are supported. Enter a host and port separately or paste `127.0.0.1:7890` or `socks5://127.0.0.1:1080`. The choice persists locally. Switching routes restarts the current web session and may require another sign-in. Only the built-in Nexus sign-in and Google Translate windows use this setting. Windows, external browsers, Nexus API requests and mod downloads keep their own settings.
+
+| Action | How it works |
+| --- | --- |
+| Browse | Search with an empty query. Filter by Nexus category and sort by **Updated**, **Downloads** or **Endorsements** in either direction. Each page holds 20 entries. |
+| Update warning | Browse and search results show “This mod predates the game update and may be broken or ineffective.” when a mod was updated before the installed game. Dates are compared in local time. Entries with the same date or a missing date have no warning. You can still inspect or install the mod. |
+| English descriptions | Choose **Google Translate** in the details panel to open the English description in Simplified Chinese. Only clicking this button sends the filtered text to [Google Translate](https://translate.google.com/). Use the previous and next buttons for long descriptions. Very short or mixed-language text may go undetected. Adult content requires confirmation first. |
+| Search | Enter at least two characters, then sort by **Overall**, **Relevance** or **Downloads** in either direction. Pywel scores relevance by title matches. Overall also weighs downloads and endorsements. IDs and links open a single matching result. |
+| More categories | Categories come from the Nexus game directory and the results received. Choose **Load all categories…** to fetch more. Filtering and local scoring fetch up to 3,000 additional entries at a time. The progress dialog shows how many have loaded. Cancel to keep the previous list. Choose **Load more** on a partial list to expand and re-sort it. |
+| Adult content | Flagged titles, descriptions and images stay hidden until confirmed. **Confirm** approves one mod for this session. Select **I am 18 or older. Don’t show this warning again.** and confirm to remember the choice on this device. **Settings → Restore adult content prompts** reverses it. Cancel skips the mod. Nexus access controls, age checks and thumbnail blur preferences still apply. |
+| Installed mods | Pywel remembers adult flags for linked or deployed projects so offline warnings work after a restart. Declining a batch update skips all variants of that project and continues with the others. Nexus cannot classify unlinked local archives. |
+
+**Nexus authorization**　Personal keys are for testing only. The stable release will use the official authorization flow once Nexus assigns Pywel an SSO slug. Never share a key or include it in screenshots or bug reports. See the [Nexus API policy](https://help.nexusmods.com/article/114-api-acceptable-use-policy) and [API documentation](https://api-docs.nexusmods.com/).
+
 ## 游戏版本
 
 | 项目 | 适用范围 |
 | --- | --- |
 | 游戏 | Windows x64，Steam 版《Crimson Desert》本体及 [未知征途 / Charting the Unknown](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/) 可选扩展。已使用 Steam 构建号 `27471360` 分别生成[两套双语目录](./catalog/README.md)。 |
 | 存档格式 | 解码器识别 `SAVE v1` 和 `SAVE v2`。**写入和导出仅支持 `SAVE v2`**。能否打开还取决于存档内部结构。 |
-| 验证范围 | 1.5.0 使用 2.07.03 存档副本测试任务、知识、好感度、地图与物品等操作。1.4.6 曾在 2.05.00 存档副本上验证物品找回、原槽写入、另存、导出与恢复。另用 2.07.01、2.07.02 和 2.07.03 的存档副本验证导出与回读。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
+| 验证范围 | 本次预发布对游戏目录识别、MOD 文件操作、Nexus 模拟接口和备份恢复进行了回归测试。1.5.0 使用 2.07.03 存档副本测试任务、知识、好感度、地图与物品等操作。1.4.6 曾在 2.05.00 存档副本上验证物品找回、原槽写入、另存、导出与恢复。另用 2.07.01、2.07.02 和 2.07.03 的存档副本验证导出与回读。DLC 编辑测试使用本体存档副本，已有羁绊用模拟记录验证。尚未在原生 DLC 进度档或游戏内验证读档。 |
 | 其他版本 | 其他平台、未识别的扩展和未来游戏版本未验证。更新游戏后请先用副本测试。 |
 
 ## 1.4.6 · 物品找回与存档写入修复 / Item recovery and save fix
@@ -69,7 +159,7 @@ Close the editor and keep the old folder. Extract the **entire archive** to a ne
 
 ### 可选的特典存档保护
 
-- 成功添加或找回特典物品后，如果未安装保护插件，编辑器会询问是否安装。选择 **暂不安装**、关闭弹窗或安装失败都不会撤销物品。安装前请先退出游戏。也可从 **备份与恢复 → 特典保护** 安装或检查加载器。编辑器检查 `bin64` 和常见插件子目录的 [DMM 运行组件](https://www.nexusmods.com/crimsondesert/articles/64)及 ASI 加载器。两者均未识别时，确认后才联网下载 [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4)，校验压缩包 SHA-256 后安装为 `bin64\winmm.dll`。冲突文件会保留。
+- 成功添加或找回特典物品后，如果未安装保护插件，编辑器会询问是否安装。选择 **暂不安装**、关闭弹窗或安装失败都不会撤销物品。安装前请先退出游戏。也可从 **备份列表 → 特典保护** 安装或检查加载器。编辑器检查 `bin64` 和常见插件子目录的 [DMM 运行组件](https://www.nexusmods.com/crimsondesert/articles/64)及 ASI 加载器。两者均未识别时，确认后才联网下载 [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4)，校验压缩包 SHA-256 后安装为 `bin64\winmm.dll`。冲突文件会保留。
 - 安装后，使用编辑器写入含特典的本机游戏槽位，每个槽位只保留最后一次标记。下次游戏启动且加载器调用 `InitializeASI` 时，[保护插件](./guard/RewardGuard.cpp) 核对 `save.save` 和 `lobby.save`，两者均匹配才在 `%LOCALAPPDATA%\PywelEditor\RewardGuard` 建立副本。启动过游戏后，请退出并重新打开该槽位，在 **备份与恢复** 确认是否出现 **特典保护** 副本。手动恢复会回退整个槽位，恢复前会先备份当前文件。
 - **插件只备份存档。** 游戏仍可能隐藏或清除不符合当前版本的物品。检测到加载器文件无法证明插件已运行。请保留独立备份，优先 **保存至新槽位**。如需卸载，退出游戏后只移除 `bin64\PywelRewardGuard.asi`，其他插件可能共用加载器。
 
@@ -82,7 +172,7 @@ Close the editor and keep the old folder. Extract the **entire archive** to a ne
 
 ### Optional Reward Guard
 
-- After you add or recover a bonus item, Pywel asks whether to install Reward Guard if the plugin is missing. Choosing **Not now**, closing the prompt or a failed installation leaves the item in your pending changes. Close the game before installing. You can also install the plugin or check the loader under **Backups and restore → Reward Guard**. Pywel checks for [DMM runtime files](https://www.nexusmods.com/crimsondesert/articles/64) and ASI loaders. When neither is detected, the installer offers to download [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), verify the archive SHA-256 and install `bin64\winmm.dll`. Conflicting files are preserved.
+- After you add or recover a bonus item, Pywel asks whether to install Reward Guard if the plugin is missing. Choosing **Not now**, closing the prompt or a failed installation leaves the item in your pending changes. Close the game before installing. You can also install the plugin or check the loader under **Backups → Reward Guard**. Pywel checks for [DMM runtime files](https://www.nexusmods.com/crimsondesert/articles/64) and ASI loaders. When neither is detected, the installer offers to download [Ultimate ASI Loader v10.1.4 x64](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), verify the archive SHA-256 and install `bin64\winmm.dll`. Conflicting files are preserved.
 - Saving a local slot with bonuses marks its latest file pair. When the loader calls `InitializeASI` on the next game launch, the [plugin](./guard/RewardGuard.cpp) checks `save.save` and `lobby.save` against both fingerprints before copying them to `%LOCALAPPDATA%\PywelEditor\RewardGuard`. Exit the game, reopen that slot and check **Backups and restore** for a **Reward Guard** snapshot. Restoring replaces the entire slot after backing up the current files.
 - **Backup only.** The game may still hide or remove unsupported items. File detection cannot confirm that a loader ran the plugin. Keep independent backups and use **Save to a new slot**. To uninstall, close the game and remove only `bin64\PywelRewardGuard.asi`. Other mods may share the loader.
 
@@ -167,13 +257,13 @@ Search **pre-order** when adding items to Inventory or Personal Storage to find 
 
 ## 1.4.0 · 未知征途 / Charting the Unknown
 
-**选择模式**　第一次启动 Windows 发行版时，选择游戏根目录。如果检测到 `dlc/dlc_01` 的客户端表，编辑器会先生成本体目录，再生成包含 DLC 的完整目录，默认启用 DLC。未安装扩展时只生成本体目录。点左下角存档槽旁的 **本体 / DLC** 按钮切换。模式按编辑器目录保存，不会自动判断某个存档是否玩过 DLC。
+**选择模式**　第一次启动时，Windows 版会自动查找游戏根目录。如果检测到 `dlc/dlc_01` 的客户端表，编辑器会先生成本体目录，再生成包含 DLC 的完整目录，默认启用 DLC。未安装扩展时只生成本体目录。点左下角存档槽旁的 **本体 / DLC** 按钮切换。模式按编辑器目录保存，不会自动判断某个存档是否玩过 DLC。
 
-切换前请结束迷雾预览，并保存或撤销待写入的修改。切换会重新打开当前存档并清空会话记录，两种模式共用备份。切换本身不会修改存档、开启游戏内授权或移除已有的扩展记录。安装或卸载 DLC 后，请重启 Windows 发行版。源码用户请重新运行 `prepare.ps1 -GamePath`。建议为没有 DLC 的游戏使用本体存档，仅切换模式无法转换存档。
+切换前请结束迷雾预览，并保存或撤销待写入的修改。切换会重新打开当前存档并清空会话记录，两种模式共用备份。切换本身不会修改存档、开启游戏内授权或移除已有的扩展记录。安装或卸载 DLC 后，请重启 Windows 发行版。源码用户请重新运行 `.\prepare.ps1`。建议为没有 DLC 的游戏使用本体存档，仅切换模式无法转换存档。
 
-**Choose a mode**　Select the game folder on first launch. If the expansion tables are installed, Pywel builds separate base and combined catalogs and starts in DLC mode. Without the expansion, only the base catalog is generated. Select **Base / DLC** beside the save slot in the bottom left to switch. The editor remembers your choice for that installation. It does not infer which saves have DLC progress.
+**Choose a mode**　Pywel locates the game on first launch. If the expansion tables are installed, Pywel builds separate base and combined catalogs and starts in DLC mode. Without the expansion, only the base catalog is generated. Select **Base / DLC** beside the save slot in the bottom left to switch. The editor remembers your choice for that installation. It does not infer which saves have DLC progress.
 
-Finish the fog preview and save or undo pending edits first. Switching reopens the current save and clears session history. Both modes share backups. Switching does not change the save, grant access to the expansion or remove existing DLC records. Restart the Windows build after installing or uninstalling the expansion. Source users should rerun `prepare.ps1 -GamePath`. Use a base game save for a game without the DLC.
+Finish the fog preview and save or undo pending edits first. Switching reopens the current save and clears session history. Both modes share backups. Switching does not change the save, grant access to the expansion or remove existing DLC records. Restart the Windows build after installing or uninstalling the expansion. Source users should rerun `.\prepare.ps1`. Use a base game save for a game without the DLC.
 
 | 功能 / Feature | 中文 | English |
 | --- | --- | --- |
@@ -192,9 +282,9 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 **切换语言** 从 1.2.0 起，点击顶部工具栏的 **EN** 或 **中文** 即可切换。首次运行在英文 Windows 上默认使用英文，其他系统默认使用简体中文。编辑器会记住你的选择。切换语言不会写入存档，也不会重置尚未写入的修改。若正在编辑迷雾，请先应用或退出预览。用户标注、存档自定义名称和此前的操作记录保留原文。
 
-**直接使用 Windows 版**，请在 [GitHub Releases](https://github.com/MeriadocNet/Pywel/releases/latest) 下载名称以 `-win-x64.zip` 结尾的文件。将其完整解压至游戏安装目录以外的可写文件夹，保留 `tools` 和 `ui` 目录。首次启动时，选择包含 `0008` 和 `bin64` 的游戏根目录。程序会在本机生成物品、技能和地图资源，完成后自动打开编辑器。无需安装 .NET SDK。
+**直接使用 Windows 版**，请在 [本次预发布页面](https://github.com/MeriadocNet/Pywel/releases/tag/v1.6.0-pre-release-1) 下载名称以 `-win-x64.zip` 结尾的文件。将其完整解压至游戏安装目录以外的可写文件夹，保留 `tools` 和 `ui` 目录。首次启动时自动查找游戏。若未找到，请选择包含 `0008` 和 `bin64` 的游戏根目录。程序会在本机生成物品、技能和地图资源，完成后自动打开编辑器。无需安装 .NET SDK。
 
-**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `prepare.ps1 -GamePath` 以生成对应模式的双语目录、技能、世界地图与地形数据。
+**从旧版升级**，建议将新版本解压到单独的文件夹，保留旧目录和 `backups`。新版本仍会读取游戏原来的存档目录。旧版备份如需在新版中显示，请将旧 `backups` 文件夹复制到新目录，并保留原有子目录结构。源码用户需要重新执行 `.\prepare.ps1` 以生成对应模式的双语目录、技能、世界地图与地形数据。
 
 **首次使用源码**，请先按照[编译与发布](#编译与发布)生成本地资源并编译。除文末的游戏截图外，源码包不包含提取的游戏资源，也不包含可执行文件、个人存档或备份。
 
@@ -214,17 +304,17 @@ Finish the fog preview and save or undo pending edits first. Switching reopens t
 
 ### Getting started
 
-Pywel 1.5.0 uses catalogs generated from Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. The 1.5.0 tests used copies of 2.07.03 saves for quests, knowledge, friendships, map and inventory edits. The 1.4.6 tests covered item recovery, in-place saves, new slots, exports and backup restoration on a 2.05.00 save copy. Export and readback were also tested on copies from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
+This pre-release uses catalogs generated from Steam build `27471360` for Windows x64. It supports the base game and the optional [Charting the Unknown DLC](https://store.steampowered.com/app/5001840/Crimson_Desert_Enhanced_Charting_the_Unknown/). Writing and exporting require SAVE v2. The 1.5.0 tests used copies of 2.07.03 saves for quests, knowledge, friendships, map and inventory edits. The 1.4.6 tests covered item recovery, in-place saves, new slots, exports and backup restoration on a 2.05.00 save copy. Export and readback were also tested on copies from 2.07.01, 2.07.02 and 2.07.03. DLC edits were tested on copies of base game saves, with simulated bond records. Loading in the game and saves with native DLC progress remain unverified.
 
-1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. **English requires Pywel 1.2.0 or later.** If your [download](https://github.com/MeriadocNet/Pywel/releases) is older, use the source build below.
-2. Run `CrimsonDesertEditor.exe`. On first launch select the game folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
+1. Install the x64 .NET 10 Desktop Runtime and Microsoft Edge WebView2 Runtime. For a packaged build, extract the entire `-win-x64.zip` archive to a writable folder outside the game directory. Use the [pre-release download](https://github.com/MeriadocNet/Pywel/releases/download/v1.6.0-pre-release-1/Pywel-1.6.0-pre-release-1-win-x64.zip) to test the new features.
+2. Run `CrimsonDesertEditor.exe`. The first launch detects the game. If needed, choose the folder containing `0008` and `bin64`. Pywel builds its game data locally. Keep the `ui`, `tools`, `catalog` and `world` folders with the executable.
 3. Click **EN** in the top toolbar to switch to English, or **中文** to return to Simplified Chinese. Pywel remembers your choice. Switching keeps unsaved edits and does not write to the save. Finish or exit a fog preview first. Personal pins, custom save names and earlier history entries keep their original text.
 4. Use **Ctrl+O** to select a slot or open `save.save`. The editor loads the matching `lobby.save` automatically. Try **Export** first. Close the game and wait for cloud sync to finish before writing. **Ctrl+Shift+S** saves to an empty manual slot. **Ctrl+S** backs up and writes the current slot.
 
-**Building from source** requires PowerShell 7, the x64 .NET 10 SDK and a game installation with Simplified Chinese and English data. Run these commands from the project root, replacing the example path with your game folder.
+**Building from source** requires PowerShell 7, the x64 .NET 10 SDK and a game installation with Simplified Chinese and English data. Run these commands from the project root. To select a specific installation, pass `-GamePath` followed by the full game path to `prepare.ps1`.
 
 ~~~powershell
-.\prepare.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\Crimson Desert'
+.\prepare.ps1
 .\build.ps1
 ~~~
 
@@ -279,17 +369,16 @@ You can still adjust history after saving. Save again to write those changes to 
 | 特典保护插件 | 需要 Visual Studio 的 MSVC x64 C++ 工具和 Windows SDK。普通构建可先运行 [`.\tools\BuildRewardGuard.ps1`](./tools/BuildRewardGuard.ps1) 再执行 `.\build.ps1`。未构建插件时仍可编辑存档。`PackRelease.ps1` 会自动编译并嵌入插件。 |
 | 操作系统与命令行 | Windows x64，建议使用 PowerShell 7。在包含 [build.ps1](./build.ps1) 的项目根目录执行构建。 |
 | .NET | .NET 10 SDK（x64）或支持该目标的更新版本。桌面项目使用 WinForms，目标框架 `net10.0-windows`，运行时标识 `win-x64`。 |
-| NuGet | `Microsoft.Web.WebView2` 版本 `1.0.4022.49`、`K4os.Compression.LZ4` 版本 `1.3.8`，资源工具还使用 `Magick.NET-Q8-x64` 版本 `15.0.0`。首次还原未缓存的依赖需要访问包源。 |
+| NuGet | `Microsoft.Web.WebView2` 版本 `1.0.4022.49`、`K4os.Compression.LZ4` 版本 `1.3.8`、`SharpCompress` 版本 `0.50.12`，资源工具还使用 `Magick.NET-Q8-x64` 版本 `15.0.0`。首次还原未缓存的依赖需要访问包源。 |
 | 游戏资源 | 生成完整界面需要匹配版本的游戏安装文件，包括简体中文和英文资源。生成工具只读取游戏安装目录，无需个人存档。 |
 | 前端 | 直接加载 `ui/` 下的 HTML、CSS 和 JavaScript，无需安装 Node.js 或启动 HTTP 服务。 |
 
 ### 编译与发布
 
-将源码解压到游戏安装目录以外的可写文件夹，关闭正在运行的编辑器。在源码根目录执行以下 PowerShell 命令，把 `$game` 改成本机游戏根目录。该目录下应有 `0008\0.pamt` 和 `bin64`。
+将源码解压到游戏安装目录以外的可写文件夹，关闭正在运行的编辑器。在源码根目录执行以下 PowerShell 命令。若找到多个副本或没有找到游戏，可以改用 `.\prepare.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\Crimson Desert'` 指定本机游戏根目录。
 
 ~~~powershell
-$game = 'D:\SteamLibrary\steamapps\common\Crimson Desert'
-.\prepare.ps1 -GamePath $game
+.\prepare.ps1
 .\build.ps1
 ~~~
 
@@ -297,7 +386,9 @@ $game = 'D:\SteamLibrary\steamapps\common\Crimson Desert'
 
 [build.ps1](./build.ps1) 以 `Release` 配置发布到 `Editor\bin\portable\Pywel.exe`，随后复制到项目根目录的 `CrimsonDesertEditor.exe`。如果仅需检查编译，可单独运行 `.\build.ps1`。它会补齐缺少的 CDSE 数据，运行完整界面仍需执行资源生成步骤。
 
-若无法访问 GitHub 的原始文件服务，可用 `.\prepare.ps1 -GamePath $game -DataPath 'D:\CDSE\resources\data'` 从相同提交的本地 CDSE 数据目录还原。已有文件与清单不符时，脚本会停止并给出文件名，请先保留该文件并核对版本。
+源码版单独运行 `build.ps1` 只生成主程序，搬迁游戏后请重新运行 `.\prepare.ps1`。若需在界面中重新查找游戏并生成资源，请用 `.\tools\PackRelease.ps1 -LocalTest` 生成包含四个工具的完整包。更换编辑器目录时，可将旧版 `backups` 文件夹复制到新目录，保留子目录结构和已有文件。
+
+若无法访问 GitHub 的原始文件服务，可用 `.\prepare.ps1 -DataPath 'D:\CDSE\resources\data'` 从相同提交的本地 CDSE 数据目录还原。已有文件与清单不符时，脚本会停止并给出文件名，请先保留该文件并核对版本。
 
 移动编译后的程序时，请一并复制以下目录，并保留相应的第三方许可说明。
 
@@ -310,13 +401,13 @@ expansion/   含 DLC 的独立目录和地图（安装扩展时生成）
 pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 ~~~
 
-- **项目图标**　Windows 发行版将游戏原始的 16、32、48、64、128 和 256 像素图标嵌入 EXE。主窗口和首次资源准备窗口的标题栏使用同一组图标。自行编译时，先运行 `prepare.ps1 -GamePath` 从本机游戏提取图标。如果缺少图标，普通开发构建会使用 Pywel 备用图标。
-- **Application icon**　The Windows release embeds all six sizes of the game icon. The main window and the first-run setup window use the same icon for their title bars. For source builds, run `prepare.ps1 -GamePath` with your game directory to import the icon before building.
+- **项目图标**　Windows 发行版将游戏原始的 16、32、48、64、128 和 256 像素图标嵌入 EXE。主窗口和首次资源准备窗口的标题栏使用同一组图标。自行编译时，先运行 `.\prepare.ps1` 从本机游戏提取图标。如果缺少图标，普通开发构建会使用 Pywel 备用图标。
+- **Application icon**　The Windows release embeds all six sizes of the game icon. The main window and the first-run setup window use the same icon for their title bars. For source builds, run `.\prepare.ps1` to import the icon before building.
 - **更新本地数据** 可参考[双语目录生成说明](./catalog/README.md)、[知识分类](./catalog/knowledge-groups.md)、[技能树数据](./catalog/skills.md)、[地图说明](./world/README.md)和[地表高度表](./world/ground.md)。这些资源随游戏版本变化，应配套使用。
 
 ### 打包源码
 
-在项目根目录用 PowerShell 7 运行 `.\tools\PackSource.ps1`。脚本按项目版本在 `dist/` 中生成源码 ZIP、同版 `README.md` 和 `SHA256SUMS.txt`。打包范围见[文件清单](./tools/PackSource.ps1)。发布到 GitHub 仓库时，解压 ZIP 后将其中的文件和目录提交到仓库根目录，保留 `.gitignore` 和 `vendor/` 内的许可文件。
+在项目根目录用 PowerShell 7 运行 `.\tools\PackSource.ps1 -LocalTest` 生成本地测试源码包，或运行 `.\tools\PackRelease.ps1 -LocalTest` 一并生成 Windows 包。输出在 `dist/local/`，文件名含 `-mod-manager-local`，保留原有正式包。省略 `-LocalTest` 时，脚本按项目版本在 `dist/` 中生成对应版本的发布包、同版 `README.md` 和 `SHA256SUMS.txt`。打包范围见[文件清单](./tools/PackSource.ps1)。发布到 GitHub 仓库时，解压 ZIP 后将其中的文件和目录提交到仓库根目录，保留 `.gitignore` 和 `vendor/` 内的许可文件。
 
 ### 打包 Windows 发行版
 
@@ -326,6 +417,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 
 | 页面 | 操作 |
 | --- | --- |
+| [MOD 管理器](#mod-管理器) | 查找游戏和 DMM，匹配 Nexus 项目，预览、安装、更新、诊断、禁用和还原 MOD 与加载器。 |
 | [游戏优化](./docs/graphics.md) | 根据当前显卡、处理器、内存、专用显存、分辨率和 DLSS 能力生成建议。可切换显卡、画质偏好和目标帧率，查看差异、应用或按时间恢复。 |
 | 地图探索 | 移动玩家、设置导航、编辑地点发现、传送点与迷雾。支持首领遭遇和复战标记、可缩放缩略图、画笔、矢量蒙版及补全旧版传送点记录。 |
 | 任务 | 在任务树上右键查看详情，长按左键连线完成同组任务。列表支持任务、目标、阶段和挑战筛选，以及可用检查点的重启、回退和跳过。 |
@@ -344,6 +436,7 @@ pywel-assets.json  本地资源版本和游戏路径，请勿公开上传
 
 | Tab | What you can do |
 | --- | --- |
+| [Mods](#mod-manager) | Locate the game and DMM, link Nexus pages, review files, install, update, diagnose, disable and restore mods and loaders. |
 | [Graphics](./docs/graphics.md) | Preview settings for this PC using the CPU, GPU, RAM, dedicated VRAM, resolution and DLSS features. Compare changes, choose a target, apply the profile or restore a backup. |
 | [Map](#map-controls) | Move the player, set destinations, find boss encounters and rematches, edit discoveries and repair incomplete waypoints. Use the zoomable minimap, area controls, [brush and vector masks](#brush-and-vector-masks). |
 | [Quests](#quests-and-challenges) | Right-click a quest node for details or hold and drag to complete a range. Filter objectives, stages and challenges in list view and preview supported checkpoint actions. |
@@ -684,18 +777,27 @@ Use a UTF-8 SVG with a `viewBox`, a transparent background and solid monochrome 
 ## 备份与恢复
 
 - 每次写入或恢复前，在编辑器根目录的 `backups\<存档槽-路径摘要>\<时间标识>\` 保存当时磁盘上的文件。原目录中存在配套文件时，两份文件一起备份。程序会校验备份及候选文件，随后分别替换，主文件替换失败时尝试回滚配套文件。
-- 打开原槽，点右下角「备份与恢复」选择时间并确认。恢复会替换该槽当前文件，丢弃未写入的修改。每次恢复前也会另存当前版本。
-- 若游戏存档已损坏到无法打开，退出游戏并保留故障文件，找到对应时间的备份，将该次备份内的 `save.save` 与 `lobby.save` 一起复制回原槽。请勿混用不同存档的配套文件。
+- 无需打开存档，直接点击底栏 **备份列表**。列表显示原账号、槽位、标题、游戏读档时间和备份创建时间，支持按日期、名称、槽位和类型筛选。可查看编辑器自动备份、特典保护副本及旧版整库中的存档文件对。旧版整库中的设置文件不会复制到游戏。
+- 先退出游戏，等待云同步完成并保存或撤销待写入的修改。选中备份，点 **恢复到原槽位**，或 **选择目标槽位** 后选择同一账号下的手动或自动槽。空槽会新增存档，已占用的有效槽位会先备份再替换。恢复会保留原读档时间和备份本身，打开目标存档并清空会话操作记录。自动槽在游戏运行后可能再次被覆盖。
+- 原槽已消失时仍能恢复。来源账号无法确定的编辑器备份只允许手动选择账号并写入空的手动槽。若目标已有不完整的文件、锁定或发生变化，请保留故障文件，先恢复至其他空槽。请勿混用不同备份的 `save.save` 与 `lobby.save`。独立文件可从 **当前文件备份** 查看原有备份。
 - 程序支持从独立主文件导出。单独打开缺少配套文件的主档时，导出只包含主文件。
+- 本版本在同时替换两个文件时会先记录新旧文件的校验值。若写入中断且检测到新旧文件混用，编辑器会拦截打开。请退出游戏，选择 **备份列表 → 中断前备份 → 恢复到原槽位**。旧的混合文件保留供排查，不能用来整槽恢复。刷新时如果原先选中的备份已变更或被移除，请重新选择。
 
 ### Backups and recovery
 
+- When moving Pywel, copy the old `backups` directory into the new editor folder, preserving its structure. If an interrupted write left a mix of old and new files, Pywel uses the recorded file hashes to detect it. Close the game and restore the **Before interruption** copy from **Backups**. The mismatched files are kept for diagnosis. Pywel does not automatically write to the game when opening a save.
+
 - Before saving or restoring, Pywel copies the current files on disk to `backups\<slot-and-path-hash>\<timestamp>\` under the editor directory. If a companion file exists, Pywel backs up both files together. It verifies the backup and replacement files before replacing each one. If replacing the main file fails, Pywel attempts to roll back the companion file.
-- Open the original slot, click **Backups** in the lower right, select a timestamp and confirm. Restoring replaces the slot’s current files and discards pending edits. Pywel first saves a backup of the current version.
-- If the save is too damaged to open, close the game and keep a copy of the damaged files. Find the backup by timestamp and copy both `save.save` and `lobby.save` from that backup to the original slot. Never mix files from different saves.
+- Click **Backups** in the footer, even if no save is open. Filter editor backups, Reward Guard pairs and legacy snapshots by date, title, profile or slot. In-game save time and backup creation time are shown separately. Only the save pair is restored.
+- Close the game, let cloud sync finish, and save or undo any pending edits. Restore to the original slot, even if it was deleted, or choose another slot in that profile. Pywel can add a vacant slot or back up and replace a complete existing slot. The restored save keeps its in-game timestamp. Pywel opens it and clears session history. The source backup is preserved. The game can overwrite autosaves.
+- If the profile is unknown, explicitly select an account and an empty manual slot. Keep damaged or incomplete slots intact and restore to another empty slot. Never mix `save.save` and `lobby.save` from different backups. **This file** opens the original per-file backup list.
 - You can open and export a standalone main save. Without a companion file, the export contains only the main file.
 
 ## 测试与验证
+
+首次测试源码前请运行 `.\prepare.ps1 -CoreOnly`。使用 `dotnet run --project Tests/Tests.csproj -c Release -- --backups-only` 在临时副本上验证备份列表和槽位写入，该命令需要至少一份本机可读的完整存档。`node --test Tests/backup-list-ui.mjs` 使用模拟数据验证中英文备份界面。
+
+独立验证游戏查找、MOD 文件事务、DMM 匹配、Nexus 模拟接口和日志诊断可运行 `dotnet run --project Tests/Tests.csproj -c Release -- --mods-only`。仅检查登录策略、模拟凭据、自动重连及代理配置时可将最后一个参数改为 `--nexus-login-only`。可选的 `--nexus-vault-fixture` 使用独立的随机名称，在 Windows 凭据管理器中写入、读回并删除测试数据，不接触正式密钥。界面回归使用 `node --test Tests/mods-ui.mjs`，需安装 `playwright-core` 和 Microsoft Edge。测试使用模拟的 WebView 和临时游戏目录，不要求 Nexus 账号。
 
 下列命令均在项目根目录运行。使用编辑器或编译桌面程序不需要 Node.js。
 

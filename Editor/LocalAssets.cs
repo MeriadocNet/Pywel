@@ -16,8 +16,18 @@ internal static class LocalAssets
         "world/pywel.webp", "world/pywel-thumb.webp", "world/nodes.json", "world/regions.json"
     ];
 
-    static bool Complete(string home) =>
-        Required.All(path => new FileInfo(Path.Combine(home, path)) is { Exists: true, Length: > 0 });
+    static readonly string[] ExtraCatalog =
+    [
+        "catalog/craft-manuals.json", "catalog/play-guides.json", "catalog/dye-groups.json",
+        "catalog/housing-objects.json", "catalog/boss-encounters.json", "catalog/boss-points.json",
+        "catalog/knowledge-details.json", "catalog/knowledge-hidden.json", "catalog/npc-relations.json",
+        "catalog/npc-outfits.json"
+    ];
+    const string ImageMarker = "catalog/item-images/version.txt";
+    static bool Nonempty(string root, string file) =>
+        new FileInfo(Path.Combine(root, file)) is { Exists: true, Length: > 0 };
+    static bool Complete(string home, bool catalogOnly=false) =>
+        Required.All(path => catalogOnly && (path.StartsWith("world/") || path=="catalog/skill-tree.json") || Nonempty(home, path));
 
     // Stored outside the two WebView mappings. A game patch or a DLC install/removal
     // invalidates the whole set, including overlays which replace existing IDs.
@@ -26,26 +36,31 @@ internal static class LocalAssets
         public bool HasDlc => expansion > 0;
         public static Profile Inspect(string game)
         {
-            long Stamp(string file) => File.Exists(Path.Combine(game, file))
-                ? File.GetLastWriteTimeUtc(Path.Combine(game, file)).Ticks : 0;
+            long Stamp(string file) => new FileInfo(Path.Combine(game, file)) is { Exists:true, Length:>0 } info
+                ? info.LastWriteTimeUtc.Ticks : 0;
             return new(game, Stamp("0008/0.pamt"), Stamp("dlc/dlc_01/0008/0.pamt"), Stamp("bin64/CrimsonDesert.exe"));
         }
     }
     static string Index(string home) => Path.Combine(home, "pywel-assets.json");
     public static string Root(string home, bool dlc) => dlc ? Path.Combine(home, "expansion") : home;
-    public static Profile? Installed(string home)
+    public static bool HasGenerator(string home) => File.Exists(Path.Combine(home, "tools", "Catalog.exe"));
+    public static string? RecordedGame(string home)
     {
         try
         {
             var previous = JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(Index(home)));
-            if (previous != null && Path.IsPathFullyQualified(previous.game))
-            {
-                var current = Profile.Inspect(previous.game);
-                if (current.tables > 0) return current;
-            }
+            if (previous != null && Path.IsPathFullyQualified(previous.game)) return previous.game;
         }
         catch (Exception ex) when (ex is IOException or JsonException or ArgumentException or UnauthorizedAccessException) { }
         return null;
+    }
+    public static Profile? Installed(string home)
+    {
+        if (RecordedGame(home) is not { } game) return null;
+        // A partial uninstall can leave the .pamt behind. Source builds may use extracted tables alone.
+        if (HasGenerator(home) && GameLocator.Validate(game) == null) return null;
+        var profile = Profile.Inspect(game);
+        return profile.tables > 0 ? profile : null;
     }
     static bool SameGame(string home, Profile current) =>
         Complete(home) && (!current.HasDlc || Complete(Root(home, true))) && File.Exists(Index(home)) &&
@@ -53,18 +68,9 @@ internal static class LocalAssets
 
     static bool HasCatalogIndex(string home, bool checkImages=true)
     {
-        var marker = Path.Combine(home, "catalog", "item-images", "version.txt");
+        var marker = Path.Combine(home, ImageMarker);
         return (!checkImages || File.Exists(marker) && File.ReadAllText(marker).Trim() == "4") &&
-            new FileInfo(Path.Combine(home, "catalog", "craft-manuals.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "play-guides.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "dye-groups.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "housing-objects.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "boss-encounters.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "boss-points.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "knowledge-details.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "knowledge-hidden.json")) is { Exists:true, Length:>0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "npc-relations.json")) is { Exists: true, Length: > 0 } &&
-            new FileInfo(Path.Combine(home, "catalog", "npc-outfits.json")) is { Exists: true, Length: > 0 };
+            ExtraCatalog.All(path => Nonempty(home, path));
     }
 
     public static bool Ready(string home)
@@ -73,7 +79,7 @@ internal static class LocalAssets
         if (current == null || !SameGame(home, current)) return false;
         // Source builds may use thumbnails alone. Both modes always need the
         // action catalogs even if the portable generator is absent.
-        bool images=File.Exists(Path.Combine(home,"tools","Catalog.exe"));
+        bool images=HasGenerator(home);
         return HasCatalogIndex(home,images) && (!current.HasDlc || HasCatalogIndex(Root(home, true),images));
     }
 
@@ -90,12 +96,196 @@ internal static class LocalAssets
 
     public static async Task Build(string home, string game, Action<string> status)
     {
+        game = GameLocator.Validate(game) ?? throw new InvalidDataException(
+            Lang.Pick("游戏目录不完整，请重新选择。", "The game installation is incomplete. Choose another folder."));
         var profile = Profile.Inspect(game);
         if (profile.tables == 0) throw new FileNotFoundException("0008/0.pamt");
-        // A matching installation only needs a catalog refresh when upgrading
-        // from builds without multi-group search. Its existing maps and skill data stay valid.
+        // Keep the source files and the old profiles intact until generation succeeds,
+        // including on a first run with leftover resources or a catalog-only upgrade.
         bool catalogOnly = Installed(home) != null && SameGame(home, profile);
-        if (!catalogOnly) File.Delete(Index(home));
+        string token = Guid.NewGuid().ToString("N");
+        string work = SetupFolder(home, token);
+        try
+        {
+            await Generate(home, Path.Combine(work, "new"), profile, catalogOnly, status);
+            status(Lang.Pick("正在切换本地资源…", "Switching local data…"));
+            await Task.Run(() => Publish(home, token, profile, catalogOnly));
+        }
+        finally
+        {
+            // If rollback was incomplete the recovery tree must survive this attempt.
+            try
+            {
+                if (Directory.Exists(work) && !Directory.Exists(Path.Combine(work, "old")))
+                    Directory.Delete(SetupFolder(home, token), true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    static IOException UnsafePath() => new(Lang.Pick("资源路径无效或包含链接。", "Invalid asset path or link."));
+    static void NoLink(string path)
+    {
+        if (new FileInfo(path).LinkTarget != null ||
+            Path.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw UnsafePath();
+    }
+    static string SetupFolder(string home, string token)
+    {
+        if (token.Length != 32 || !Guid.TryParseExact(token, "N", out _)) throw UnsafePath();
+        var root = Path.GetFullPath(home);
+        var work = Path.GetFullPath(Path.Combine(root, ".pywel-setup-" + token));
+        if (!GameLocator.Same(Path.GetDirectoryName(work), root)) throw UnsafePath();
+        NoLink(work);
+        return work;
+    }
+
+    // The source CLI accepts only the random identifier allocated by prepare.ps1.
+    // It can never select an arbitrary source tree or destination for copying.
+    internal static void PublishSource(string token)
+    {
+        var home = Directory.GetCurrentDirectory();
+        if (!File.Exists(Path.Combine(home, "prepare.ps1")) ||
+            !File.Exists(Path.Combine(home, "catalog/tools/Catalog.csproj")) ||
+            !File.Exists(Path.Combine(home, "Editor/LocalAssets.cs"))) throw UnsafePath();
+        var manifest = Path.Combine(SetupFolder(home, token), "profile.json");
+        NoLink(manifest);
+        if (new FileInfo(manifest) is not { Exists:true, Length:>0 and <=65536 }) throw UnsafePath();
+        var profile = JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(manifest));
+        if (profile == null || string.IsNullOrWhiteSpace(profile.game) || !Path.IsPathFullyQualified(profile.game) ||
+            profile.tables <= 0) throw UnsafePath();
+        Publish(home, token, profile);
+    }
+
+    static readonly string[] AssetDirs = ["catalog", "world", "catalog/icons", "catalog/skill-icons", "catalog/item-images"];
+    internal static IEnumerable<string> AssetNames => Required.Concat(ExtraCatalog).Append(ImageMarker);
+
+    static bool GeneratedFile(string dir, string name)
+    {
+        if (dir is "catalog" or "world" || name=="version.txt")
+            return AssetNames.Contains(dir + "/" + name, StringComparer.Ordinal);
+        return name.EndsWith(".webp", StringComparison.Ordinal) && name.Length > 5 && name[..^5].All(char.IsAsciiDigit);
+    }
+
+    internal static void Publish(string home, string token, Profile profile, bool catalogOnly=false)
+    {
+        home = Path.GetFullPath(home);
+        var work = SetupFolder(home, token);
+        string staged = Path.Combine(work, "new"), old = Path.Combine(work, "old");
+        NoLink(staged);
+        NoLink(old);
+        NoLink(Index(home));
+        if (Path.Exists(old)) throw UnsafePath();
+        var files = new List<string>();
+        foreach (bool dlc in profile.HasDlc ? new[] { false, true } : new[] { false })
+        {
+            var source = Root(staged, dlc);
+            NoLink(source);
+            if (dlc) NoLink(Root(home, true));
+            foreach (var dir in AssetDirs)
+            {
+                var from = Path.Combine(source, dir);
+                NoLink(from);
+                NoLink(Path.Combine(Root(home, dlc), dir));
+                if (!Directory.Exists(from)) continue;
+                foreach (var file in new DirectoryInfo(from).EnumerateFiles())
+                {
+                    if (file.Attributes.HasFlag(FileAttributes.ReparsePoint) || !GeneratedFile(dir, file.Name) || file.Length == 0)
+                        throw new InvalidDataException(Lang.Pick("异常的资源文件。", "Invalid generated asset.") + " " + file.Name);
+                    files.Add(Path.GetRelativePath(staged, file.FullName));
+                }
+            }
+            if (!Complete(source, catalogOnly) || !HasCatalogIndex(source))
+                throw new InvalidDataException(Lang.Pick("生成的资源不完整。", "Generated resources are incomplete."));
+        }
+        void CheckGame()
+        {
+            if (profile != Profile.Inspect(profile.game) || profile.tables <= 0)
+                throw new InvalidDataException(Lang.Pick("准备期间游戏文件已更新，请重试。", "The game changed during setup. Retry."));
+        }
+        CheckGame();
+        using (var output = new FileStream(Index(staged), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            JsonSerializer.Serialize(output, profile);
+        // Only one writer may promote a set of assets. Withhold the previous index while
+        // installing and release it only after a complete rollback or successful build.
+        using var lease = new FileStream(Path.Combine(home, ".pywel-publishing.lock"), FileMode.CreateNew,
+            FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        if (catalogOnly && !SameGame(home, profile)) throw UnsafePath();
+        var moved = new Stack<(string Target,string? Backup)>();
+        Directory.CreateDirectory(old);
+        try
+        {
+            if (File.Exists(Index(home))) File.Move(Index(home), Index(old));
+            string? lastDir = null;
+            foreach (var relative in files)
+            {
+                var file = Path.Combine(staged, relative);
+                var target = Path.Combine(home, relative);
+                var parent = Path.GetDirectoryName(target)!;
+                if (parent != lastDir)
+                {
+                    Directory.CreateDirectory(parent);
+                    NoLink(parent);
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(old, relative))!);
+                    lastDir = parent;
+                }
+                string? backup = null;
+                if (File.Exists(target))
+                {
+                    NoLink(target);
+                    backup = Path.Combine(old, relative);
+                    File.Replace(file, target, backup);
+                }
+                else File.Move(file, target);
+                moved.Push((target, backup));
+            }
+            CheckGame();
+            File.Move(Index(staged), Index(home));
+        }
+        catch (Exception failure)
+        {
+            if (!Rollback(home, old, moved))
+                throw new IOException(Lang.Pick("部分资源未能还原。恢复文件保留在 ", "Some files could not be restored. Recovery copies are in ") + old, failure);
+            CleanOld();
+            throw;
+        }
+        CleanOld();
+
+        void CleanOld()
+        {
+            try
+            {
+                NoLink(old);
+                if (GameLocator.Same(Path.GetDirectoryName(old), SetupFolder(home, token))) Directory.Delete(old, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    internal static bool Rollback(string home, string old, Stack<(string Target,string? Backup)> moved)
+    {
+        bool complete = true;
+        while (moved.TryPop(out var item))
+        {
+            try
+            {
+                if (item.Backup == null) File.Delete(item.Target);
+                else File.Move(item.Backup, item.Target, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; }
+        }
+        // A mixed installation must never look ready. Preserve the index beside any
+        // still-locked files instead of putting it back over an incomplete rollback.
+        if (complete && File.Exists(Index(old)))
+        {
+            try { File.Move(Index(old), Index(home)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; }
+        }
+        return complete;
+    }
+
+    static async Task Generate(string home, string destination, Profile profile, bool catalogOnly, Action<string> status)
+    {
+        var game = profile.game;
         var steps = new (string Tool, string Label, string Output)[]
         {
             ("Catalog", Lang.Pick("物品、装备属性与任务", "Items, equipment and quests"), "catalog"),
@@ -109,8 +299,7 @@ internal static class LocalAssets
         for (int i = 0; i < steps.Length; i++)
         {
             var (tool, label, output) = steps[i];
-            var target = Root(home, pass == 1);
-            if (catalogOnly && HasCatalogIndex(target)) continue;
+            var target = Root(destination, pass == 1);
             Directory.CreateDirectory(target);
             string mode = pass == 0 ? Lang.Pick("本体", "Base") : "DLC";
             status($"{mode} · {label}  ({pass * steps.Length + i + 1}/{count * steps.Length})");
@@ -133,9 +322,5 @@ internal static class LocalAssets
                 throw new InvalidDataException($"{label}（{tool}）\n{message[..Math.Min(600, message.Length)]}");
             }
         }
-        static bool Built(string path) => Complete(path) && HasCatalogIndex(path);
-        if (!Built(home) || profile.HasDlc && !Built(Root(home, true)) || profile != Profile.Inspect(game))
-            throw new InvalidDataException(Lang.Pick("生成的资源不完整，或游戏在准备期间更新。", "Generated resources are incomplete or the game updated during setup."));
-        File.WriteAllBytes(Index(home), JsonSerializer.SerializeToUtf8Bytes(profile));
     }
 }

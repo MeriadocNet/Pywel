@@ -10,11 +10,14 @@ Distribute binaries together with their matching MPL-covered source and build in
 
 ## Other components
 
+This list includes notices retained from upstream CDSE. Some entries apply to upstream projects only. See the Pywel project files for the packages used in this build.
+
 | Material | Terms |
 |---|---|
 | Archive format/checksum implementation derived from crimson-rs commit `61889474936bf38b10d7d3bf4954e3998b84a444` | MIT; `licenses/crimson-rs-MIT.txt` |
 | LZ4, ported by K4os.Compression.LZ4 | BSD 2-Clause; `licenses/LZ4-native-BSD-2-Clause.txt` |
 | K4os.Compression.LZ4 1.3.8 | MIT; `licenses/K4os-LZ4-MIT.txt` |
+| [SharpCompress 0.50.12](https://github.com/adamhathcock/sharpcompress/tree/6dc071ecdd5ad2ae9a5c562e64260a3d590ce66f) | [MIT](licenses/SharpCompress.txt) · Copyright (c) 2025 Adam Hathcock |
 | CommunityToolkit.Mvvm 8.4.2 | MIT; package license and third-party notices copied by build script |
 | Magick.NET / Magick.NET.Core 15.0.0 and bundled codecs | Apache-2.0 and component-specific terms; package Notice.txt copied by build script |
 | .NET runtime / Windows Desktop runtime | Microsoft distribution notices, copied from the SDK by build script |

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="418" height="34" viewBox="0 0 418 34" role="img" aria-labelledby="title">
+  <title id="title">MOD 管理器尚未完成 / Mod manager unfinished</title>
+  <rect x=".5" y=".5" width="417" height="33" rx="6" fill="#281d1e" stroke="#98484b"/>
+  <g fill="#ff8787" font-family="system-ui, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" text-anchor="middle">
+    <text x="92" y="22" lang="zh-Hans">MOD 管理器 · 尚未完成</text>
+    <path d="M184 8v18" stroke="#98484b"/>
+    <text x="301" y="22" lang="en">Mod manager · Unfinished</text>
+  </g>
+</svg>

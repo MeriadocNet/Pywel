@@ -33,7 +33,7 @@ internal static class BenchmarkData
         {
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var request=new HttpRequestMessage(HttpMethod.Get,url);
-            request.Headers.UserAgent.ParseAdd("Pywel/1.5.0 (Windows; optional benchmark lookup)");
+            request.Headers.UserAgent.ParseAdd(PywelBuild.UserAgent + " (Windows; optional benchmark lookup)");
             using var response=await Client.SendAsync(request,HttpCompletionOption.ResponseContentRead,timeout.Token).ConfigureAwait(false);
             if(!response.IsSuccessStatusCode||response.Content.Headers.ContentLength>MaxPage)return "";
             string text=await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);

@@ -13,10 +13,11 @@ internal static class RewardGuard
 {
     internal const string Name = "PywelRewardGuard.asi";
     internal const string LoaderVersion = "10.1.4";
-    const string Source = "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v" + LoaderVersion + "/Ultimate-ASI-Loader_x64.zip";
-    const string Digest = "67F8E8E775B8144301E69C38139AC231BF496A4DCC766C12E48D864EDA8608D3";
-    static readonly string[] Folders = ["", "plugins", "scripts", "update", "mods"];
-    static readonly string[] Loaders = ["winmm", "dinput8", "version", "dxgi", "dsound", "winhttp", "wininet",
+    internal const long LoaderArchiveBytes = 6_272_153;
+    internal const string Source = "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v" + LoaderVersion + "/Ultimate-ASI-Loader_x64.zip";
+    internal const string Digest = "67F8E8E775B8144301E69C38139AC231BF496A4DCC766C12E48D864EDA8608D3";
+    internal static readonly string[] Folders = ["", "plugins", "scripts", "update", "mods"];
+    internal static readonly string[] Loaders = ["winmm", "dinput8", "version", "dxgi", "dsound", "winhttp", "wininet",
         "d3d9", "d3d10", "d3d11", "d3d12", "xinput1_1", "xinput1_2", "xinput1_3", "xinput1_4", "xinput9_1_0",
         "xinputuap", "binkw64", "bink2w64", "vorbisFile", "asi-loader", "asiloader"];
     static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -54,6 +55,10 @@ internal static class RewardGuard
         }
         bool needs = !dmm && loader == null;
         string? blocked = null;
+        if(dirs.Any(p=>Path.Exists(Path.Combine(p,Name+".disabled"))) ||
+           (needs && Loaders.Any(n=>Path.Exists(Path.Combine(bin,n+".dll.disabled")))))
+            blocked=Pick("特典保护或加载器已被禁用。请先在 MOD 管理器中检查并启用。",
+                "Reward Guard or its loader is disabled. Check and enable it in the mod manager first.");
         if (needs && Path.Exists(Path.Combine(bin,"winmm.dll")))
             blocked = Pick("已有未知的 winmm.dll，已保留原文件。请先确认加载器。", "An unrecognized winmm.dll is present. Check your loader first. No files were replaced.");
         using var resource = typeof(RewardGuard).Assembly.GetManifestResourceStream(Name);
@@ -69,7 +74,7 @@ internal static class RewardGuard
     internal static async Task<byte[]> DownloadLoader()
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(90), MaxResponseContentBufferSize = 12 << 20 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Pywel/1.5.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(PywelBuild.UserAgent);
         return ExtractLoader(await client.GetByteArrayAsync(Source));
     }
 
@@ -165,7 +170,7 @@ internal static class RewardGuard
             if (slot.Lobby == null || Folder(slot.FileName) is not { } root ||
                 !slot.Main.Items.Any(i=>i.Source != ItemSource.Vendor && ItemRules.Reward(i.Key) != null) || !Inspect(home).installed) return null;
             slot.MarkRewardPair(root);
-            return Pick("已标记特典存档。下次游戏启动并加载插件后，请在「备份与恢复」确认保护副本。", "Reward save marked. Check Backups after the next game launch to confirm the plugin ran.");
+            return Pick("已标记特典存档。下次游戏启动并加载插件后，请在「备份列表」确认保护副本。", "Reward save marked. Check Backups after the next game launch to confirm the plugin ran.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

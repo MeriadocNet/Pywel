@@ -11,6 +11,37 @@ var temp = Directory.CreateTempSubdirectory("Pywel-tests-");
 GameGuard.TestDirectory = temp.FullName;
 try
 {
+    if(args is ["--nexus-vault-fixture"])
+    {
+        NexusCredentialStoreTests.WindowsRoundTrip();
+        Console.WriteLine("PASS isolated Windows credential round trip and fixture removal");
+        return;
+    }
+    GameLocatorTests.Run(temp.FullName);
+    Console.WriteLine("PASS game directory discovery, installation validation, profile and rollback");
+    if(args is ["--game-locator-only"])return;
+    ModLogTests.Run(temp.FullName);
+    Console.WriteLine("PASS DMM and ASI loader diagnostics");
+    if(args is ["--mod-logs-only"])return;
+    NexusLoginTests.Run().GetAwaiter().GetResult();
+    NexusSsoTests.Run().GetAwaiter().GetResult();
+    NexusCredentialStoreTests.Run();
+    NexusRememberTests.Run().GetAwaiter().GetResult();
+    BrowserProxyTests.Run(temp.FullName);
+    Console.WriteLine("PASS Nexus sign-in, Windows key storage, automatic reconnection, session isolation and offline SSO");
+    Console.WriteLine("PASS private browser proxy selection, normalization and configuration round trips");
+    if(args is ["--nexus-login-only"])return;
+    NexusAdultConsentTests.Run(temp.FullName);
+    NexusContentTests.Run(temp.FullName).GetAwaiter().GetResult();
+    NexusCatalogTests.Run().GetAwaiter().GetResult();
+    NexusTranslationTests.Run();
+    Console.WriteLine("PASS Nexus catalog, sorting, categories, age warnings and English description translation");
+    ModManagerTests.Run(temp.FullName).GetAwaiter().GetResult();
+    DmmMatchingTests.Run(temp.FullName).GetAwaiter().GetResult();
+    NexusPageTests.Run().GetAwaiter().GetResult();
+    NexusTransferTests.Run(temp.FullName).GetAwaiter().GetResult();
+    Console.WriteLine("PASS mod installation, updates, restore, disabling and Nexus API isolation");
+    if(args is ["--mods-only"])return;
     BenchmarkDataTests.Run(temp.FullName);
     QualityAdvisorTests.Run();
     GraphicsStoreTests.Run(temp.FullName);
@@ -30,6 +61,12 @@ try
             var raw = SaveContainer.Decode(input).Blob;
             var roundtrip = SaveContainer.Decode(SaveContainer.Encode(input, raw)).Blob;
             Check(roundtrip.AsSpan().SequenceEqual(raw), $"container {i}/{Path.GetFileName(file)}");
+        }
+        if(i==0)
+        {
+            BackupListTests.Run(temp.FullName,Path.Combine(copy,"save.save"));
+            Console.WriteLine("PASS automatic backups, deleted slots, historical layouts, paired recovery and write guards");
+            if(args is ["--backups-only"])return;
         }
         var s = new Session(temp.FullName);
         var summary = Json(s.Open(Path.Combine(copy, "save.save")));

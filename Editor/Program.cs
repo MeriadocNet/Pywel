@@ -21,57 +21,71 @@ internal static class Program
             using var iconData = typeof(Program).Assembly.GetManifestResourceStream("Pywel.App.ico")
                 ?? throw new InvalidDataException("Missing Pywel.App.ico");
             using var appIcon = new Icon(iconData, SystemInformation.IconSize);
-            if (!LocalAssets.Ready(root.FullName) && !PrepareLocalFiles(root.FullName, appIcon)) return;
             var home = root.FullName;
-            bool available = LocalAssets.Installed(home)!.HasDlc;
             string? path = args.FirstOrDefault();
+            string? requestedGame = null;
             while (true)
             {
+                if ((requestedGame != null || !LocalAssets.Ready(home)) &&
+                    !PrepareLocalFiles(home, appIcon, requestedGame)) return;
+                bool available = LocalAssets.Installed(home)!.HasDlc;
                 bool dlc = LocalAssets.UseDlc(home, available);
                 DlcContent.Hidden = !dlc;
                 using var window = new EditorWindow(home, path, dlc, available) { Icon = appIcon };
                 Application.Run(window);
                 if (!window.Restart) break;
                 path = window.Reopen;
+                requestedGame = window.RequestedGame;
             }
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, Lang.Pick("红色沙漠 · 存档编辑器", "Crimson Desert · Save Editor"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
-    static bool PrepareLocalFiles(string home, Icon appIcon)
+    static bool PrepareLocalFiles(string home, Icon appIcon, string? requested)
     {
-        if (!File.Exists(Path.Combine(home, "tools", "Catalog.exe")))
+        if (!LocalAssets.HasGenerator(home))
             throw new FileNotFoundException(Lang.Pick("缺少本地游戏数据。请完整解压 Windows 发行包，使用源码时请先执行 prepare.ps1。", "Local game data is missing. Extract the entire Windows package, or run prepare.ps1 when building from source."));
-        using var picker = new FolderBrowserDialog
+        var game = requested ?? LocalAssets.Installed(home)?.game;
+        bool automatic = true;
+        while (true)
         {
-            Description = Lang.Pick("初次使用，请选择红色沙漠游戏安装目录（含 0008 和 bin64 的文件夹）。仅在本机读取游戏资源。", "Select the Crimson Desert folder containing 0008 and bin64. Game data is processed locally."),
-            UseDescriptionForTitle = true, ShowNewFolderButton = false
-        };
-        var existing = LocalAssets.Installed(home);
-        if (existing != null) picker.SelectedPath = existing.game;
-        while (existing == null)
-        {
-            if (picker.ShowDialog() != DialogResult.OK) return false;
-            if (File.Exists(Path.Combine(picker.SelectedPath, "0008", "0.pamt"))) break;
-            MessageBox.Show(Lang.Pick("未找到 0008\\0.pamt，请选择游戏安装目录。", "Could not find 0008\\0.pamt. Select your game installation folder."), "Pywel");
+            game ??= GameFolderDialog.Choose(null, appIcon, null, automatic);
+            if (game == null) return LocalAssets.Ready(home);
+            if (GameLocator.Same(game, LocalAssets.Installed(home)?.game) && LocalAssets.Ready(home)) return true;
+            try { Generate(home, appIcon, game); return true; }
+            catch (Exception ex)
+            {
+                var retry = MessageBox.Show(Lang.Pick(
+                    "准备本地资源失败。请检查游戏文件和目录写入权限，点击“重试”重新选择安装目录。",
+                    "Could not prepare local data. Check game files and folder permissions. Choose Retry to select a folder.") +
+                    "\n\n" + game + "\n\n" + ex.Message, "Pywel", MessageBoxButtons.RetryCancel, MessageBoxIcon.Error);
+                if (retry != DialogResult.Retry) return LocalAssets.Ready(home);
+                game = null;
+                automatic = false;
+            }
         }
+    }
+
+    static void Generate(string home, Icon appIcon, string game)
+    {
         using var progress = new Form
         {
             Icon = appIcon,
-            Text = Lang.Pick("Pywel · 首次准备本地资源", "Pywel · Preparing local data"), StartPosition = FormStartPosition.CenterScreen,
-            FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, ClientSize = new Size(464, 124)
+            Text = Lang.Pick("Pywel · 准备本地资源", "Pywel · Preparing local data"), StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, ClientSize = new Size(552, 152)
         };
-        var status = new Label { Left = 22, Top = 18, Width = 420, Height = 28 };
+        var status = new Label { Left = 22, Top = 18, Width = 508, Height = 26 };
         progress.Controls.Add(status);
-        progress.Controls.Add(new ProgressBar { Left = 22, Top = 51, Width = 420, Height = 14, Style = ProgressBarStyle.Marquee });
-        progress.Controls.Add(new Label { Left = 22, Top = 81, Width = 420, Height = 30, Text = Lang.Pick("这可能需要几分钟。完成后将自动打开编辑器。", "This may take a few minutes. The editor will open automatically.") });
+        progress.Controls.Add(new Label { Left = 22, Top = 47, Width = 508, Height = 23, Text = game, AutoEllipsis = true, UseMnemonic = false });
+        progress.Controls.Add(new ProgressBar { Left = 22, Top = 79, Width = 508, Height = 14, Style = ProgressBarStyle.Marquee });
+        progress.Controls.Add(new Label { Left = 22, Top = 109, Width = 508, Height = 36, Text = Lang.Pick("这可能需要几分钟。完成后将自动打开编辑器。", "This may take a few minutes. The editor will open automatically.") });
         Exception? error = null;
         progress.Shown += async (_, _) =>
         {
             try
             {
-                await LocalAssets.Build(home, picker.SelectedPath, text => status.Text = text);
-                string exe = Path.Combine(picker.SelectedPath, "bin64", "CrimsonDesert.exe");
+                await LocalAssets.Build(home, game, text => status.Text = text);
+                string exe = Path.Combine(game, "bin64", "CrimsonDesert.exe");
                 if (File.Exists(exe))
                 {
                     try
@@ -90,12 +104,11 @@ internal static class Program
             finally { progress.Close(); }
         };
         progress.ShowDialog();
-        if (error != null) throw new InvalidOperationException(Lang.Pick("本地资源生成失败，请检查游戏版本和目录写入权限。\n", "Could not build local data. Check your game version and folder permissions.\n") + error.Message, error);
-        return true;
+        if (error != null) throw new InvalidOperationException(error.Message, error);
     }
 }
 
-internal sealed class EditorWindow : Form
+internal sealed partial class EditorWindow : Form
 {
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int bytes);
@@ -116,6 +129,7 @@ internal sealed class EditorWindow : Form
     readonly string assets;
     public bool Restart { get; private set; }
     public string? Reopen { get; private set; }
+    public string? RequestedGame { get; private set; }
     readonly string? initialPath;
     readonly SemaphoreSlim gate = new(1);
     string[] paths = [];
@@ -142,6 +156,7 @@ internal sealed class EditorWindow : Form
         view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
         Controls.Add(view);
         Shown += Start;
+        FormClosed += (_,_)=>modManager?.Dispose();
         FormClosing += (_,e) =>
         {
             if (gate.CurrentCount==0) { e.Cancel=true; return; }
@@ -189,16 +204,25 @@ internal sealed class EditorWindow : Form
         var message = e.WebMessageAsJson;
         // Cancellation must not queue behind the download it is meant to stop.
         if(message=="\"cancelDlss\""){dlssJob?.Cancel();return;}
+        using var request=JsonDocument.Parse(message);
+        var a=request.RootElement;
+        if(a.ValueKind!=JsonValueKind.Object)return;
+        if(a.TryGetProperty("cancelModJob",out var cancel))
+        {
+            if(cancel.ValueKind==JsonValueKind.Number && cancel.TryGetInt32(out int job))modJobs.GetValueOrDefault(job)?.Cancel();
+            return;
+        }
+        if(!a.TryGetProperty("id",out var number)||number.ValueKind!=JsonValueKind.Number||!number.TryGetInt32(out int id)||
+           !a.TryGetProperty("op",out var operation)||operation.ValueKind!=JsonValueKind.String)return;
+        string op=operation.GetString()!;
+        using var mod=op.StartsWith("mods",StringComparison.Ordinal)?new CancellationTokenSource():null;
+        if(mod!=null && !modJobs.TryAdd(id,mod))return;
         await gate.WaitAsync();
         // Leave WebView2's event callback before showing any modal Windows dialogs.
         await Task.Yield();
-        int id = 0;
         try
         {
-            using var request = JsonDocument.Parse(message);
-            var a = request.RootElement;
-            id = a.Int("id");
-            string op = a.Str("op");
+            if(mod?.IsCancellationRequested==true)throw new IOException(Lang.Pick("操作已取消。","Operation cancelled."));
             var reply = await Route(op,a);
             var json = await Task.Run(()=>JsonSerializer.Serialize(new { id, reply }, Json));
             if (!IsDisposed) view.CoreWebView2.PostWebMessageAsJson(json);
@@ -209,6 +233,7 @@ internal sealed class EditorWindow : Form
         }
         finally
         {
+            if(mod!=null)modJobs.Remove(id);
             gate.Release();
             if (Restart && !IsDisposed) BeginInvoke(Close);
         }
@@ -232,6 +257,7 @@ internal sealed class EditorWindow : Form
 
     async Task<object?> Route(string op, JsonElement arg)
     {
+        if(op.StartsWith("mods",StringComparison.Ordinal))return await RouteMods(op,arg);
         switch (op)
         {
             case "checkDlss":
@@ -279,6 +305,19 @@ internal sealed class EditorWindow : Form
                 if (guard.installed || guard.needsLoader != arg.GetProperty("loader").GetBoolean() ||
                     !guard.bin.Equals(arg.GetProperty("bin").GetString(), StringComparison.OrdinalIgnoreCase)) return guard;
                 return await RewardGuard.Install(guard);
+            case "findGameFolder":
+                if (hasFogPreview || session.Active?.Dirty == true)
+                    throw new InvalidOperationException(Lang.Pick("请先结束迷雾预览，并保存或撤销修改。", "Finish the fog preview and save or undo changes first."));
+                if (!LocalAssets.HasGenerator(home))
+                    throw new InvalidOperationException(Lang.Pick("源码版本请运行 prepare.ps1 重新生成资源。", "For a source build, run prepare.ps1 to rebuild local data."));
+                string? current = LocalAssets.RecordedGame(home);
+                var selected = GameFolderDialog.Choose(this, Icon!, current, false);
+                if (selected == null) return false;
+                if (GameLocator.Same(selected, current) && LocalAssets.Ready(home)) return false;
+                Reopen = session.Active?.FileName;
+                RequestedGame = selected;
+                Restart = true;
+                return true;
             case "setContentMode":
                 if (hasFogPreview || session.Active?.Dirty == true)
                     throw new InvalidOperationException(Lang.Pick("请先退出迷雾预览并保存当前修改。", "Finish the fog preview and save your changes before switching."));
@@ -329,6 +368,9 @@ internal sealed class EditorWindow : Form
                 }
             case "saveToNewSlot":
                 return await Task.Run(()=>session.SaveToNewSlot(arg));
+            case "backupWrite":
+                if(hasFogPreview)throw new InvalidOperationException(Lang.Pick("请先结束迷雾预览。","Finish the fog preview first."));
+                return await Task.Run(()=>session.Read(op,arg));
             case "showFolder":
                 if (session.LastFolder is { } dir && Directory.Exists(dir))
                     Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
@@ -337,7 +379,8 @@ internal sealed class EditorWindow : Form
             case "restore":
                 if (arg.Int("revision")!=session.Revision) throw new InvalidOperationException(Lang.Pick("存档已更新，请检查最新修改。", "The save has changed. Review the latest edits."));
                 string? backup=op=="restore"?arg.Str("backup"):null;
-                if (!Confirm((backup==null?Lang.Pick("将修改写入以下存档吗？", "Write your changes to this save?"):Lang.Pick("恢复选中的备份并放弃当前修改吗？", "Restore the selected backup and discard your current edits?"))+
+                if (backup!=null && hasFogPreview)throw new InvalidOperationException(Lang.Pick("请先结束迷雾预览。","Finish the fog preview first."));
+                if (!Confirm((backup==null?Lang.Pick("将修改写入以下存档吗？", "Write your changes to this save?"):Lang.Pick("将选中的备份恢复到原文件吗？", "Restore the selected backup to the original file?"))+
                     "\n\n"+session.Active!.FileName+Lang.Pick("\n\n写入前会备份当前文件。请确保游戏已经退出。", "\n\nA backup will be made before writing. Make sure the game has closed."))) return null;
                 return await Task.Run(()=>session.Commit(backup));
             case "change":

@@ -9,7 +9,7 @@ internal static class Language
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PywelEditor", "language.txt");
 
     public static string Current => Lang.Pick("zh-CN", "en-US");
-    public static string Title => Lang.Pick("红色沙漠  ·  存档编辑器     /     PYWEL", "Crimson Desert  ·  Save Editor     /     PYWEL");
+    public static string Title => Lang.Pick("红色沙漠  ·  存档编辑器", "Crimson Desert  ·  Save Editor") + "     /     PYWEL " + PywelBuild.Version;
 
     public static void Load()
     {

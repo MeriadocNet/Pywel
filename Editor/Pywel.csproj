@@ -10,7 +10,8 @@
     <ApplicationIcon Condition="'$(ApplicationIcon)' == ''">Pywel.ico</ApplicationIcon>
     <Product>红色沙漠 · 存档编辑器</Product>
     <Description>Crimson Desert Save Editor</Description>
-    <Version>1.5.0</Version>
+    <Version>1.6.0-pre-release-1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -26,8 +27,11 @@
   <ItemGroup>
     <!-- Keep all sizes available to WinForms, including the native 16 px caption frame. -->
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="Pywel.App.ico" />
+    <!-- Set only for a build with Pywel's own application slug issued by Nexus Mods. -->
+    <AssemblyMetadata Include="Pywel.NexusSso" Value="$(PywelNexusSsoSlug)" Condition="'$(PywelNexusSsoSlug)' != ''" />
     <EmbeddedResource Include="../tools/PywelRewardGuard.asi" Condition="Exists('../tools/PywelRewardGuard.asi')" LogicalName="PywelRewardGuard.asi" />
     <ProjectReference Include="../vendor/src/CDSE.Core/CDSE.Core.csproj" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4022.49" />
   </ItemGroup>
   <Target Name="RemoveUnusedWpf" BeforeTargets="ResolveAssemblyReferences">

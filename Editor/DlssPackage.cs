@@ -49,7 +49,7 @@ internal sealed record DlssPackage(string FileName,string Version,string EntryNa
                 location.Host is not ("reshade.me" or "github.com" or "release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
                 throw Invalid();
             using var request=new HttpRequestMessage(HttpMethod.Get,location);
-            request.Headers.UserAgent.ParseAdd("Pywel/1.5.0 (Windows; DLSS5)");
+            request.Headers.UserAgent.ParseAdd(PywelBuild.UserAgent + " (Windows; DLSS5)");
             using var response=await Http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,stop).ConfigureAwait(false);
             if(response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
             {

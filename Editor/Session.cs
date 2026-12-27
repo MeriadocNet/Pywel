@@ -5,7 +5,8 @@ using CDSE.Core.Catalogs;
 
 namespace Pywel;
 
-internal sealed partial class Session(string home, string? worldFolder = null, string? backupHome = null, bool dlcAvailable = false)
+internal sealed partial class Session(string home, string? worldFolder = null, string? backupHome = null, bool dlcAvailable = false,
+    string? backupLocal = null)
 {
     readonly Ground ground = new(Path.Combine(worldFolder ?? Path.Combine(home, "world"), "ground.bin"));
     public Slot? Active { get; private set; }
@@ -17,6 +18,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
     public object Open(string path)
     {
         Slot next = new(path, backupHome ?? home);
+        next.RequireCompletePair();
         Active = next;
         Revision++;
         edits.Clear();
@@ -160,6 +162,7 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
 
     public object Commit(string? restore)
     {
+        if(restore!=null && Current.Dirty)throw PendingRestore();
         LastFolder = Current.Commit(restore, out var next);
         Active = next;
         Revision++;
@@ -173,6 +176,10 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
         {
             case "recovery": return ScanRecovery(arg);
             case "backups": return Current.Backups();
+            case "backupStatus": return new {running=GameGuard.Running(Active?.FileName??home),dirty=Active?.Dirty==true};
+            case "backupList": return ListSnapshots();
+            case "backupTargets": return SnapshotTargets(arg.Str("token"),arg.Str("profile"));
+            case "backupWrite": return WriteSnapshot(arg.Str("ticket"),arg.Int("slot"));
             case "slotStamp": return SlotMetadata.Read(Current.Lobby).Stamp();
             case "freeSlots": return GameSlot().FreeManualSlots();
             case "ground":
@@ -244,6 +251,9 @@ internal sealed partial class Session(string home, string? worldFolder = null, s
                 return new
                 {
                     dlc = enabled, dlcAvailable = dlcAvailable || enabled,
+                    unfinishedMods = PywelBuild.UnfinishedMods,
+                    gameFolder = LocalAssets.RecordedGame(backupHome ?? home),
+                    canFindGame = LocalAssets.HasGenerator(backupHome ?? home),
                     dlcItems = dlc.Items, dlcKnowledge = dlc.Knowledge,
                     dlcQuests = dlc.Quests, dlcMissions = dlc.Missions,
                     dlcStages = enabled || dlcAvailable ? ExpansionStages() : [],

@@ -34,11 +34,17 @@ internal sealed partial class Slot
                 throw new InvalidDataException(Lang.Pick("配套的 lobby.save 无法识别。", "Unrecognized companion lobby.save file."));
         }
         FileInfoAtOpen = DescribeFile(path, SlotMetadata.Read(Lobby));
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..12];
-        backupRoot = Path.Combine(home, "backups", Folder + "-" + hash);
+        backupRoot = Path.Combine(home, "backups", BackupGroup(path));
         opened = source;
         openedLobby = lobbySource;
         CheckDisk();
+    }
+
+    internal static string BackupGroup(string path)
+    {
+        path=Path.GetFullPath(path);
+        string hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..12];
+        return Path.GetFileName(Path.GetDirectoryName(path))+"-"+hash;
     }
 
     // Rebuild from the exact input containers captured by Open, never from
@@ -118,7 +124,7 @@ internal sealed partial class Slot
     }
 
     public string[] Backups() => (Directory.Exists(backupRoot) ?
-        Directory.GetDirectories(backupRoot).Where(dir => File.Exists(Path.Combine(dir, "save.save")) &&
+        Directory.GetDirectories(backupRoot).Where(dir => !File.Exists(Path.Combine(dir,MixedFile)) && File.Exists(Path.Combine(dir, "save.save")) &&
         File.Exists(Path.Combine(dir,"lobby.save")) == (Lobby != null)) : [])
         .Concat(Lobby == null ? [] : RewardGuard.Snapshots(FileName))
         .OrderByDescending(p => Path.GetFileName(p),StringComparer.Ordinal).ToArray();
@@ -173,6 +179,7 @@ internal sealed partial class Slot
 
     public string Commit(string? restore, out Slot next)
     {
+        RequireCompletePair();
         if (GameGuard.Running(FileName))
             throw new IOException(Lang.Pick("请先退出游戏再写入。也可以先导出副本。", "Close the game before saving, or export a copy."));
         CheckDisk();
@@ -196,6 +203,13 @@ internal sealed partial class Slot
             lobby = Lobby == null ? null : SaveContainer.ReadFile(Path.Combine(restore, "lobby.save"));
             RewardGuard.Verify(restore,main,lobby);
         }
+        string backup=CommitPair(main,lobby);
+        next = new(this, main, lobby, rewind: false, reset: restore!=null);
+        return backup;
+    }
+
+    string CommitPair(byte[] main,byte[]? lobby,Action? recheck=null)
+    {
         // Prepare and parse both files before changing either destination.
         string staging = Unique(Path.GetDirectoryName(FileName)!, ".pywel_");
         string stagedMain = Path.Combine(staging, "save.save"), stagedLobby = Path.Combine(staging, "lobby.save");
@@ -206,11 +220,22 @@ internal sealed partial class Slot
             if (lobby != null) WriteNew(stagedLobby, lobby);
             VerifyPair(staging);
             CheckDisk();
+            recheck?.Invoke();
             string backup = Unique(backupRoot);
+            // Keep both existing files even when recovering an interrupted write, but
+            // never present that unpaired copy as a restorable snapshot.
+            if(recheck!=null && HasInterruptedPair())WriteNew(Path.Combine(backup,MixedFile),[1]);
             WriteNew(Path.Combine(backup, "save.save"), source);
             if (lobbySource != null) WriteNew(Path.Combine(backup, "lobby.save"), lobbySource);
             VerifyPair(backup);
+            string? journal=null;
+            if(lobby!=null&&lobbySource!=null&&!main.AsSpan().SequenceEqual(source)&&!lobby.AsSpan().SequenceEqual(lobbySource))
+            {
+                journal=Path.Combine(backup,JournalFile);
+                WriteNew(journal,[..Fingerprint(source,lobbySource),..Fingerprint(main,lobby)]);
+            }
             CheckDisk();
+            recheck?.Invoke();
             bool switched = false;
             try
             {
@@ -227,6 +252,7 @@ internal sealed partial class Slot
                 {
                     WriteNew(rollback, lobbySource!);
                     SaveBackups.ReplacePrepared(rollback, LobbyName, SHA256.HashData(lobby!), false);
+                    if(journal!=null)FinishJournal(journal);
                 }
                 catch (Exception problem)
                 {
@@ -234,7 +260,7 @@ internal sealed partial class Slot
                 }
                 throw;
             }
-            next = new(this, main, lobby, rewind: false, reset: restore != null);
+            if(journal!=null)FinishJournal(journal);
             return backup;
         }
         finally

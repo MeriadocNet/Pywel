@@ -11,6 +11,10 @@
     <Compile Include="../../vendor/src/CDSE.Core/Binary/*.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Archives/*.cs" />
     <Compile Include="../../vendor/src/CDSE.Core/Catalogs/ClientTables.cs" />
+    <Compile Include="../../Editor/GameLocator.cs" Link="GameLocator.cs" />
+    <Compile Include="../../Editor/LocalAssets.cs" Link="LocalAssets.cs" />
+    <Compile Include="../../vendor/src/CDSE.Core/Saves/Lang.cs" Link="Lang.cs" />
+    <Using Include="CDSE.Core.Saves.Lang" Alias="Lang" />
     <PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.0.0" />
   </ItemGroup>

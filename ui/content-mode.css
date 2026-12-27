@@ -5,6 +5,11 @@
 .content-choice div{flex:1}
 #modal .content-choice p{margin:4px 0 0;font-size:13px;color:#b6bec3;line-height:1.6}
 #modal .mode-note{font-size:13px;line-height:1.8}
+#modal .game-folder{display:flex;align-items:center;gap:14px;border-block:1px solid var(--line);padding:15px 0;margin:16px 0 12px}
+#modal .game-folder>div{flex:1;min-width:0}
+#modal .game-folder b{font-size:14px}
+#modal .game-folder code{display:block;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 var(--mono);color:#b6bec3;user-select:text}
+#modal .game-folder button{flex:none;padding-inline:12px;color:var(--gold)}
 button.content-filter{flex:none;height:36px;gap:5px;font-weight:600;font-size:12px}
 button.content-filter[aria-pressed=true]{background:#203639;color:#a1ddd7;border-color:#467371}
 .with-dlc #tabs button{padding-inline:clamp(8px, .8vw, 17px);letter-spacing:0}

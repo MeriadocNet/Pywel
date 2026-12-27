@@ -11,6 +11,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../tools/PywelRewardGuard.asi" Condition="Exists('../tools/PywelRewardGuard.asi')" LogicalName="PywelRewardGuard.asi" />
     <ProjectReference Include="../vendor/src/CDSE.Core/CDSE.Core.csproj" />
-    <Compile Include="../Editor/*.cs" Exclude="../Editor/Program.cs;../Editor/GameGuard.cs" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
+    <Compile Include="../Editor/*.cs" Exclude="../Editor/Program.cs;../Editor/GameGuard.cs;../Editor/GameFolderDialog.cs;../Editor/ModWindow.cs;../Editor/NexusLoginDialog.cs;../Editor/NexusAdultDialog.cs;../Editor/NexusTranslationDialog.cs;../Editor/PrivateWebView.cs;../Editor/BrowserProxyDialog.cs" />
   </ItemGroup>
 </Project>

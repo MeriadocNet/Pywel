@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (!$vs) { throw 'Visual Studio with x64 C++ build tools and a Windows SDK is required to build Reward Guard.' }
-$work = [IO.Directory]::CreateTempSubdirectory('Pywel-guard-')
+$work = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('Pywel-guard-' + [guid]::NewGuid().ToString('N'))))
 try {
     Copy-Item -LiteralPath (Join-Path $root 'guard/RewardGuard.cpp') -Destination $work.FullName
     Push-Location -LiteralPath $work.FullName

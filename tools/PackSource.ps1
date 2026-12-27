@@ -1,17 +1,21 @@
 #requires -Version 7.0
 # Build a GitHub source archive from known source directories only. Never
 # recurse through a working copy that also contains saves or extracted assets.
+[CmdletBinding()]
+param([switch]$LocalTest)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
 $project = [xml](Get-Content -LiteralPath (Join-Path $root 'Editor/Pywel.csproj') -Raw)
 $version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid editor version.' }
-$archiveName = "Pywel-$version-source.zip"
+if ($version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-pre-release-[1-9][0-9]*)?\z') { throw 'Invalid editor version.' }
+if ($LocalTest) { $dist = Join-Path $dist 'local' }
+$label = if ($LocalTest) { "$version-mod-manager-local" } else { $version }
+$archiveName = "Pywel-$label-source.zip"
 $archivePath = Join-Path $dist $archiveName
 $patterns = @(
     '.gitignore', 'README.md', 'build.ps1', 'prepare.ps1',
-    'docs/images/pywel-map.png', 'docs/graphics.md',
+    'docs/images/pywel-map.png', 'docs/images/mod-manager-preview.svg', 'docs/graphics.md',
     'guard/RewardGuard.cpp', 'tools/BuildRewardGuard.ps1', 'tools/ImportGameIcon.ps1', 'tools/PackSource.ps1', 'tools/PackRelease.ps1',
     'Editor/*.cs', 'Editor/Pywel.csproj', 'Editor/Pywel.ico',
     'ui/*.css', 'ui/*.html', 'ui/*.js', 'examples/fog/*.svg',
@@ -50,6 +54,7 @@ Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $dist -Force
 $imageDir = Join-Path $dist 'docs/images'
 [void][IO.Directory]::CreateDirectory($imageDir)
 Copy-Item -LiteralPath (Join-Path $root 'docs/images/pywel-map.png') -Destination $imageDir -Force
+Copy-Item -LiteralPath (Join-Path $root 'docs/images/mod-manager-preview.svg') -Destination $imageDir -Force
 Copy-Item -LiteralPath (Join-Path $root 'docs/graphics.md') -Destination (Join-Path $dist 'docs') -Force
 Get-FileHash -LiteralPath $archivePath, (Join-Path $dist 'README.md') -Algorithm SHA256 |
     ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path -Leaf $_.Path) } |
